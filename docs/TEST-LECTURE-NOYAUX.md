@@ -1,6 +1,6 @@
 # Essai de lecture des noyaux sur Léo
 
-Statut : protocole préparé, sessions réelles non lancées. Aucun fichier de l’instance du Drive n’est modifié. Cet essai ne valide pas encore une nouvelle méthode de chargement des noyaux pour les agents.
+Statut : premiers essais automatisés effectués le 30/10/2026 ; voir [les résultats et leurs limites](RESULTATS-LECTURE-NOYAUX-2026-10-30.md). Aucun fichier de l’instance du Drive n’a été modifié. Ces essais ne valident pas encore une nouvelle méthode de chargement des noyaux pour les agents.
 
 ## Ce que mesure l’essai
 
