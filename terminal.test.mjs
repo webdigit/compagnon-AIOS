@@ -34,10 +34,11 @@ test('terminal : lancement détaché dans le dossier choisi et erreurs de démar
   let options;
   const launch = (_exe, _args, opts) => {
     options = opts; const child = new EventEmitter(); child.unref = () => {};
-    queueMicrotask(() => child.emit('spawn')); return child;
+    queueMicrotask(() => child.emit('close', 0)); return child;
   };
   await openClaude(dir, { env: { ...process.env, PATH: temp }, launch });
-  assert.equal(options.cwd, dir); assert.equal(options.detached, true);
+  assert.equal(options.cwd, dir); assert.equal(options.windowsHide, true);
+  assert.ok(options.env.AIOS_TERMINAL_SCRIPT);
   const failure = () => { const child = new EventEmitter(); queueMicrotask(() => child.emit('error', Error('refus du terminal'))); return child; };
   await assert.rejects(openClaude(dir, { env: { ...process.env, PATH: temp }, launch: failure }), /refus du terminal/);
 });

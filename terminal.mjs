@@ -17,7 +17,7 @@ export function terminalCommand(directory, executable, env = process.env) {
   if (!path.isAbsolute(directory) || !path.isAbsolute(executable)) throw Error('Chemins absolus requis.');
   const shell = path.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   // Paths are passed as data through the environment, never interpolated into shell code.
-  const script = "$agentDirectory = $env:AIOS_AGENT_DIRECTORY; $claudeExecutable = $env:AIOS_CLAUDE_EXECUTABLE; Remove-Item Env:AIOS_AGENT_DIRECTORY, Env:AIOS_CLAUDE_EXECUTABLE; Set-Location -LiteralPath $agentDirectory -ErrorAction Stop; & $claudeExecutable";
+  const script = "$agentDirectory = $env:AIOS_AGENT_DIRECTORY; $claudeExecutable = $env:AIOS_CLAUDE_EXECUTABLE; Remove-Item Env:AIOS_AGENT_DIRECTORY, Env:AIOS_CLAUDE_EXECUTABLE, Env:AIOS_TERMINAL_SHELL, Env:AIOS_TERMINAL_SCRIPT -ErrorAction SilentlyContinue; Set-Location -LiteralPath $agentDirectory -ErrorAction Stop; & $claudeExecutable";
   return {
     executable: shell,
     args: ['-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
@@ -31,9 +31,22 @@ export async function openClaude(directory, { launch = spawn, env = process.env 
   const executable = await findClaude(env);
   const command = terminalCommand(directory, executable, env);
   await access(command.executable);
+  const launcher = terminalLauncher(command);
   await new Promise((resolve, reject) => {
-    const child = launch(command.executable, command.args, command.options);
+    const child = launch(launcher.executable, launcher.args, launcher.options);
+    let error = '';
+    child.stderr?.on('data', chunk => { error = (error + chunk.toString()).slice(-4000); });
     child.once('error', reject);
-    child.once('spawn', () => { child.unref(); resolve(); });
+    child.once('close', code => code === 0 ? resolve() : reject(Error(error.trim() || `Ouverture du terminal refusée (code ${code}).`)));
   });
+}
+
+export function terminalLauncher(command) {
+  // Start-Process creates a visible console with its own interactive handles.
+  const script = "$ErrorActionPreference = 'Stop'; try { $process = Start-Process -FilePath $env:AIOS_TERMINAL_SHELL -ArgumentList @('-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', $env:AIOS_TERMINAL_SCRIPT) -WorkingDirectory $env:AIOS_AGENT_DIRECTORY -WindowStyle Normal -PassThru; Start-Sleep -Milliseconds 300; $process.Refresh(); if ($process.HasExited) { throw 'La fenetre du terminal a quitte au demarrage.' }; exit 0 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }";
+  return {
+    executable: command.executable,
+    args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+    options: { cwd: command.options.cwd, env: { ...command.options.env, AIOS_TERMINAL_SHELL: command.executable, AIOS_TERMINAL_SCRIPT: command.args.at(-1) }, windowsHide: true, shell: false, stdio: ['ignore', 'ignore', 'pipe'] }
+  };
 }

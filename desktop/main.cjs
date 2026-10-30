@@ -23,6 +23,7 @@ async function createWindow() {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
   };
   let saving = false;
+  let knownAgents = new Map();
   let openingClaude = false;
   ipcMain.handle('aios:open-claude', async (event, directory) => {
     checkSender(event);
@@ -30,8 +31,7 @@ async function createWindow() {
     openingClaude = true;
     try {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-      const available = await discover([...roots]);
-      const agent = available.agents.find(a => path.resolve(a.path).toLowerCase() === path.resolve(directory).toLowerCase());
+      const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       if (!smoke) await openClaude(agent.path);
       return { ok: true };
@@ -52,6 +52,7 @@ async function createWindow() {
       const next = await saveConfig(configFile, nextRoots);
       // Existing scans keep their original list; new requests use the saved roots.
       roots = next;
+      knownAgents.clear();
       pending = null;
       return { ok: true, roots };
     } catch (e) { return { ok: false, error: e.message }; }
@@ -60,7 +61,11 @@ async function createWindow() {
   ipcMain.handle('aios:snapshot', event => {
     checkSender(event);
     if (!pending) {
-      const scan = discover([...roots]);
+      const scannedRoots = roots;
+      const scan = discover([...roots]).then(data => {
+        if (roots === scannedRoots) knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a]));
+        return data;
+      });
       pending = scan;
       scan.finally(() => { if (pending === scan) pending = null; }).catch(() => {});
     }
