@@ -99,6 +99,23 @@ function renderInspector(agent) {
 function renderSettings() {
   const panel = $('settings'); panel.hidden = false;
   panel.replaceChildren(el('h2', 'Répertoires parcourus'), el('p', 'Ajouter ou retirer un emplacement change uniquement le périmètre de lecture d’AIOS. Aucun dossier ni fichier d’agent n’est modifié ou supprimé.', 'muted'));
+  const appearance = el('section', undefined, 'appearance');
+  appearance.append(el('h2', 'Apparence'), el('p', 'Le thème s’applique immédiatement et sera conservé au prochain démarrage.', 'muted'));
+  const choices = el('div', undefined, 'theme-choices'); choices.setAttribute('role', 'group'); choices.setAttribute('aria-label', 'Thème de l’application');
+  const feedback = el('p', '', 'theme-message'); feedback.setAttribute('role', 'status');
+  for (const [value, label] of [['light', '☀ Clair'], ['dark', '☾ Sombre']]) {
+    const choice = button(label, async () => {
+      choices.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      try {
+        await window.aiosTheme.set(value);
+        choices.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === value)));
+        feedback.textContent = 'Thème enregistré.';
+      } catch (e) { feedback.textContent = `Enregistrement impossible : ${e.message}`; }
+      finally { choices.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
+    }, 'theme-choice');
+    choice.dataset.theme = value; choice.setAttribute('aria-pressed', String(window.aiosTheme.current() === value)); choices.append(choice);
+  }
+  appearance.append(choices, feedback); panel.prepend(appearance);
   const editable = typeof window.aios?.saveRoots === 'function';
   const roots = draftRoots ?? snapshot.roots;
   const rerender = () => { if (view === 'settings') renderSettings(); };

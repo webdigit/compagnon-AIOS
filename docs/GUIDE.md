@@ -10,6 +10,14 @@ Le Bureau affiche les compagnons et leurs points à suivre. Cliquer sur une cart
 
 ## Choisir les répertoires — bureau 0.3
 
+### Apparence : clair ou sombre
+
+Dans **Réglages → Apparence**, choisir **Clair** ou **Sombre**. Le changement est immédiat et enregistré automatiquement, sans utiliser le bouton d’enregistrement des répertoires. Le prochain démarrage restaure ce choix ; le mode sombre reste le défaut si aucune préférence n’existe. Le terminal et la visionneuse suivent le thème de l’interface, sans interrompre les sessions. Les couleurs explicitement émises par un CLI peuvent dépendre de sa propre configuration.
+
+En bureau, la préférence est conservée dans le même fichier de configuration AIOS que les répertoires, sans les modifier. En navigateur, elle est conservée uniquement dans le stockage local de ce navigateur. Aucun fichier d’agent n’est modifié.
+
+### Périmètre de lecture
+
 Dans Réglages, cliquer sur **Ajouter un dossier** pour choisir un ou plusieurs emplacements dans le sélecteur Windows, y compris un dossier Google Drive accessible sur ce PC. **Changer** remplace un emplacement. **Retirer** l’enlève du parcours sans supprimer aucun fichier. Ces choix restent provisoires jusqu’à **Enregistrer et relire** ; **Annuler les changements** revient à la configuration enregistrée.
 
 Après enregistrement, la liste des compagnons est relue et les chemins sont conservés pour le prochain lancement. Il est possible de retirer tous les emplacements. Un dossier inaccessible ou absent déclenche un message et laisse la configuration précédente intacte. Les réglages sont propres à AIOS ; les agents restent intégralement en lecture seule. Le mode navigateur affiche les chemins sans sélecteur ni écriture de configuration.

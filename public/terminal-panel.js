@@ -61,7 +61,7 @@
       if (ended) { ended.term.dispose(); ended.host.remove(); sessions.delete(ended.id); }
     }
     const host = document.createElement('div'); host.className = 'terminal-host'; hosts.append(host);
-    const term = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: 'Cascadia Mono, Consolas, monospace', scrollback: 5000, allowProposedApi: false, theme: { background: '#101419', foreground: '#e4e8eb', cursor: '#c1d990' } });
+    const term = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: 'Cascadia Mono, Consolas, monospace', scrollback: 5000, allowProposedApi: false, theme: window.aiosTheme.terminalColors() });
     const addon = new FitAddon.FitAddon(); term.loadAddon(addon);
     term.parser.registerOscHandler(52, () => true);
     const s = { ...info, host, term, fit: addon, ready: false, seq: 0 }; sessions.set(s.id, s);
@@ -77,5 +77,6 @@
     } catch { s.running = false; status.textContent = 'Impossible de récupérer le terminal.'; }
   }
   new ResizeObserver(fit).observe(hosts);
+  window.addEventListener('aios-theme-changed', () => { for (const s of sessions.values()) s.term.options.theme = window.aiosTheme.terminalColors(); });
   window.aiosTerminal = Object.freeze({ open, activeSession: () => active ? { id: active } : null });
 })();

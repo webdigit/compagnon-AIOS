@@ -3,7 +3,23 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { loadConfig, saveConfig, normalizeRoots } from './config.mjs';
+import { loadConfig, saveConfig, normalizeRoots, saveTheme } from './config.mjs';
+
+test('thème : persistance et conservation des répertoires', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-theme-'));
+  const file = path.join(temp, 'config.local.json');
+  assert.equal((await loadConfig(file, [temp])).theme, 'dark');
+  await saveTheme(file, 'light', [temp]);
+  assert.equal((await loadConfig(file, [])).theme, 'light');
+  assert.deepEqual((await loadConfig(file, [])).roots, [temp]);
+  await saveConfig(file, []);
+  assert.equal((await loadConfig(file, [])).theme, 'light');
+  const before = await readFile(file, 'utf8');
+  await assert.rejects(saveTheme(file, 'invalid'));
+  assert.equal(await readFile(file, 'utf8'), before);
+  await saveTheme(file, 'dark');
+  assert.equal((await loadConfig(file, [])).theme, 'dark');
+});
 
 test('configuration : dédoublonnage et refus des chemins relatifs', () => {
   const root = os.tmpdir();

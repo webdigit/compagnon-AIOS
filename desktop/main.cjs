@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeTheme } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const { mkdir, writeFile, mkdtemp, readFile } = require('node:fs/promises');
@@ -13,7 +13,7 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 
 async function createWindow() {
   const { discover, parseVersion } = await import('../lib.mjs');
-  const { loadConfig, saveConfig } = await import('../config.mjs');
+  const { loadConfig, saveConfig, saveTheme } = await import('../config.mjs');
   const { TerminalSessions } = await import('../pty-sessions.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
@@ -24,11 +24,24 @@ async function createWindow() {
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
   }, smoke ? async () => ({ executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }) : null);
-  let { roots } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
+  let { roots, theme } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
+  nativeTheme.themeSource = theme;
   const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
   };
   let saving = false;
+  ipcMain.handle('aios:save-theme', async (event, next) => {
+    checkSender(event);
+    if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
+    saving = true;
+    try {
+      theme = await saveTheme(configFile, next, roots);
+      nativeTheme.themeSource = theme;
+      window.setBackgroundColor(theme === 'light' ? '#f3f5f1' : '#15181d');
+      return { ok: true, theme };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { saving = false; }
+  });
   let knownAgents = new Map();
   let openingClaude = false;
   let lastSmokeLaunch = null;
@@ -92,9 +105,10 @@ async function createWindow() {
   });
   window = new BrowserWindow({
     title: 'Compagnon AIOS — lecture seule', width: 1320, height: 900,
-    minWidth: 760, minHeight: 560, backgroundColor: '#15181d', show: !smoke,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+    minWidth: 760, minHeight: 560, backgroundColor: theme === 'light' ? '#f3f5f1' : '#15181d', show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: [`--aios-theme=${theme}`], contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
+  window.once('ready-to-show', () => { if (!smoke) window.show(); });
   window.setMenuBarVisibility(false);
   let closing = false, confirmingClose = false;
   window.on('close', event => {
@@ -216,12 +230,22 @@ async function createWindow() {
           return { add: true, cancel: true, save: true, remove: true, agentsAfterRemoval: empty.agents.length };
         })()`);
         console.log('AIOS_SETTINGS ' + JSON.stringify(settingsReport));
+        const themeReport = await window.webContents.executeJavaScript(`(async () => {
+          document.querySelector('.theme-choice[data-theme="light"]').click();
+          while (document.querySelector('.theme-choice').disabled) await new Promise(r => setTimeout(r, 50));
+          if (document.documentElement.dataset.theme !== 'light') throw Error('Thème clair non appliqué');
+          return { lightApplied: true };
+        })()`);
+        const reloaded = await loadConfig(configFile, []);
+        if (reloaded.theme !== 'light' || reloaded.roots.length !== 0) throw Error('Préférence non persistée ou répertoires modifiés');
+        console.log('AIOS_THEME ' + JSON.stringify({ ...themeReport, persisted: true, rootsPreserved: true }));
         const screenshotDir = path.join(process.cwd(), '.local');
         await mkdir(screenshotDir, { recursive: true });
         window.showInactive();
         await new Promise(resolve => setTimeout(resolve, 300));
         await writeFile(path.join(screenshotDir, 'settings-preview.png'), (await window.webContents.capturePage()).toPNG());
-        terminals.dispose(); app.exit(0);
+        await writeFile(path.join(screenshotDir, 'theme-light-preview.png'), (await window.webContents.capturePage()).toPNG());
+        terminals.dispose(); await new Promise(resolve => setTimeout(resolve, 1200)); app.exit(0);
       } catch (e) { terminals.dispose(); console.error(e); app.exit(1); }
     });
     setTimeout(() => { console.error('Smoke test expiré'); app.exit(1); }, 30000).unref();

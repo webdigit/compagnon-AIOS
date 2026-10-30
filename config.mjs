@@ -20,7 +20,7 @@ export async function loadConfig(file, defaults) {
   try { config = JSON.parse(await readFile(file, 'utf8')); }
   catch (e) { if (e.code !== 'ENOENT') throw e; config = {}; }
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw Error('Configuration AIOS invalide.');
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults) };
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark' };
 }
 
 export async function saveConfig(file, roots) {
@@ -30,11 +30,22 @@ export async function saveConfig(file, roots) {
     catch { throw Error(`Dossier absent ou inaccessible : ${root}`); }
   }
   const current = await loadConfig(file, []);
+  await writeConfiguration(file, { ...current, roots: normalized });
+  return normalized;
+}
+
+export async function saveTheme(file, theme, defaults = []) {
+  if (!['light', 'dark'].includes(theme)) throw Error('Thème non reconnu.');
+  const current = await loadConfig(file, defaults);
+  await writeConfiguration(file, { ...current, theme });
+  return theme;
+}
+
+async function writeConfiguration(file, config) {
   await mkdir(path.dirname(file), { recursive: true });
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temp, JSON.stringify({ ...current, roots: normalized }, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+    await writeFile(temp, JSON.stringify(config, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
     await rename(temp, file);
   } finally { await unlink(temp).catch(e => { if (e.code !== 'ENOENT') throw e; }); }
-  return normalized;
 }
