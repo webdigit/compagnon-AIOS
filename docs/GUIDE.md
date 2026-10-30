@@ -40,6 +40,16 @@ AIOS n’interprète pas le résultat de la session Claude. Le statut après cli
 
 Le prompt fixe est défini dans `update.mjs` ; il est transmis comme argument à une session interactive normale, conformément à la [référence Claude CLI](https://code.claude.com/docs/en/cli-reference). Aucune option de contournement des permissions n’est ajoutée.
 
+## Schéma de coordination
+
+La rubrique **Coordination** représente chaque coordinateur disposant d’un `ai-memory/equipe.md` lisible et les membres déclarés dans sa section « Les membres ». Le coordinateur se trouve à gauche ; les branches mènent à ses membres. Les agents reconnus sont cliquables et ouvrent leur vue de consultation. **Consulter equipe.md** donne accès à la source de l’équipe.
+
+Les correspondances utilisent un chemin du projet ou, à défaut, un nom de projet exact et unique. Les variantes d’espaces Unicode des chemins Drive sont normalisées pour la comparaison. Une association par nom est indiquée. Les chemins déclarés ne servent jamais à lire un dossier extérieur au périmètre choisi : un membre non reconnu reste représenté avec un avertissement.
+
+Les homonymes, auto-relations et membres eux-mêmes coordinateurs sont signalés comme points à vérifier. Le dessin reste sur un niveau par équipe, sans récursion. Les agents sans lien identifié sont listés séparément ; cela ne signifie pas qu’ils ne sont pas coordonnés. Aucun lien n’est déduit des grades ni des noms des membres seuls. L’absence d’un fichier equipe.md n’est pas une erreur pour un agent ordinaire.
+
+Le schéma décrit une déclaration, pas une activité en direct ni une vérification des droits de relance ou de délégation. L’édition des équipes et le suivi des missions restent à venir. Aucun fichier d’agent n’est modifié.
+
 ## Installation et premier démarrage
 
 L’objectif est de distribuer une application locale avec une installation guidée, sans outils de développement à installer manuellement. Le format de distribution reste à valider.

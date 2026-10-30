@@ -1,9 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, tables, discover, parseVersion } from './lib.mjs';
+import { parse, tables, discover, parseVersion, coordinationGraph } from './lib.mjs';
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+
+test('coordination : membres déclarés, chemins Drive normalisés et liens non inventés', () => {
+  const coord = { name: 'Vincent', path: 'C:/Mon\u00a0Drive/Claude/Vincent', ...parse({ 'equipe.md': '## Les membres\n| Membre | Projet | Rapport |\n|---|---|---|\n| Amandine | Triage, C:/Mon Drive/Claude/Triage | report.md |\n| Inconnu | Autre projet | |\n| <nom> | <projet> | |' }) };
+  const agent = { name: 'Triage', path: 'C:/Mon\u00a0Drive/Claude/Triage', team: null };
+  const unlinked = { name: 'Isolé', path: 'C:/Mon\u00a0Drive/Claude/Isole', team: null };
+  const graph = coordinationGraph([coord, agent, unlinked]);
+  assert.equal(graph.groups[0].members.length, 2);
+  assert.equal(graph.groups[0].members[0].targetPath, agent.path);
+  assert.equal(graph.groups[0].members[1].status, 'unresolved');
+  assert.deepEqual(graph.unlinked, [unlinked.path]);
+  assert.deepEqual(coordinationGraph([agent]).groups, []);
+});
+test('coordination : homonymes, auto-coordination et coordinateur membre restent signalés', () => {
+  const coord = { name: 'Chef', path: 'C:/Chef', team: { members: [{ name: 'Chef', project: 'Chef' }, { name: 'Sous-chef', project: 'Second' }, { name: 'Double', project: 'Double' }] } };
+  const graph = coordinationGraph([coord, { name: 'Second', path: 'C:/Second', team: { members: [] } }, { name: 'Double', path: 'C:/Un/Double' }, { name: 'Double', path: 'C:/Deux/Double' }]);
+  assert.deepEqual(graph.groups[0].members.map(m=>m.status), ['self', 'coordinator-member', 'ambiguous']);
+});
 
 test('compétences : grades par compétence, gabarits exclus et absence de grade global', () => {
   const memory = { 'capabilities.md': '## Grades actuels\n| Compétence | Grade | Depuis le | Accordé par |\n|---|---|---|---|\n| C01 : recherche | **junior** | 30/10/2026 | JC |\n| C02 : rédaction | stagiaire | 30/10/2026 | activation |\n| C03 : suivi | inconnu | | |\n| <C04> | stagiaire | | |' };

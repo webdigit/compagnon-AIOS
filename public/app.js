@@ -64,7 +64,7 @@ const modules = [
   { id: 'interventions', icon: '◷', name: 'Interventions' },
   { id: 'files', icon: '▤', name: 'Dossiers' },
   { id: 'missions', icon: '⚑', name: 'Missions', future: true, description: 'Préparer et suivre le travail confié aux compagnons.', features: [['Créer une mission', 'Décrire un objectif, ses livrables et son contexte.'], ['Prioriser et affecter', 'Choisir un compagnon, une priorité et une échéance.'], ['Suivre les résultats', 'Retrouver les productions et les blocages déclarés dans les fichiers.']] },
-  { id: 'coordination', icon: '⌘', name: 'Coordination', future: true, description: 'Une carte des responsabilités et des échanges entre compagnons.', features: [['Composer une équipe', 'Associer spécialistes et coordinateurs.'], ['Voir les délégations', 'Suivre qui confie quoi à qui, à partir des traces écrites.'], ['Définir les périmètres', 'Rendre visibles les responsabilités et les accès accordés.']] },
+  { id: 'coordination', icon: '⌘', name: 'Coordination', description: 'Les coordinateurs et leurs équipes, d’après les fichiers equipe.md.' },
   { id: 'learning', icon: '◇', name: 'Apprentissage', future: true, description: 'Accompagner la progression des compétences depuis un espace commun.', features: [['Relire les règles', 'Examiner leur origine, leurs usages et leurs contradictions.'], ['Évaluer une compétence', 'Rassembler les preuves avant une décision de grade.'], ['Accorder une capacité', 'Enregistrer une décision explicite, datée et attribuée.']] },
   { id: 'catalog', icon: '⊞', name: 'Catalogue', future: true, description: 'Installer et entretenir les compagnons depuis leurs dépôts sources.', features: [['Installer une graine', 'Choisir un dépôt GitHub et une version identifiée.'], ['Comparer les versions', 'Examiner les changements avant une migration.'], ['Préserver la mémoire', 'Distinguer la graine, les personnalisations et les données.']] },
   { id: 'history', icon: '↺', name: 'Historique', future: true, description: 'Retrouver les changements opérés par AIOS et préparer leur récupération.', features: [['Journal des décisions', 'Retrouver l’auteur, la date et les fichiers concernés.'], ['Sauvegardes', 'Conserver une version récupérable avant toute écriture future.'], ['Conflits', 'Repérer les changements concurrents avant enregistrement.']] },
@@ -146,6 +146,40 @@ function renderSettings() {
   const message = el('p', settingsMessage, settingsError ? 'settings-message warning' : 'settings-message'); message.setAttribute('role', settingsError ? 'alert' : 'status'); panel.append(message);
   panel.append(el('h2', 'Lecture et détection'), el('p', 'Recherche de dossiers ai-memory jusqu’à 5 niveaux. Les archives, gabarits, liens symboliques et dépendances sont ignorés. Les autres formats ne sont pas encore reconnus.', 'muted'), el('h2', 'Limites'), el('p', 'Extraction partielle des tableaux et erreurs M###. La date de modification ne prouve pas la fraîcheur métier. Les compteurs peuvent inclure des points qui se recoupent.', 'muted'), el('h2', 'Diagnostics du parcours'), el('pre', snapshot.warnings.join('\n') || 'Aucune erreur de parcours signalée.'));
 }
+function renderCoordination() {
+  const panel = $('planned'); panel.hidden = false; panel.replaceChildren();
+  const graph = snapshot.coordination || { groups: [], unlinked: snapshot.agents.map(a => a.path) };
+  const agentAt = path => snapshot.agents.find(a => a.path === path);
+  panel.append(el('p', 'Les traits représentent les membres déclarés dans equipe.md, pas une activité ou une délégation en temps réel. Cliquez sur un agent reconnu pour l’inspecter.', 'muted'));
+  for (const group of graph.groups) {
+    const coordinator = agentAt(group.coordinatorPath); if (!coordinator) continue;
+    const section = el('section', undefined, 'coord-group');
+    const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', `Équipe de ${coordinator.name}`), el('span', `${group.members.length} membres déclarés`, 'muted')); section.append(title);
+    const tree = el('div', undefined, 'coord-tree'); tree.setAttribute('aria-label', `${coordinator.name} coordonne les membres suivants`);
+    const parent = button('', () => go('desktop', coordinator.path), 'coord-node coordinator-node');
+    parent.append(el('span', 'COORDINATEUR', 'label'), el('strong', coordinator.name), el('small', 'Coordonne →')); tree.append(parent);
+    const children = el('ul', undefined, 'coord-members');
+    for (const member of group.members) {
+      const row = el('li', undefined, 'coord-member'); const target = agentAt(member.targetPath);
+      const node = target ? button('', () => go('desktop', target.path), 'coord-node') : el('div', undefined, 'coord-node unresolved-node');
+      node.append(el('strong', member.name), el('span', target ? target.name : member.project || 'Projet non renseigné', 'muted'));
+      const labels = { unresolved: 'Dossier non identifié dans le périmètre', ambiguous: 'Association ambiguë · à vérifier', self: 'Auto-coordination déclarée · à vérifier', 'coordinator-member': 'Membre également coordinateur · à vérifier' };
+      if (labels[member.status]) node.append(el('small', labels[member.status], 'warning'));
+      else if (member.matchedBy === 'project-name') node.append(el('small', 'Associé par nom de projet', 'muted'));
+      row.append(node); children.append(row);
+    }
+    if (!group.members.length) children.append(el('li', 'Aucun membre reconnu dans ce fichier.', 'muted'));
+    tree.append(children); section.append(tree, button('Consulter equipe.md ↗', () => source(coordinator, 'equipe.md'), 'skills-source')); panel.append(section);
+  }
+  if (!graph.groups.length) panel.append(el('p', 'Aucun fichier equipe.md lisible détecté. Aucun lien de coordination n’est déduit des noms ou des grades des agents.', 'notice'));
+  if (graph.unlinked.length) {
+    panel.append(el('h2', 'Sans relation identifiée'));
+    panel.append(el('p', 'Ces agents ne sont pas reliés par les équipes lues. Cela ne prouve pas qu’ils ne sont pas coordonnés.', 'muted'));
+    const list = el('div', undefined, 'coord-unlinked');
+    graph.unlinked.forEach(path => { const a = agentAt(path); if (a) list.append(button(a.name, () => go('desktop', a.path))); }); panel.append(list);
+  }
+  panel.append(el('p', 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
+}
 function render() {
   if (!snapshot) return;
   const agents = snapshot.agents, module = modules.find(m => m.id === view);
@@ -188,6 +222,7 @@ function render() {
   renderAgentActions(selected ? visible[0] : null);
   renderSkills(selected ? visible[0] : null);
   $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
+  if (view === 'coordination') { renderCoordination(); return; }
   if (module.future) {
     $('planned').hidden = false; $('planned').replaceChildren();
     const banner = el('div', undefined, 'future-banner'); banner.append(el('span', '◇', 'future-icon'), el('h2', 'Un emplacement prévu pour la suite'), el('p', 'Cet écran décrit le périmètre proposé. Aucune de ces actions n’est développée ou exécutée.')); $('planned').append(banner);

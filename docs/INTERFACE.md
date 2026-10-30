@@ -26,6 +26,8 @@ L’interface et les fonctions restent identiques en navigateur et dans Electron
 
 Ces rubriques sont consultables comme aperçu du produit. Le libellé « À venir » apparaît dans la navigation et dans les écrans. Elles n’exécutent aucune action. Leur contenu est une proposition de périmètre, pas un engagement de livraison.
 
+Évolution : Coordination dispose maintenant d’un schéma en lecture seule des équipes déclarées dans `equipe.md`, avec navigation vers les membres reconnus. Seules l’édition et la gestion des délégations restent envisagées pour cette rubrique. Voir le guide utilisateur pour les règles d’association et leurs limites.
+
 ## Invariants
 
 Tous les accès aux dossiers des agents restent en lecture seule. Depuis la version 0.3, un canal séparé permet uniquement d’enregistrer les répertoires dans le fichier de configuration propre à AIOS. Aucun dossier Google Drive n’est choisi ni recherché automatiquement : l’utilisateur le sélectionne. Les formats non reconnus et les doublons de points entre fichiers restent des limites du prototype.
