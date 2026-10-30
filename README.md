@@ -34,18 +34,24 @@ Un premier prototype de consultation est disponible. Il lit directement les agen
 
 ## Essayer le prototype
 
-Prérequis provisoire : Node.js 22 ou plus récent. Aucune dépendance npm à installer.
+### Application de bureau Windows
 
-Sur Windows, ouvrir `Demarrer.cmd`, puis accéder à http://127.0.0.1:4317 dans le navigateur. Garder la fenêtre de commande ouverte ; Ctrl+C arrête le programme. Autre possibilité : `npm start` depuis ce dossier.
+Une version portable est générée dans `dist/Compagnon-AIOS-win32-x64/`. Ouvrir `Compagnon-AIOS.exe`. Conserver tout le dossier de distribution : l’exécutable seul ne suffit pas. Node.js est embarqué ; aucune installation séparée n’est nécessaire sur le poste utilisateur. Ce prototype n’a pas encore d’installateur ni de signature de distribution.
 
-Par défaut, le prototype parcourt les dossiers `Claude` et `Codex` du profil utilisateur. Pour les remplacer, créer un fichier `config.local.json` non versionné :
+Pour développer depuis les sources : Node.js 22 ou plus récent, `npm ci`, puis `npm start`. Si les scripts d’installation npm sont désactivés, lancer `node node_modules/electron/install.js` pour télécharger le moteur officiel. `npm run package:win` produit la version portable Windows x64.
+
+### Mode navigateur conservé
+
+Ouvrir `Demarrer.cmd` ou lancer `npm run start:web`, puis accéder à http://127.0.0.1:4317. Ce mode requiert Node.js installé et une fenêtre de commande ouverte. Ctrl+C arrête le programme.
+
+Par défaut, le prototype parcourt les dossiers `Claude` et `Codex` du profil utilisateur. Pour les remplacer, créer un fichier `config.local.json` non versionné à la racine du projet en développement ou en mode navigateur. Dans l’application distribuée, le placer dans le dossier de données utilisateur Electron (`%APPDATA%/compagnon-aios/` sur Windows), puis redémarrer :
 
 ```json
 { "roots": ["C:/chemin/vers/mes-agents"] }
 ```
 
-La page affiche une file filtrable, les fichiers sources et leurs dates de modification. Elle relit les dossiers toutes les 15 secondes. Les racines, données et textes des agents ne sont ni copiés dans le dépôt ni envoyés à un service distant. Le programme écoute uniquement sur la boucle locale.
+La vue affiche une file filtrable, les fichiers sources et leurs dates de modification. Elle relit les dossiers toutes les 15 secondes. Les racines, données et textes des agents ne sont ni copiés dans le dépôt ni envoyés à un service distant. Le mode navigateur écoute uniquement sur la boucle locale ; la version de bureau n’ouvre aucun serveur HTTP. Electron peut créer son cache et ses préférences dans son propre dossier de données ; les dossiers des agents ne sont jamais modifiés.
 
 Limites : extraction partielle des tableaux de points chauds et demandes, et des erreurs M### ; pas d’interprétation du texte libre, pas d’évaluation automatique des grades, pas d’indicateur de session IA active. Les règles sont consultables en texte source. Un dossier `ai-memory` est un candidat, pas une preuve qu’un agent est actif. Les diagnostics précisent les fichiers absents et les limites de parcours.
 
-Vérification : `npm test`.
+Vérification : `npm test` et `npm run test:desktop`. Le second vérifie le chargement de la page, la lecture par le pont IPC et l’absence de Node.js dans la vue.

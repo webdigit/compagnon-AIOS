@@ -46,8 +46,11 @@ function render() {
 async function load() {
   if (busy) return; busy = true; $('refresh').disabled = true;
   try {
-    const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status);
-    snapshot = await response.json();
+    if (window.aios) snapshot = await window.aios.snapshot();
+    else {
+      const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status);
+      snapshot = await response.json();
+    }
     const old = $('kind').value; $('kind').replaceChildren(new Option('Tous les types', ''));
     for (const k of [...new Set(snapshot.agents.flatMap(a => a.items.map(i => i.kind)))].sort()) $('kind').append(new Option(k, k));
     $('kind').value = old; kind = $('kind').value;

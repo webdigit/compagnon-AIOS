@@ -2,6 +2,8 @@
 
 ## Base technique candidate
 
+Le prototype de bureau utilise désormais Electron : même interface, accès en lecture via un pont IPC limité à `snapshot()`. Le renderer est isolé et sandboxé, sans intégration Node.js. Les nouvelles fenêtres, navigations extérieures et permissions sont refusées. Le processus principal assure la lecture des fichiers. La version portable Windows embarque le moteur ; le choix Tauri ci-dessous reste une alternative initialement envisagée, non implémentée.
+
 Le prototype de lecture utilise Node.js et son serveur HTTP standard sur 127.0.0.1, avec une interface HTML/CSS/JavaScript sans dépendances. Ce raccourci permet de valider la vue sur les agents existants avant de choisir l’emballage final. Aucun contenu d’agent n’est incorporé aux sources de l’application. Les données restent en mémoire pendant les lectures et l’affichage.
 
 Tauri pour l’application locale, TypeScript et éventuellement React pour l’interface. Ce choix est une hypothèse à valider sur Windows : accès aux dossiers, surveillance des fichiers, empaquetage et installation sur un poste utilisateur.

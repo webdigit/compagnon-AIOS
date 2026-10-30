@@ -1,6 +1,6 @@
 # Guide utilisateur — Compagnon AIOS
 
-Le prototype actuel offre une consultation en lecture seule. Son lancement est décrit dans le README. Sélectionner un agent à gauche, filtrer la file par type ou rechercher un terme ; « Consulter la source » affiche le fichier brut. Le bouton Actualiser et une relecture toutes les 15 secondes permettent de suivre les modifications locales.
+Le prototype actuel offre une consultation en lecture seule, en application de bureau Electron ou dans le navigateur. Son lancement est décrit dans le README. La version portable Windows se lance avec `Compagnon-AIOS.exe` et ne nécessite pas Node.js installé séparément. Sélectionner un agent à gauche, filtrer la file par type ou rechercher un terme ; « Consulter la source » affiche le fichier brut. Le bouton Actualiser et une relecture toutes les 15 secondes permettent de suivre les modifications locales.
 
 Les sections suivantes décrivent le fonctionnement cible ; les décisions, missions, installations et mises à jour ne sont pas encore disponibles.
 

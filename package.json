@@ -1,7 +1,22 @@
 {
   "name": "compagnon-aios",
   "private": true,
+  "version": "0.1.0",
+  "description": "Supervision locale des compagnons en lecture seule",
+  "main": "desktop/main.cjs",
   "type": "module",
-  "scripts": { "start": "node server.mjs", "test": "node --test" },
-  "engines": { "node": ">=22" }
+  "scripts": {
+    "start": "electron .",
+    "start:web": "node server.mjs",
+    "test": "node --test",
+    "test:desktop": "electron . --smoke-test",
+    "package:win": "node scripts/package.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.0",
+    "electron": "^45.1.0"
+  }
 }
