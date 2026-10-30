@@ -9,3 +9,4 @@ const outputs = await packager({
   win32metadata: { ProductName: 'Compagnon AIOS', FileDescription: 'Supervision locale en lecture seule' }
 });
 console.log(outputs.join('\n'));
+console.warn('PROTOTYPE NON SIGNÉ : cette génération ne valide pas la distribution Windows. Voir docs/DISTRIBUTION-WINDOWS.md avant toute publication.');

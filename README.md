@@ -28,6 +28,9 @@ AIOS doit pouvoir sélectionner un ou plusieurs répertoires racines et reconna�
 - [Architecture envisagée](docs/ARCHITECTURE.md)
 - [Feuille de route](docs/ROADMAP.md)
 - [Interface et fonctionnalités envisagées](docs/INTERFACE.md)
+- [Signature et blocage Windows](docs/DISTRIBUTION-WINDOWS.md)
+
+**Distribution Windows non validée :** les exécutables générés actuellement ne sont pas signés et Smart App Control les bloque sur le poste de test. Ne pas désactiver cette protection. La signature par une identité d’éditeur reconnue reste nécessaire avant une livraison utilisateur ; les prérequis et le contrôle de signatures sont décrits dans le guide ci-dessus.
 
 ## État du projet
 
