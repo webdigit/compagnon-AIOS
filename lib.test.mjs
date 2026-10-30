@@ -5,6 +5,15 @@ import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+test('compétences : grades par compétence, gabarits exclus et absence de grade global', () => {
+  const memory = { 'capabilities.md': '## Grades actuels\n| Compétence | Grade | Depuis le | Accordé par |\n|---|---|---|---|\n| C01 : recherche | **junior** | 30/10/2026 | JC |\n| C02 : rédaction | stagiaire | 30/10/2026 | activation |\n| C03 : suivi | inconnu | | |\n| <C04> | stagiaire | | |' };
+  const data = parse(memory);
+  assert.equal(data.competencies.length, 3);
+  assert.deepEqual(data.competencies.map(c => c.grade), ['junior', 'stagiaire', null]);
+  assert.equal('grade' in data, false);
+  assert.deepEqual(parse({}).competencies, []);
+});
+
 test('version : lire uniquement la version courante, sans confondre écran et historique', () => {
   const text = '| | |\n|---|---|\n| **Version courante** | **0.28.1** |\n| Écran | 0.32.0 |\n\n## Historique\n| Date | De vers |\n|---|---|\n| hier | 0.1.0 |';
   assert.equal(parseVersion(text), '0.28.1');

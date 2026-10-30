@@ -10,6 +10,30 @@ const launchMessages = new Map();
 const agentActions = el('section', undefined, 'agent-actions');
 agentActions.id = 'agentActions';
 document.querySelector('.pagehead').after(agentActions);
+const agentSkills = el('section', undefined, 'agent-skills');
+agentSkills.id = 'agentSkills'; agentActions.after(agentSkills);
+function skillsSummary(agent) {
+  const skills = agent.competencies || [];
+  if (!skills.length) return 'Compétences non renseignées';
+  const counts = new Map();
+  for (const skill of skills) { const key = skill.grade || 'non renseigné'; counts.set(key, (counts.get(key) || 0) + 1); }
+  return [...counts].map(([grade, count]) => `${count} ${grade === 'non évaluée' ? (count > 1 ? 'non évaluées' : grade) : grade === 'non renseigné' ? (count > 1 ? 'grades non renseignés' : 'grade non renseigné') : grade + (count > 1 ? 's' : '')}`).join(' · ');
+}
+function renderSkills(agent) {
+  agentSkills.hidden = !agent; agentSkills.replaceChildren(); if (!agent) return;
+  const skills = agent.competencies || [];
+  agentSkills.append(el('h2', `Compétences${skills.length ? ` · ${skills.length}` : ''}`), el('p', 'Les grades sont propres à chaque compétence. Aucun grade global n’est attribué à l’agent.', 'muted'));
+  if (!skills.length) agentSkills.append(el('p', 'Compétences non renseignées ou format non reconnu.', 'muted'));
+  else {
+    const table = el('table', undefined, 'skills-table');
+    const head = el('thead'), header = el('tr');
+    for (const label of ['Compétence', 'Grade', 'Depuis le']) { const cell = el('th', label); cell.scope = 'col'; header.append(cell); } head.append(header); table.append(head);
+    const body = el('tbody');
+    for (const skill of skills) { const row = el('tr'); row.append(el('td', skill.name), el('td', skill.grade || 'Non renseigné / non reconnu'), el('td', skill.since || '—')); body.append(row); }
+    table.append(body); agentSkills.append(table);
+  }
+  agentSkills.append(button('Consulter capabilities.md ↗', () => source(agent, 'capabilities.md'), 'skills-source'));
+}
 function renderAgentActions(agent) {
   agentActions.hidden = !agent;
   agentActions.replaceChildren();
@@ -63,9 +87,9 @@ function renderInspector(agent) {
   panel.append(el('div', agent ? agent.name.slice(0, 2).toUpperCase() : '◈', 'inspector-avatar'), el('h2', agent?.name || 'Votre espace local'), el('p', agent ? 'Dossier Compagnon détecté' : 'Un même poste pour superviser vos compagnons.', 'muted'), el('div', '◉ Consultation uniquement', 'protection'), el('p', 'EMPLACEMENT', 'label'), el('p', agent?.path || 'Répertoires choisis dans la configuration locale. Voir Réglages pour les chemins exacts.', 'path'));
   if (agent) {
     panel.append(el('p', 'ÉTAT DES FICHIERS', 'label'), el('p', agent.issues.length ? `${agent.issues.length} fichier(s) absent(s) ou non lu(s)` : `${Object.keys(agent.texts).length} fichiers consultables`, 'muted'));
-    if (agent.grades.length) {
+    if (agent.competencies?.length) {
       panel.append(el('p', 'COMPÉTENCES DÉCLARÉES', 'label'));
-      for (const grade of agent.grades) panel.append(el('p', Object.entries(grade).map(([k, v]) => `${k} : ${v}`).join(' · '), 'grade'));
+      for (const skill of agent.competencies) panel.append(el('p', `${skill.name} · ${skill.grade || 'Grade non renseigné / non reconnu'}`, 'grade'));
     }
     panel.append(button('Voir les fichiers →', () => go('files', agent.path), 'wide'));
   } else panel.append(el('p', 'LA SUITE', 'label'), el('p', 'Missions, coordination, apprentissage et catalogue ont leur place ici. Leurs écrans présentent le périmètre envisagé.', 'muted'));
@@ -161,6 +185,7 @@ function render() {
   for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings']) $(id).hidden = true;
   renderInspector(selected ? visible[0] : null);
   renderAgentActions(selected ? visible[0] : null);
+  renderSkills(selected ? visible[0] : null);
   $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
   if (module.future) {
     $('planned').hidden = false; $('planned').replaceChildren();
@@ -189,6 +214,9 @@ function render() {
         card.append(inspect);
         const version = button(a.version ? `Compagnon ${a.version}` : 'Version non renseignée', () => source(a, 'VERSION.md'), 'version-label');
         version.title = 'Version déclarée dans ai-memory/VERSION.md'; card.append(version);
+        const skillButton = button('', () => go('desktop', a.path), 'skills-summary');
+        skillButton.append(el('span', a.competencies?.length ? `Compétences · ${a.competencies.length}` : 'Compétences', 'skills-label'), el('span', skillsSummary(a)));
+        skillButton.title = 'Consulter les grades par compétence'; card.append(skillButton);
         const update = button(updatingAgent === a.path ? 'Ouverture…' : 'Mettre à jour ↗', async () => {
           if (updatingAgent || launchingAgent) return;
           updatingAgent = a.path; updateMessages.delete(a.path); render();

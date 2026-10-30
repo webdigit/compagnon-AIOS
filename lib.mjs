@@ -48,7 +48,13 @@ export function parse(memory) {
     items.push({ kind: status === 'ouverte' ? 'Erreur ouverte' : 'Prévention à prouver', title: clean(match[1]), detail: status === 'ouverte' ? 'Incident déclaré ouvert. Consulter le contexte avant intervention.' : 'Incident corrigé ; la prévention reste à prouver sur un cas comparable.', date: '', file: 'mistakes.md', line: mistakes.slice(0, match.index).split('\n').length });
   }
   const grades = tables(memory['capabilities.md'] || '').filter(r => /Grades actuels/i.test(r.section)).map(r => r.values);
-  return { items, grades, version: parseVersion(memory['VERSION.md']) };
+  const competencies = grades.flatMap(row => {
+    const name = row['Compétence'];
+    if (!name || /<.*>/.test(name)) return [];
+    const match = (row.Grade || '').toLowerCase().match(/^(stagiaire|junior|m[eé]dior|senior|expert|non évaluée)\b/);
+    return [{ name, grade: match ? match[1].replace('médior', 'medior') : null, since: row['Depuis le'] || '', decidedBy: row['Accordé par'] || '' }];
+  });
+  return { items, grades, competencies, version: parseVersion(memory['VERSION.md']) };
 }
 
 export async function discover(roots) {
