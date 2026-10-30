@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { TerminalSessions } from './pty-sessions.mjs';
 
 test('terminal intégré : échanges réels, réutilisation, dimensions et arrêt', { skip: process.platform !== 'win32', timeout: 20000 }, async () => {
   // Isolate the native ConPTY worker, whose handles live until its host exits.
@@ -46,4 +50,24 @@ test('terminal intégré : échanges réels, réutilisation, dimensions et arrê
     child.once('close', code => code === 0 ? resolve(code) : reject(Error(error || `Sortie ${code}`)));
   });
   assert.equal(code, 0);
+});
+
+test('ouverture réelle : process.env reste lisible avant le lancement', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'aios-claude-lookup-'));
+  const bin = path.join(root, 'bin');
+  const profile = path.join(root, 'profile');
+  await mkdir(bin);
+  await mkdir(profile);
+  await writeFile(path.join(bin, 'claude.cmd'), '@echo off\r\n');
+  const savedPath = process.env.PATH;
+  const savedProfile = process.env.USERPROFILE;
+  process.env.PATH = bin;
+  process.env.USERPROFILE = profile;
+  try {
+    const manager = new TerminalSessions(() => {});
+    await assert.rejects(manager.start({ path: 'relatif', name: 'Test' }, 'session', ''), /Chemins absolus requis/);
+  } finally {
+    process.env.PATH = savedPath;
+    process.env.USERPROFILE = savedProfile;
+  }
 });

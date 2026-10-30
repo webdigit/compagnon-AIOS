@@ -21,14 +21,14 @@ export class TerminalSessions {
       const script = Buffer.from(args.at(-1), 'base64').toString('utf16le') + '; exit $LASTEXITCODE';
       args[args.length - 1] = Buffer.from(script, 'utf16le').toString('base64');
     }
-    const process = pty.spawn(command.executable, args, { name: 'xterm-256color', cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }, useConpty: true, useConptyDll: true });
-    const s = { id: randomUUID(), directory: agent.path, name: agent.name, mode, process, running: true, output: '', seq: 0, exitCode: null };
+    const ptyProcess = pty.spawn(command.executable, args, { name: 'xterm-256color', cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }, useConpty: true, useConptyDll: true });
+    const s = { id: randomUUID(), directory: agent.path, name: agent.name, mode, process: ptyProcess, running: true, output: '', seq: 0, exitCode: null };
     this.sessions.set(s.id, s);
-    process.onData(data => {
+    ptyProcess.onData(data => {
       s.output = (s.output + data).slice(-1000000); s.seq++;
       this.notify({ id: s.id, type: 'data', data, seq: s.seq });
     });
-    process.onExit(({ exitCode }) => {
+    ptyProcess.onExit(({ exitCode }) => {
       s.running = false; s.exitCode = exitCode;
       this.notify({ id: s.id, type: 'exit', exitCode });
     });
