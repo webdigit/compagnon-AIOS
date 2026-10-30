@@ -15,6 +15,7 @@ async function createWindow() {
   const { discover } = await import('../lib.mjs');
   const { loadConfig, saveConfig } = await import('../config.mjs');
   const { openClaude } = await import('../terminal.mjs');
+  const { UPDATE_PROMPT } = await import('../update.mjs');
   // Packaged builds keep machine-specific configuration outside the application.
   const configFile = smoke ? path.join(app.getPath('userData'), `config-test-${process.pid}.json`) : app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
@@ -25,15 +26,18 @@ async function createWindow() {
   let saving = false;
   let knownAgents = new Map();
   let openingClaude = false;
-  ipcMain.handle('aios:open-claude', async (event, directory) => {
+  let lastSmokeLaunch = null;
+  ipcMain.handle('aios:open-claude', async (event, directory, mode = 'session') => {
     checkSender(event);
     if (openingClaude) return { ok: false, error: 'Une ouverture est déjà en cours.' };
     openingClaude = true;
     try {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
+      if (!['session', 'update'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
-      if (!smoke) await openClaude(agent.path);
+      if (!smoke) await openClaude(agent.path, { prompt: mode === 'update' ? UPDATE_PROMPT : '' });
+      else lastSmokeLaunch = { directory: agent.path, mode, prompt: mode === 'update' ? UPDATE_PROMPT : '' };
       return { ok: true };
     } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
     finally { openingClaude = false; }
@@ -92,10 +96,22 @@ async function createWindow() {
         console.log('AIOS_SMOKE ' + JSON.stringify(report));
         if (report.nodeInRenderer !== 'undefined' || report.bridge !== 'function') throw Error('Isolation invalide');
         if (report.cards !== report.agents || report.modules !== 9) throw Error('Interface incomplète');
+        const updateReport = await window.webContents.executeJavaScript(`(async () => {
+          const versions = document.querySelectorAll('.version-label').length;
+          const button = document.querySelector('.update-companion');
+          if (!button) return { versions, skipped: true };
+          button.click();
+          while (document.querySelector('.update-companion').disabled) await new Promise(r => setTimeout(r, 50));
+          if (!document.querySelector('.update-message[role="status"]')) throw Error('Retour de mise à jour absent');
+          if (document.querySelector('#heading').textContent !== 'Bureau des compagnons') throw Error('Le bouton de mise à jour a ouvert la fiche');
+          return { versions, simulatedLaunch: true };
+        })()`);
+        if (!updateReport.skipped && (lastSmokeLaunch?.mode !== 'update' || lastSmokeLaunch?.prompt !== UPDATE_PROMPT)) throw Error('Demande de migration incorrecte');
+        console.log('AIOS_UPDATE ' + JSON.stringify(updateReport));
         const terminalReport = await window.webContents.executeJavaScript(`(async () => {
           const invalid = await window.aios.openClaude('C:\\\\dossier-hors-perimetre-aios');
           if (invalid.ok) throw Error('Dossier hors périmètre accepté');
-          const card = document.querySelector('.agent-card');
+          const card = document.querySelector('.agent-card .agent-open');
           if (!card) return { denied: true, button: 'aucun agent' };
           card.click();
           const button = document.querySelector('.launch-claude');
@@ -116,6 +132,10 @@ async function createWindow() {
           return { parent: true, root: true };
         })()`);
         console.log('AIOS_BREADCRUMB ' + JSON.stringify(breadcrumbReport));
+        await mkdir(path.join(process.cwd(), '.local'), { recursive: true });
+        window.showInactive();
+        await new Promise(resolve => setTimeout(resolve, 300));
+        await writeFile(path.join(process.cwd(), '.local', 'update-preview.png'), (await window.webContents.capturePage()).toPNG());
         const settingsReport = await window.webContents.executeJavaScript(`(async () => {
           const wait = async predicate => { while (!predicate()) await new Promise(r => setTimeout(r, 50)); };
           const settingsButton = [...document.querySelectorAll('#navigation button')].find(b => b.textContent.includes('Réglages'));

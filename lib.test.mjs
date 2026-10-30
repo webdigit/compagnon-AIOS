@@ -1,9 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, tables, discover } from './lib.mjs';
+import { parse, tables, discover, parseVersion } from './lib.mjs';
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+
+test('version : lire uniquement la version courante, sans confondre écran et historique', () => {
+  const text = '| | |\n|---|---|\n| **Version courante** | **0.28.1** |\n| Écran | 0.32.0 |\n\n## Historique\n| Date | De vers |\n|---|---|\n| hier | 0.1.0 |';
+  assert.equal(parseVersion(text), '0.28.1');
+  assert.equal(parseVersion(text.replace('**0.28.1**', "<VERSION D’ORIGINE, ex. 0.3.0>")), null);
+  assert.equal(parseVersion('| | |\n|---|---|\n| Écran | 0.32.0 |'), null);
+  assert.equal(parseVersion(), null);
+});
 
 test('les exemples et statuts résolus ne deviennent pas des incidents ouverts', () => {
   const result = parse({ 'mistakes.md': '```\n## M### : modèle\nStatut : ouverte\n```\n## M001 : incident\nStatut : **corrigée** depuis hier\n## M002 : terminé\nStatut : **résolue**\n' });

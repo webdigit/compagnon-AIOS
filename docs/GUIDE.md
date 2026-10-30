@@ -22,6 +22,16 @@ Claude Code doit être installé et disponible dans PATH, ou dans `.local/bin` d
 
 L’ouverture ne modifie aucun fichier de l’agent par AIOS. La session Claude est cependant une session de travail réelle, avec ses propres autorisations et demandes d’accord. La vue AIOS reste une lecture des fichiers et ne suit pas la vie du terminal. Le bouton n’est pas disponible en mode navigateur.
 
+## Version et demande de mise à jour depuis le Bureau
+
+Chaque fiche affiche la **version courante déclarée** dans `ai-memory/VERSION.md`. Cliquer sur ce libellé ouvre la source. Une version absente ou non reconnue est indiquée comme non renseignée ; AIOS ne la déduit pas de l’historique ni de la version de l’écran.
+
+**Mettre à jour** ouvre Claude CLI dans le dossier de l’agent avec une demande initiale : examiner la version installée et les écarts, vérifier les étiquettes stables du dépôt officiel Compagnon, lire les migrations à l’étiquette cible et préparer un plan. La demande exige de s’arrêter pour obtenir l’accord explicite de l’opérateur avant toute écriture, y compris la mémoire de session et les sauvegardes. Après accord, Claude pourra appliquer les migrations approuvées.
+
+Le bouton ne signifie pas qu’une mise à jour a déjà été détectée ou appliquée. AIOS ne vérifie pas GitHub lui-même et n’interprète pas le résultat de la session. Le statut confirme uniquement l’ouverture du terminal et la transmission de la demande. La version affichée est relue après modification du fichier par Claude. Aucun test de ce bouton ne lance une migration réelle sur les agents.
+
+Le prompt fixe est défini dans `update.mjs` ; il est transmis comme argument à une session interactive normale, conformément à la [référence Claude CLI](https://code.claude.com/docs/en/cli-reference). Aucune option de contournement des permissions n’est ajoutée.
+
 ## Installation et premier démarrage
 
 L’objectif est de distribuer une application locale avec une installation guidée, sans outils de développement à installer manuellement. Le format de distribution reste à valider.

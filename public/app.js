@@ -4,6 +4,8 @@ const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
 const button = (text, action, cls = '') => { const b = el('button', text, cls); b.onclick = action; return b; };
 let launchingAgent = '';
+let updatingAgent = '';
+const updateMessages = new Map();
 const launchMessages = new Map();
 const agentActions = el('section', undefined, 'agent-actions');
 agentActions.id = 'agentActions';
@@ -180,9 +182,28 @@ function render() {
       const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', 'Compagnons'), el('span', 'Dossiers locaux', 'muted')); $('overview').append(title);
       const grid = el('div', undefined, 'agent-grid');
       for (const a of agents) {
-        const card = button('', () => go('desktop', a.path), 'agent-card');
+        const card = el('article', undefined, 'agent-card');
+        const inspect = button('', () => go('desktop', a.path), 'agent-open');
         const top = el('div', undefined, 'agent-card-top'); top.append(el('span', a.name.slice(0, 2).toUpperCase(), 'avatar'), el('span', a.issues.length ? 'Lecture partielle' : 'Sources lisibles', a.issues.length ? 'state warning' : 'state'));
-        card.append(top, el('h3', a.name), el('p', `${a.items.length} points extraits · ${Object.keys(a.texts).length} fichiers`), el('span', 'Inspecter le compagnon ↗', 'card-link')); grid.append(card);
+        inspect.append(top, el('h3', a.name), el('p', `${a.items.length} points extraits · ${Object.keys(a.texts).length} fichiers`), el('span', 'Inspecter le compagnon ↗', 'card-link'));
+        card.append(inspect);
+        const version = button(a.version ? `Compagnon ${a.version}` : 'Version non renseignée', () => source(a, 'VERSION.md'), 'version-label');
+        version.title = 'Version déclarée dans ai-memory/VERSION.md'; card.append(version);
+        const update = button(updatingAgent === a.path ? 'Ouverture…' : 'Mettre à jour ↗', async () => {
+          if (updatingAgent || launchingAgent) return;
+          updatingAgent = a.path; updateMessages.delete(a.path); render();
+          try {
+            const result = await window.aios.updateCompanion(a.path);
+            updateMessages.set(a.path, { error: !result.ok, text: result.ok ? 'Demande transmise à Claude CLI. Validez le plan dans le terminal avant toute modification.' : result.error });
+          } catch { updateMessages.set(a.path, { error: true, text: 'Impossible d’ouvrir Claude CLI pour cette demande.' }); }
+          finally { updatingAgent = ''; render(); }
+        }, 'update-companion');
+        update.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion;
+        update.title = window.aios?.updateCompanion ? 'Ouvrir Claude CLI pour vérifier et préparer la mise à jour ; accord demandé avant écriture.' : 'Disponible dans l’application de bureau mise à jour';
+        card.append(update, el('small', 'Vérification dans Claude CLI · accord avant écriture', 'update-hint'));
+        const message = updateMessages.get(a.path);
+        if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); card.append(note); }
+        grid.append(card);
       }
       if (!agents.length) grid.append(el('p', 'Aucun dossier compatible détecté. Consultez Réglages pour voir les répertoires parcourus.'));
       $('overview').append(grid);

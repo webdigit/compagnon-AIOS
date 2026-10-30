@@ -21,6 +21,12 @@ export function tables(text) {
   return result;
 }
 
+export function parseVersion(text = '') {
+  const row = tables(text).find(r => r.cells[0]?.toLowerCase() === 'version courante');
+  const value = row?.cells[1] || '';
+  return value.match(/^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?=\s|$)/)?.[1] || null;
+}
+
 export function parse(memory) {
   const items = [];
   for (const row of tables(memory['operational-state.md'] || '')) {
@@ -42,7 +48,7 @@ export function parse(memory) {
     items.push({ kind: status === 'ouverte' ? 'Erreur ouverte' : 'Prévention à prouver', title: clean(match[1]), detail: status === 'ouverte' ? 'Incident déclaré ouvert. Consulter le contexte avant intervention.' : 'Incident corrigé ; la prévention reste à prouver sur un cas comparable.', date: '', file: 'mistakes.md', line: mistakes.slice(0, match.index).split('\n').length });
   }
   const grades = tables(memory['capabilities.md'] || '').filter(r => /Grades actuels/i.test(r.section)).map(r => r.values);
-  return { items, grades };
+  return { items, grades, version: parseVersion(memory['VERSION.md']) };
 }
 
 export async function discover(roots) {

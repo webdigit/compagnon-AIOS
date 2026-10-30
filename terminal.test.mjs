@@ -6,6 +6,17 @@ import os from 'node:os';
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import { findClaude, terminalCommand, openClaude } from './terminal.mjs';
+import { UPDATE_PROMPT } from './update.mjs';
+
+test('mise à jour : demande passée en données et accord préalable explicite', () => {
+  const command = terminalCommand(os.tmpdir(), path.join(os.tmpdir(), 'claude.exe'), process.env, UPDATE_PROMPT);
+  assert.equal(Buffer.from(command.options.env.AIOS_CLAUDE_PROMPT, 'base64').toString('utf8'), UPDATE_PROMPT);
+  const script = Buffer.from(command.args.at(-1), 'base64').toString('utf16le');
+  assert.equal(script.includes(UPDATE_PROMPT), false);
+  assert.match(UPDATE_PROMPT, /accord explicite avant toute écriture/);
+  assert.match(UPDATE_PROMPT, /https:\/\/github.com\/webdigit\/compagnon.git/);
+  assert.equal(command.args.some(arg => arg.includes('skip-permissions')), false);
+});
 
 test('terminal : les chemins restent des données, même avec caractères de shell', () => {
   const dir = path.join(os.tmpdir(), "agent & ' $(); dossier");
@@ -54,4 +65,17 @@ test('terminal : PowerShell exécute le CLI dans le répertoire exact', { skip: 
     child.once('error', reject); child.once('close', code => code === 0 ? resolve(stdout) : reject(Error(stderr)));
   });
   assert.equal(await realpath(output.trim()), await realpath(dir));
+});
+test('mise à jour : un CLI de test reçoit la demande dans un seul argument', { skip: process.platform !== 'win32', timeout: 15000 }, async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-prompt-'));
+  const executable = path.join(temp, 'claude.cmd');
+  await writeFile(executable, '@echo off\r\nchcp 65001 >nul\r\necho(%~1\r\n');
+  const command = terminalCommand(temp, executable, process.env, UPDATE_PROMPT);
+  const output = await new Promise((resolve, reject) => {
+    const child = spawn(command.executable, command.args.filter(a => a !== '-NoExit'), { ...command.options, detached: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', error = '';
+    child.stdout.on('data', chunk => { out += chunk; }); child.stderr.on('data', chunk => { error += chunk; });
+    child.once('error', reject); child.once('close', code => code === 0 ? resolve(out) : reject(Error(error)));
+  });
+  assert.equal(output.trim(), UPDATE_PROMPT);
 });

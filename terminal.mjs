@@ -13,23 +13,24 @@ export async function findClaude(env = process.env) {
   throw Error('Claude CLI est introuvable. Installez Claude Code, puis relancez AIOS pour actualiser son environnement.');
 }
 
-export function terminalCommand(directory, executable, env = process.env) {
+export function terminalCommand(directory, executable, env = process.env, prompt = '') {
   if (!path.isAbsolute(directory) || !path.isAbsolute(executable)) throw Error('Chemins absolus requis.');
   const shell = path.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   // Paths are passed as data through the environment, never interpolated into shell code.
-  const script = "$agentDirectory = $env:AIOS_AGENT_DIRECTORY; $claudeExecutable = $env:AIOS_CLAUDE_EXECUTABLE; Remove-Item Env:AIOS_AGENT_DIRECTORY, Env:AIOS_CLAUDE_EXECUTABLE, Env:AIOS_TERMINAL_SHELL, Env:AIOS_TERMINAL_SCRIPT -ErrorAction SilentlyContinue; Set-Location -LiteralPath $agentDirectory -ErrorAction Stop; & $claudeExecutable";
+  if (typeof prompt !== 'string' || prompt.length > 8000) throw Error('Demande de lancement invalide.');
+  const script = "$agentDirectory = $env:AIOS_AGENT_DIRECTORY; $claudeExecutable = $env:AIOS_CLAUDE_EXECUTABLE; $claudePrompt = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:AIOS_CLAUDE_PROMPT)); Remove-Item Env:AIOS_AGENT_DIRECTORY, Env:AIOS_CLAUDE_EXECUTABLE, Env:AIOS_TERMINAL_SHELL, Env:AIOS_TERMINAL_SCRIPT, Env:AIOS_CLAUDE_PROMPT -ErrorAction SilentlyContinue; Set-Location -LiteralPath $agentDirectory -ErrorAction Stop; if ($claudePrompt) { & $claudeExecutable $claudePrompt } else { & $claudeExecutable }";
   return {
     executable: shell,
     args: ['-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
-    options: { cwd: directory, env: { ...env, AIOS_AGENT_DIRECTORY: directory, AIOS_CLAUDE_EXECUTABLE: executable }, detached: true, stdio: 'ignore', windowsHide: false, shell: false }
+    options: { cwd: directory, env: { ...env, AIOS_AGENT_DIRECTORY: directory, AIOS_CLAUDE_EXECUTABLE: executable, AIOS_CLAUDE_PROMPT: Buffer.from(prompt, 'utf8').toString('base64') }, detached: true, stdio: 'ignore', windowsHide: false, shell: false }
   };
 }
 
-export async function openClaude(directory, { launch = spawn, env = process.env } = {}) {
+export async function openClaude(directory, { launch = spawn, env = process.env, prompt = '' } = {}) {
   if (process.platform !== 'win32') throw Error('L’ouverture du terminal est disponible sur Windows dans ce prototype.');
   if (!(await stat(directory)).isDirectory()) throw Error('Le dossier de cet agent n’est plus accessible.');
   const executable = await findClaude(env);
-  const command = terminalCommand(directory, executable, env);
+  const command = terminalCommand(directory, executable, env, prompt);
   await access(command.executable);
   const launcher = terminalLauncher(command);
   await new Promise((resolve, reject) => {
