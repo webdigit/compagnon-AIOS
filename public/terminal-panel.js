@@ -2,9 +2,9 @@
   if (!window.aios?.terminalState) return;
   const main = document.querySelector('main');
   const dock = document.createElement('section'); dock.id = 'terminalDock'; dock.hidden = true;
-  dock.setAttribute('aria-label', 'Terminal Claude CLI');
+  dock.setAttribute('aria-label', 'Terminal IA');
   const header = document.createElement('div'); header.className = 'terminal-header';
-  const title = document.createElement('strong'); title.textContent = 'TERMINAL · CLAUDE CLI';
+  const title = document.createElement('strong'); title.textContent = 'TERMINAL IA';
   const tabs = document.createElement('div'); tabs.id = 'terminalTabs';
   const status = document.createElement('span'); status.id = 'terminalStatus'; status.setAttribute('role', 'status');
   const control = (text, id, action) => { const b = document.createElement('button'); b.textContent = text; b.id = id; b.onclick = action; return b; };
@@ -30,10 +30,11 @@
   function refresh() {
     tabs.replaceChildren();
     for (const s of sessions.values()) {
-      const b = control(`${s.name}${s.mode === 'update' ? ' · Mise à jour' : ''}${s.running ? '' : ' · Arrêtée'}`, '', () => show(s.id));
+      const b = control(`${s.name} · ${s.toolName || 'CLI'}${s.mode === 'update' ? ' · Mise à jour' : ''}${s.running ? '' : ' · Arrêtée'}`, '', () => show(s.id));
       b.className = s.id === active ? 'active' : ''; b.setAttribute('aria-pressed', String(s.id === active)); tabs.append(b);
     }
     const s = sessions.get(active);
+    title.textContent = s ? `TERMINAL · ${s.toolName || 'CLI'}` : 'TERMINAL IA';
     status.textContent = s ? s.running ? 'Session en cours' : `Session terminée${s.exitCode == null ? '' : ` · code ${s.exitCode}`}` : '';
     stop.disabled = !s?.running;
   }

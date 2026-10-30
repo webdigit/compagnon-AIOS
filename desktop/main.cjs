@@ -13,7 +13,9 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 
 async function createWindow() {
   const { discover, parseVersion } = await import('../lib.mjs');
-  const { loadConfig, saveConfig, saveTheme } = await import('../config.mjs');
+  const { loadConfig, saveConfig, saveTheme, savePreferredTool } = await import('../config.mjs');
+  const { createToolDetector } = await import('../cli-tools.mjs');
+  const checkTools = smoke ? async () => [{ id: 'claude', name: 'Claude CLI', supported: true, available: true, detected: true, version: 'Test' }, { id: 'codex', name: 'Codex CLI', supported: true, available: true, detected: true, version: 'Test' }] : createToolDetector();
   const { TerminalSessions } = await import('../pty-sessions.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
@@ -24,12 +26,23 @@ async function createWindow() {
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
   }, smoke ? async () => ({ executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }) : null);
-  let { roots, theme } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
+  let { roots, theme, preferredTool } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
   };
   let saving = false;
+  ipcMain.handle('aios:save-tool', async (event, tool) => {
+    checkSender(event);
+    if (saving) return { ok: false, error: 'Un enregistrement est en cours.' };
+    saving = true;
+    try {
+      if (!(await checkTools(true)).some(t => t.id === tool && t.available && t.supported)) throw Error('Ce CLI n’est pas disponible sur ce PC.');
+      preferredTool = await savePreferredTool(configFile, tool, roots);
+      return { ok: true, preferredTool };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { saving = false; }
+  });
   ipcMain.handle('aios:save-theme', async (event, next) => {
     checkSender(event);
     if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
@@ -58,7 +71,10 @@ async function createWindow() {
         const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
         if (updateStatus(installed, await checkRelease()) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
       }
-      const session = await terminals.start(agent, mode, mode === 'update' ? UPDATE_PROMPT : '');
+      const tools = await checkTools();
+      const chosen = preferredTool || tools.find(t => t.available && t.supported)?.id;
+      if (!tools.some(t => t.id === chosen && t.available && t.supported)) throw Error('Choisissez un CLI disponible dans Réglages.');
+      const session = await terminals.start(agent, mode, mode === 'update' ? UPDATE_PROMPT : '', chosen);
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt: mode === 'update' ? UPDATE_PROMPT : '' };
       return { ok: true, session };
     } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
@@ -92,8 +108,9 @@ async function createWindow() {
     checkSender(event);
     if (!pending) {
       const scannedRoots = roots;
-      const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true)]).then(([data, release]) => {
+      const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(([data, release, tools]) => {
         data.release = release;
+        data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         if (roots === scannedRoots) knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a]));
         return data;
@@ -176,6 +193,40 @@ async function createWindow() {
           return { denied: true, button: true, simulatedLaunch: true };
         })()`);
         console.log('AIOS_TERMINAL ' + JSON.stringify(terminalReport));
+        const toolsReport = await window.webContents.executeJavaScript(`(async () => {
+          const data = await window.aios.snapshot();
+          if (!data.agents.length) return { skipped: true };
+          go('settings');
+          const choice = document.querySelector('select[aria-label="Outil IA par défaut"]');
+          choice.value = 'codex'; choice.dispatchEvent(new Event('change'));
+          while (choice.disabled) await new Promise(r => setTimeout(r, 30));
+          if ((await window.aios.snapshot()).preferredTool !== 'codex') throw Error('Choix CLI non enregistré');
+          const before = window.aiosTerminal.activeSession();
+          const refused = await window.aios.openClaude(data.agents[0].path);
+          if (refused.ok || !refused.error.includes('autre CLI')) throw Error('Changement de CLI pendant une session accepté');
+          if (before) await window.aios.terminalStop(before.id);
+          go('desktop', data.agents[0].path);
+          const launch = document.querySelector('.launch-claude');
+          if (!launch.textContent.includes('Codex CLI')) throw Error('Libellé CLI incorrect');
+          launch.click(); while (document.querySelector('.launch-claude').disabled) await new Promise(r => setTimeout(r, 30));
+          const session = await window.aios.terminalState(window.aiosTerminal.activeSession().id);
+          if (session.provider !== 'codex') throw Error('Mauvais CLI lancé');
+          await window.aios.terminalStop(session.id);
+          return { preference: 'codex', crossToolGuard: true, simulatedCodexLaunch: true };
+        })()`);
+        if ((await loadConfig(configFile, roots)).preferredTool !== 'codex') throw Error('CLI non persisté sur disque');
+        console.log('AIOS_TOOLS ' + JSON.stringify(toolsReport));
+        const missionsReport = await window.webContents.executeJavaScript(`(() => {
+          const original = snapshot;
+          try {
+            const [pilot, member] = original.agents;
+            snapshot = { ...original, missions: { groups: [{ coordinatorPath: pilot.path, sourcePaths: [pilot.path, member.path], members: [{ name: 'Exécutant de test', targetPath: member.path, status: 'confirmed' }] }], unlinked: [], unresolved: [] } };
+            go('missions');
+            if (!document.querySelector('.coordinator-node').textContent.includes('PILOTE') || document.querySelectorAll('.coord-member').length !== 1) throw Error('Schéma Missions incomplet');
+            return { pilot: true, executor: true, sources: document.querySelectorAll('.skills-source').length };
+          } finally { snapshot = original; go('desktop', original.agents[0].path); }
+        })()`);
+        console.log('AIOS_MISSIONS ' + JSON.stringify(missionsReport));
         const breadcrumbReport = await window.webContents.executeJavaScript(`(() => {
           const crumbs = document.querySelectorAll('#breadcrumb button');
           crumbs[crumbs.length - 1].click();

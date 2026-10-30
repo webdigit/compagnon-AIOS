@@ -41,6 +41,13 @@ export async function saveTheme(file, theme, defaults = []) {
   return theme;
 }
 
+export async function savePreferredTool(file, preferredTool, defaults = []) {
+  if (!['claude', 'codex'].includes(preferredTool)) throw Error('CLI non pris en charge.');
+  const current = await loadConfig(file, defaults);
+  await writeConfiguration(file, { ...current, preferredTool });
+  return preferredTool;
+}
+
 async function writeConfiguration(file, config) {
   await mkdir(path.dirname(file), { recursive: true });
   const temp = `${file}.${randomUUID()}.tmp`;

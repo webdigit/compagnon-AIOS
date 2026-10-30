@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('aios', Object.freeze({
   initialTheme: process.argv.includes('--aios-theme=light') ? 'light' : 'dark',
   saveTheme: theme => ipcRenderer.invoke('aios:save-theme', theme),
+  saveTool: tool => ipcRenderer.invoke('aios:save-tool', tool),
   snapshot: forceRelease => ipcRenderer.invoke('aios:snapshot', forceRelease === true),
   chooseDirectory: () => ipcRenderer.invoke('aios:choose-directory'),
   saveRoots: roots => ipcRenderer.invoke('aios:save-roots', roots),

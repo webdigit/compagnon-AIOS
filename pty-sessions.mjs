@@ -1,13 +1,16 @@
 import pty from 'node-pty';
 import { randomUUID } from 'node:crypto';
-import { findClaude, terminalCommand } from './terminal.mjs';
+import { terminalCommand } from './terminal.mjs';
+import { findCli, cliDefinitions } from './cli-tools.mjs';
 
 export class TerminalSessions {
   sessions = new Map();
   constructor(notify, buildCommand) { this.notify = notify; this.buildCommand = buildCommand; }
-  async start(agent, mode, prompt) {
+  async start(agent, mode, prompt, provider = 'claude') {
+    if (!['claude', 'codex'].includes(provider)) throw Error('CLI non pris en charge.');
     const existing = [...this.sessions.values()].find(s => s.directory === agent.path && s.running);
     if (existing) {
+      if (existing.provider !== provider) throw Error('Une session utilise déjà un autre CLI pour cet agent. Arrêtez-la avant de changer de CLI.');
       if (mode === 'update' && existing.mode !== 'update') throw Error('Une session est déjà ouverte pour cet agent. Arrêtez-la avant de préparer la mise à jour.');
       return { ...this.info(existing), reused: true };
     }
@@ -15,14 +18,14 @@ export class TerminalSessions {
       const ended = [...this.sessions.values()].find(s => !s.running);
       if (ended) this.sessions.delete(ended.id); else throw Error('Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.');
     }
-    const command = this.buildCommand ? await this.buildCommand() : terminalCommand(agent.path, await findClaude(), process.env, prompt);
+    const command = this.buildCommand ? await this.buildCommand() : terminalCommand(agent.path, await findCli(provider), process.env, prompt);
     const args = command.args.filter(a => a !== '-NoExit');
     if (!this.buildCommand) {
       const script = Buffer.from(args.at(-1), 'base64').toString('utf16le') + '; exit $LASTEXITCODE';
       args[args.length - 1] = Buffer.from(script, 'utf16le').toString('base64');
     }
     const ptyProcess = pty.spawn(command.executable, args, { name: 'xterm-256color', cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }, useConpty: true, useConptyDll: true });
-    const s = { id: randomUUID(), directory: agent.path, name: agent.name, mode, process: ptyProcess, running: true, output: '', seq: 0, exitCode: null };
+    const s = { id: randomUUID(), directory: agent.path, name: agent.name, mode, provider, toolName: cliDefinitions.find(t => t.id === provider).name, process: ptyProcess, running: true, output: '', seq: 0, exitCode: null };
     this.sessions.set(s.id, s);
     ptyProcess.onData(data => {
       s.output = (s.output + data).slice(-1000000); s.seq++;
@@ -35,7 +38,7 @@ export class TerminalSessions {
     return this.info(s);
   }
   get(id) { const s = this.sessions.get(id); if (!s) throw Error('Session introuvable.'); return s; }
-  info(s) { return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, running: s.running, exitCode: s.exitCode }; }
+  info(s) { return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, running: s.running, exitCode: s.exitCode }; }
   state(id) { const s = this.get(id); return { ...this.info(s), output: s.output, seq: s.seq }; }
   write(id, data) {
     const s = this.get(id); if (!s.running) throw Error('La session est arrêtée.');

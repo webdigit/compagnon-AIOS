@@ -48,6 +48,12 @@ AIOS n’interprète pas le résultat de la session Claude. Le statut après cli
 
 Le prompt fixe est défini dans `update.mjs` ; il est transmis comme argument à une session interactive normale, conformément à la [référence Claude CLI](https://code.claude.com/docs/en/cli-reference). Aucune option de contournement des permissions n’est ajoutée.
 
+## Descriptions des compétences
+
+Dans la vue de consultation d’un compagnon, le tableau des compétences contient une colonne **Description**. Elle affiche un extrait court des textes déjà présents, sans génération IA ni réécriture des fichiers : description explicite du registre si disponible, périmètre dans une section de compétence de `principles.md`, description de la section Identité d’`operational-state.md`, ou libellé explicatif du registre `capabilities.md`. Le lien **Extrait · fichier** ouvre la source correspondante.
+
+La correspondance repose sur le code de compétence ou un slug explicitement déclaré. Une mission générale n’est pas automatiquement utilisée comme description de chaque compétence. Les extraits longs sont coupés avec des points de suspension ; le texte complet reste dans la source. En cas d’absence, de format non reconnu ou de descriptions ambiguës au même niveau de priorité, la vue indique **Résumé non renseigné**. Aucun nouveau résumé n’est inscrit dans la mémoire de l’agent.
+
 ## Schéma de coordination
 
 La rubrique **Coordination** représente chaque coordinateur disposant d’un `ai-memory/equipe.md` lisible et les membres déclarés dans sa section « Les membres ». Le coordinateur se trouve à gauche ; les branches mènent à ses membres. Les agents reconnus sont cliquables et ouvrent leur vue de consultation. **Consulter equipe.md** donne accès à la source de l’équipe.
@@ -57,6 +63,20 @@ Les correspondances utilisent un chemin du projet ou, à défaut, un nom de proj
 Les homonymes, auto-relations et membres eux-mêmes coordinateurs sont signalés comme points à vérifier. Le dessin reste sur un niveau par équipe, sans récursion. Les agents sans lien identifié sont listés séparément ; cela ne signifie pas qu’ils ne sont pas coordonnés. Aucun lien n’est déduit des grades ni des noms des membres seuls. L’absence d’un fichier equipe.md n’est pas une erreur pour un agent ordinaire.
 
 Le schéma décrit une déclaration, pas une activité en direct ni une vérification des droits de relance ou de délégation. L’édition des équipes et le suivi des missions restent à venir. Aucun fichier d’agent n’est modifié.
+
+## Pilotes et exécutants dans Missions
+
+La rubrique **Missions** lit les lignes de « Mes paires » dans `ai-memory/paire.md`. Le rôle « pilote » ou « exécutant » décrit chaque paire ; aucun rôle global n’est attribué à l’agent. Les relations réciproques concordantes sont regroupées en une branche. Une déclaration présente d’un seul côté, des rôles contradictoires, une auto-relation ou un dossier non identifié sont signalés. Les sources de chaque groupe restent consultables.
+
+Le schéma ne signifie pas qu’une mission est en cours. Les chantiers « aucun » ne sont pas des missions actives. La création et le suivi des missions ne sont pas développés ; aucun fichier de paire n’est modifié.
+
+## Choisir le CLI
+
+Dans **Espace personnel / Réglages**, choisir Claude CLI ou Codex CLI parmi les outils disponibles. Le choix est conservé avec les autres paramètres et s’applique aux prochaines ouvertures et demandes de mise à jour. **Actualiser** relance la détection ; AIOS vérifie la présence de l’exécutable et sa réponse à `--version`, sans démarrer de conversation IA. Avoir l’application Desktop seule ne suffit pas. La disponibilité du compte et ses droits sont vérifiés par le CLI pendant sa session.
+
+Si le CLI choisi disparaît, AIOS demande d’en choisir un autre sans basculer silencieusement. Une session déjà en cours garde son outil ; il faut l’arrêter avant d’en ouvrir une autre pour le même agent avec un autre CLI. Gemini peut être détecté mais reste indisponible dans le sélecteur tant que son intégration n’est pas développée. Les anciens passages de ce guide qui mentionnent Claude s’appliquent aussi au CLI choisi pour l’ouverture et la préparation d’une mise à jour. Aucune option de contournement des permissions n’est ajoutée.
+
+Le protocole d’essai des noyaux est décrit dans [TEST-LECTURE-NOYAUX.md](TEST-LECTURE-NOYAUX.md). Il ne remplace pas les fichiers d’instructions actuels des agents.
 
 ## Installation et premier démarrage
 

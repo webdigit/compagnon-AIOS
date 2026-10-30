@@ -1,7 +1,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { competencyDescription } from './competency-descriptions.mjs';
 
-export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md'];
+export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md'];
 const clean = s => s.replace(/[*`]/g, '').trim();
 
 // Parse tables only outside fenced examples. Retain original cells for inspection.
@@ -47,18 +48,56 @@ export function parse(memory) {
     if (status !== 'ouverte' && status !== 'corrigée') continue;
     items.push({ kind: status === 'ouverte' ? 'Erreur ouverte' : 'Prévention à prouver', title: clean(match[1]), detail: status === 'ouverte' ? 'Incident déclaré ouvert. Consulter le contexte avant intervention.' : 'Incident corrigé ; la prévention reste à prouver sur un cas comparable.', date: '', file: 'mistakes.md', line: mistakes.slice(0, match.index).split('\n').length });
   }
-  const grades = tables(memory['capabilities.md'] || '').filter(r => /Grades actuels/i.test(r.section)).map(r => r.values);
-  const competencies = grades.flatMap(row => {
+  const gradeRows = tables(memory['capabilities.md'] || '').filter(r => /Grades actuels/i.test(r.section));
+  const grades = gradeRows.map(r => r.values);
+  const competencies = gradeRows.flatMap(({ values: row, line }) => {
     const name = row['Compétence'];
     if (!name || /<.*>/.test(name)) return [];
     const match = (row.Grade || '').toLowerCase().match(/^(stagiaire|junior|m[eé]dior|senior|expert|non évaluée)\b/);
-    return [{ name, grade: match ? match[1].replace('médior', 'medior') : null, since: row['Depuis le'] || '', decidedBy: row['Accordé par'] || '' }];
+    return [{ name, grade: match ? match[1].replace('médior', 'medior') : null, since: row['Depuis le'] || '', decidedBy: row['Accordé par'] || '', description: competencyDescription(memory, name, row, line) }];
   });
   const members = tables(memory['equipe.md'] || '').filter(row => /^Les membres$/i.test(row.section) && row.values.Membre && !/<.*>/.test(row.values.Membre)).map(row => ({ name: row.values.Membre, project: row.values.Projet || '', report: row.values.Rapport || '', line: row.line }));
-  return { items, grades, competencies, version: parseVersion(memory['VERSION.md']), team: Object.hasOwn(memory, 'equipe.md') ? { members } : null };
+  const pairs = tables(memory['paire.md'] || '').filter(row => /^Mes paires$/i.test(row.section) && row.values['Collègue'] && !/<.*>/.test(row.values['Collègue'])).map(row => ({ name: row.values['Collègue'], project: row.values['Son projet'] || '', role: row.values['Mon rôle']?.toLowerCase() || '', worksite: row.values.Chantier || '', line: row.line }));
+  return { items, grades, competencies, pairs, version: parseVersion(memory['VERSION.md']), team: Object.hasOwn(memory, 'equipe.md') ? { members } : null };
 }
 
 const normalized = value => value.normalize('NFKC').replace(/\\/g, '/').replace(/\s+/gu, ' ').trim().toLowerCase();
+function matchProject(agents, projectText) {
+  const project = normalized(projectText);
+  let matches = agents.filter(a => {
+    const p = normalized(a.path), start = project.indexOf(p);
+    return start >= 0 && (start + p.length === project.length || /[\s,()]/.test(project[start + p.length]));
+  });
+  let matchedBy = 'path';
+  if (!matches.length) { matches = agents.filter(a => normalized(a.name) === normalized(projectText.split(',')[0])); matchedBy = 'project-name'; }
+  return { target: matches.length === 1 ? matches[0] : null, ambiguous: matches.length > 1, matchedBy };
+}
+export function missionsGraph(agents) {
+  const edges = new Map(), unresolved = [];
+  for (const owner of agents) for (const pair of owner.pairs || []) {
+    const { target, ambiguous } = matchProject(agents, pair.project);
+    if (!target || !['pilote', 'exécutant'].includes(pair.role)) {
+      unresolved.push({ ownerPath: owner.path, ...pair, reason: !['pilote', 'exécutant'].includes(pair.role) ? 'Rôle non reconnu' : ambiguous ? 'Association ambiguë' : 'Dossier non identifié' }); continue;
+    }
+    const pilot = pair.role === 'pilote' ? owner : target, executor = pair.role === 'pilote' ? target : owner;
+    const key = JSON.stringify([pilot.path, executor.path]);
+    const edge = edges.get(key) || { pilot, executor, name: pair.role === 'pilote' ? pair.name : owner.name, evidence: [] };
+    if (pair.role === 'pilote') edge.name = pair.name;
+    edge.evidence.push({ ownerPath: owner.path, role: pair.role, line: pair.line }); edges.set(key, edge);
+  }
+  const groups = new Map(), involved = new Set();
+  for (const edge of edges.values()) {
+    const { pilot, executor, evidence } = edge;
+    let status = evidence.some(e => e.ownerPath === pilot.path && e.role === 'pilote') && evidence.some(e => e.ownerPath === executor.path && e.role === 'exécutant') ? 'confirmed' : 'one-sided';
+    if (pilot.path === executor.path) status = 'self';
+    else if (edges.has(JSON.stringify([executor.path, pilot.path]))) status = 'conflict';
+    const group = groups.get(pilot.path) || { coordinatorPath: pilot.path, members: [], sourcePaths: [] };
+    group.members.push({ name: edge.name, project: executor.name, targetPath: executor.path, status, evidence });
+    group.sourcePaths = [...new Set([...group.sourcePaths, ...evidence.map(e => e.ownerPath)])];
+    groups.set(pilot.path, group); involved.add(pilot.path); involved.add(executor.path);
+  }
+  return { groups: [...groups.values()], unresolved, unlinked: agents.filter(a => !involved.has(a.path)).map(a => a.path) };
+}
 export function coordinationGraph(agents) {
   const groups = agents.filter(a => a.team).map(coordinator => ({
     coordinatorPath: coordinator.path,
@@ -96,7 +135,7 @@ export async function discover(roots) {
           if (info.size > 2_000_000) throw new Error('fichier supérieur à 2 Mo');
           texts[file] = await readFile(location, 'utf8');
           metadata[file] = { modified: info.mtime.toISOString() };
-        } catch (e) { if (!(file === 'equipe.md' && e.code === 'ENOENT')) issues.push(`${file} : ${e.code === 'ENOENT' ? 'absent' : e.code || e.message}`); }
+        } catch (e) { if (!(['equipe.md', 'principles.md', 'paire.md'].includes(file) && e.code === 'ENOENT')) issues.push(`${file} : ${e.code === 'ENOENT' ? 'absent' : e.code || e.message}`); }
       }
       agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parse(texts) });
     }
@@ -105,5 +144,5 @@ export async function discover(roots) {
   }
   for (const root of [...new Set(roots.map(r => path.resolve(r)))]) await visit(root, 0);
   const unique = [...new Map(agents.map(a => [a.path.toLowerCase(), a])).values()];
-  return { scannedAt: new Date().toISOString(), roots, warnings, coordination: coordinationGraph(unique), agents: unique.sort((a, b) => a.name.localeCompare(b.name, 'fr')) };
+  return { scannedAt: new Date().toISOString(), roots, warnings, coordination: coordinationGraph(unique), missions: missionsGraph(unique), agents: unique.sort((a, b) => a.name.localeCompare(b.name, 'fr')) };
 }

@@ -1,4 +1,4 @@
-export const UPDATE_PROMPT = `Je souhaite préparer la mise à jour de cette instance Compagnon par rapport à son gabarit, pas mettre à jour Claude Code ni AIOS.
+export const UPDATE_PROMPT = `Je souhaite préparer la mise à jour de cette instance Compagnon par rapport à son gabarit, pas mettre à jour le CLI IA ni AIOS.
 Commence en lecture seule : lis les instructions de cet agent, ai-memory/VERSION.md, ses personnalisations et ses écarts assumés.
 Vérifie les versions publiées du dépôt officiel https://github.com/webdigit/compagnon.git ; identifie la plus haute version stable étiquetée. Ne présente pas une mise à jour comme disponible si tu ne peux pas vérifier le dépôt.
 Lis MIGRATIONS.md à cette étiquette précise, jamais uniquement dans un arbre de travail ou sur la branche principale. Identifie dans l'ordre les migrations postérieures à la version installée. Si la version installée est absente ou ambiguë, demande une clarification sans supposer son origine.

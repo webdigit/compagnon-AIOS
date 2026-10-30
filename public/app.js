@@ -7,6 +7,7 @@ let launchingAgent = '';
 let updatingAgent = '';
 const updateMessages = new Map();
 const launchMessages = new Map();
+const activeTool = () => snapshot?.tools?.find(t => t.id === snapshot.preferredTool && t.available && t.supported);
 const agentActions = el('section', undefined, 'agent-actions');
 agentActions.id = 'agentActions';
 document.querySelector('.pagehead').after(agentActions);
@@ -27,9 +28,14 @@ function renderSkills(agent) {
   else {
     const table = el('table', undefined, 'skills-table');
     const head = el('thead'), header = el('tr');
-    for (const label of ['Compétence', 'Grade', 'Depuis le']) { const cell = el('th', label); cell.scope = 'col'; header.append(cell); } head.append(header); table.append(head);
+    for (const label of ['Compétence', 'Description', 'Grade', 'Depuis le']) { const cell = el('th', label); cell.scope = 'col'; header.append(cell); } head.append(header); table.append(head);
     const body = el('tbody');
-    for (const skill of skills) { const row = el('tr'); row.append(el('td', skill.name), el('td', skill.grade || 'Non renseigné / non reconnu'), el('td', skill.since || '—')); body.append(row); }
+    for (const skill of skills) {
+      const row = el('tr'), description = el('td', undefined, 'skill-description');
+      description.append(el('p', skill.description?.excerpt || 'Résumé non renseigné.', skill.description ? '' : 'muted'));
+      if (skill.description) description.append(button(`Extrait · ${skill.description.file} ↗`, () => source(agent, skill.description.file, skill.description.line), 'skill-description-source'));
+      row.append(el('td', skill.name), description, el('td', skill.grade || 'Non renseigné / non reconnu'), el('td', skill.since || '—')); body.append(row);
+    }
     table.append(body); agentSkills.append(table);
   }
   agentSkills.append(button('Consulter capabilities.md ↗', () => source(agent, 'capabilities.md'), 'skills-source'));
@@ -39,9 +45,11 @@ function renderAgentActions(agent) {
   agentActions.replaceChildren();
   if (!agent) return;
   if (!window.aios?.openClaude) {
-    agentActions.append(el('p', 'L’ouverture de Claude CLI est disponible dans l’application de bureau mise à jour.', 'muted')); return;
+    agentActions.append(el('p', 'L’ouverture d’un CLI est disponible dans l’application de bureau mise à jour.', 'muted')); return;
   }
-  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Ouvrir avec Claude CLI ↗', async () => {
+  const tool = activeTool();
+  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : tool ? `Ouvrir avec ${tool.name} ↗` : 'Choisir un CLI dans Réglages', async () => {
+    if (!tool) { go('settings'); return; }
     if (launchingAgent) return;
     launchingAgent = agent.path; launchMessages.delete(agent.path); renderAgentActions(agent);
     try {
@@ -55,7 +63,7 @@ function renderAgentActions(agent) {
     }
   }, 'launch-claude');
   launch.disabled = !!launchingAgent;
-  agentActions.append(launch, el('p', 'Lance Claude CLI dans le terminal intégré, dans ce dossier. Claude conserve ses propres permissions ; AIOS n’écrit pas directement dans l’agent.', 'muted'));
+  agentActions.append(launch, el('p', 'Lance le CLI choisi dans le terminal intégré de ce dossier. Il conserve ses propres permissions ; AIOS n’écrit pas directement dans l’agent.', 'muted'));
   const message = launchMessages.get(agent.path);
   if (message) { const text = el('p', message.text, message.error ? 'warning' : 'muted'); text.setAttribute('role', message.error ? 'alert' : 'status'); agentActions.append(text); }
 }
@@ -63,7 +71,7 @@ const modules = [
   { id: 'desktop', icon: '▦', name: 'Bureau' },
   { id: 'interventions', icon: '◷', name: 'Interventions' },
   { id: 'files', icon: '▤', name: 'Dossiers' },
-  { id: 'missions', icon: '⚑', name: 'Missions', future: true, description: 'Préparer et suivre le travail confié aux compagnons.', features: [['Créer une mission', 'Décrire un objectif, ses livrables et son contexte.'], ['Prioriser et affecter', 'Choisir un compagnon, une priorité et une échéance.'], ['Suivre les résultats', 'Retrouver les productions et les blocages déclarés dans les fichiers.']] },
+  { id: 'missions', icon: '⚑', name: 'Missions', description: 'Pilotes et exécutants déclarés dans les fichiers paire.md.' },
   { id: 'coordination', icon: '⌘', name: 'Coordination', description: 'Les coordinateurs et leurs équipes, d’après les fichiers equipe.md.' },
   { id: 'learning', icon: '◇', name: 'Apprentissage', future: true, description: 'Accompagner la progression des compétences depuis un espace commun.', features: [['Relire les règles', 'Examiner leur origine, leurs usages et leurs contradictions.'], ['Évaluer une compétence', 'Rassembler les preuves avant une décision de grade.'], ['Accorder une capacité', 'Enregistrer une décision explicite, datée et attribuée.']] },
   { id: 'catalog', icon: '⊞', name: 'Catalogue', future: true, description: 'Installer et entretenir les compagnons depuis leurs dépôts sources.', features: [['Installer une graine', 'Choisir un dépôt GitHub et une version identifiée.'], ['Comparer les versions', 'Examiner les changements avant une migration.'], ['Préserver la mémoire', 'Distinguer la graine, les personnalisations et les données.']] },
@@ -116,6 +124,28 @@ function renderSettings() {
     choice.dataset.theme = value; choice.setAttribute('aria-pressed', String(window.aiosTheme.current() === value)); choices.append(choice);
   }
   appearance.append(choices, feedback); panel.prepend(appearance);
+  const toolsSection = el('section', undefined, 'appearance');
+  toolsSection.append(el('h2', 'Outil IA par défaut'), el('p', 'Seuls les CLI détectés, exécutables et pris en charge sont proposés. La connexion au compte et les droits du projet se vérifient dans la session. Actualiser relance la détection.', 'muted'));
+  const toolChoice = el('select'); toolChoice.setAttribute('aria-label', 'Outil IA par défaut');
+  toolChoice.append(new Option('Choisir un outil disponible', ''));
+  toolChoice.options[0].disabled = true;
+  for (const t of snapshot.tools || []) {
+    const option = new Option(`${t.name}${t.available ? '' : ' · indisponible'}`, t.id); option.disabled = !t.available || !t.supported; toolChoice.append(option);
+    toolsSection.append(el('p', `${t.name} : ${t.available ? t.version || 'détecté' : t.reason || 'non installé'}`, 'muted'));
+  }
+  toolChoice.value = snapshot.preferredTool || '';
+  toolChoice.disabled = !window.aios?.saveTool;
+  const toolFeedback = el('p', '', 'muted'); toolFeedback.setAttribute('role', 'status');
+  toolChoice.onchange = async () => {
+    if (!toolChoice.value) return;
+    toolChoice.disabled = true;
+    try {
+      const result = await window.aios.saveTool(toolChoice.value); if (!result.ok) throw Error(result.error);
+      snapshot.preferredTool = result.preferredTool; toolFeedback.textContent = 'Outil enregistré pour les prochaines ouvertures et mises à jour.';
+    } catch (e) { toolFeedback.textContent = e.message; toolChoice.value = snapshot.preferredTool || ''; }
+    finally { toolChoice.disabled = false; }
+  };
+  toolsSection.append(toolChoice, toolFeedback); appearance.after(toolsSection);
   const editable = typeof window.aios?.saveRoots === 'function';
   const roots = draftRoots ?? snapshot.roots;
   const rerender = () => { if (view === 'settings') renderSettings(); };
@@ -163,39 +193,46 @@ function renderSettings() {
   const message = el('p', settingsMessage, settingsError ? 'settings-message warning' : 'settings-message'); message.setAttribute('role', settingsError ? 'alert' : 'status'); panel.append(message);
   panel.append(el('h2', 'Lecture et détection'), el('p', 'Recherche de dossiers ai-memory jusqu’à 5 niveaux. Les archives, gabarits, liens symboliques et dépendances sont ignorés. Les autres formats ne sont pas encore reconnus.', 'muted'), el('h2', 'Limites'), el('p', 'Extraction partielle des tableaux et erreurs M###. La date de modification ne prouve pas la fraîcheur métier. Les compteurs peuvent inclure des points qui se recoupent.', 'muted'), el('h2', 'Diagnostics du parcours'), el('pre', snapshot.warnings.join('\n') || 'Aucune erreur de parcours signalée.'));
 }
-function renderCoordination() {
+function renderCoordination(isMissions = false) {
   const panel = $('planned'); panel.hidden = false; panel.replaceChildren();
-  const graph = snapshot.coordination || { groups: [], unlinked: snapshot.agents.map(a => a.path) };
+  const graph = snapshot[isMissions ? 'missions' : 'coordination'] || { groups: [], unlinked: snapshot.agents.map(a => a.path) };
+  const sourceFile = isMissions ? 'paire.md' : 'equipe.md';
   const agentAt = path => snapshot.agents.find(a => a.path === path);
-  panel.append(el('p', 'Les traits représentent les membres déclarés dans equipe.md, pas une activité ou une délégation en temps réel. Cliquez sur un agent reconnu pour l’inspecter.', 'muted'));
+  panel.append(el('p', isMissions ? 'Les traits montrent les relations de pilotage déclarées dans paire.md. Ils ne signifient pas qu’une mission est en cours. Chaque rôle appartient à une paire, pas à l’agent entier.' : 'Les traits représentent les membres déclarés dans equipe.md, pas une activité ou une délégation en temps réel. Cliquez sur un agent reconnu pour l’inspecter.', 'muted'));
   for (const group of graph.groups) {
     const coordinator = agentAt(group.coordinatorPath); if (!coordinator) continue;
     const section = el('section', undefined, 'coord-group');
-    const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', `Équipe de ${coordinator.name}`), el('span', `${group.members.length} membres déclarés`, 'muted')); section.append(title);
+    const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', `${isMissions ? 'Pilotage par' : 'Équipe de'} ${coordinator.name}`), el('span', `${group.members.length} ${isMissions ? 'exécutants' : 'membres déclarés'}`, 'muted')); section.append(title);
     const tree = el('div', undefined, 'coord-tree'); tree.setAttribute('aria-label', `${coordinator.name} coordonne les membres suivants`);
     const parent = button('', () => go('desktop', coordinator.path), 'coord-node coordinator-node');
-    parent.append(el('span', 'COORDINATEUR', 'label'), el('strong', coordinator.name), el('small', 'Coordonne →')); tree.append(parent);
+    parent.append(el('span', isMissions ? 'PILOTE' : 'COORDINATEUR', 'label'), el('strong', coordinator.name), el('small', isMissions ? 'Pilote →' : 'Coordonne →')); tree.append(parent);
     const children = el('ul', undefined, 'coord-members');
     for (const member of group.members) {
       const row = el('li', undefined, 'coord-member'); const target = agentAt(member.targetPath);
       const node = target ? button('', () => go('desktop', target.path), 'coord-node') : el('div', undefined, 'coord-node unresolved-node');
       node.append(el('strong', member.name), el('span', target ? target.name : member.project || 'Projet non renseigné', 'muted'));
-      const labels = { unresolved: 'Dossier non identifié dans le périmètre', ambiguous: 'Association ambiguë · à vérifier', self: 'Auto-coordination déclarée · à vérifier', 'coordinator-member': 'Membre également coordinateur · à vérifier' };
-      if (labels[member.status]) node.append(el('small', labels[member.status], 'warning'));
+      const labels = { unresolved: 'Dossier non identifié dans le périmètre', ambiguous: 'Association ambiguë · à vérifier', self: 'Auto-relation déclarée · à vérifier', 'coordinator-member': 'Membre également coordinateur · à vérifier', confirmed: 'Pilote / exécutant concordants des deux côtés', 'one-sided': 'Relation déclarée d’un seul côté · à vérifier', conflict: 'Rôles contradictoires entre les deux fichiers · à vérifier' };
+      if (labels[member.status]) node.append(el('small', labels[member.status], member.status === 'confirmed' ? 'muted' : 'warning'));
       else if (member.matchedBy === 'project-name') node.append(el('small', 'Associé par nom de projet', 'muted'));
       row.append(node); children.append(row);
     }
     if (!group.members.length) children.append(el('li', 'Aucun membre reconnu dans ce fichier.', 'muted'));
-    tree.append(children); section.append(tree, button('Consulter equipe.md ↗', () => source(coordinator, 'equipe.md'), 'skills-source')); panel.append(section);
+    tree.append(children); section.append(tree);
+    for (const sourcePath of group.sourcePaths || [coordinator.path]) { const owner = agentAt(sourcePath); if (owner) section.append(button(`Consulter ${sourceFile} · ${owner.name} ↗`, () => source(owner, sourceFile), 'skills-source')); }
+    panel.append(section);
   }
-  if (!graph.groups.length) panel.append(el('p', 'Aucun fichier equipe.md lisible détecté. Aucun lien de coordination n’est déduit des noms ou des grades des agents.', 'notice'));
+  if (!graph.groups.length) panel.append(el('p', `Aucune relation reconnue dans ${sourceFile}. Aucun lien n’est déduit des noms ou des grades des agents.`, 'notice'));
+  if (isMissions && graph.unresolved?.length) {
+    panel.append(el('h2', 'Déclarations à vérifier'));
+    for (const row of graph.unresolved) { const owner = agentAt(row.ownerPath); if (owner) panel.append(button(`${owner.name} · ${row.role} avec ${row.name} · ${row.reason}`, () => source(owner, 'paire.md', row.line), 'wide')); }
+  }
   if (graph.unlinked.length) {
     panel.append(el('h2', 'Sans relation identifiée'));
     panel.append(el('p', 'Ces agents ne sont pas reliés par les équipes lues. Cela ne prouve pas qu’ils ne sont pas coordonnés.', 'muted'));
     const list = el('div', undefined, 'coord-unlinked');
     graph.unlinked.forEach(path => { const a = agentAt(path); if (a) list.append(button(a.name, () => go('desktop', a.path))); }); panel.append(list);
   }
-  panel.append(el('p', 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
+  panel.append(el('p', isMissions ? 'À venir : ouverture et suivi des missions. Aucun fichier de paire n’est modifié depuis cet écran.' : 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
 }
 function render() {
   if (!snapshot) return;
@@ -240,6 +277,7 @@ function render() {
   renderSkills(selected ? visible[0] : null);
   $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
   if (view === 'coordination') { renderCoordination(); return; }
+  if (view === 'missions') { renderCoordination(true); return; }
   if (module.future) {
     $('planned').hidden = false; $('planned').replaceChildren();
     const banner = el('div', undefined, 'future-banner'); banner.append(el('span', '◇', 'future-icon'), el('h2', 'Un emplacement prévu pour la suite'), el('p', 'Cet écran décrit le périmètre proposé. Aucune de ces actions n’est développée ou exécutée.')); $('planned').append(banner);
@@ -277,13 +315,13 @@ function render() {
             const result = await window.aios.updateCompanion(a.path);
             if (result.ok) await window.aiosTerminal.open(result.session);
             updateMessages.set(a.path, { error: !result.ok, text: result.ok ? result.session.reused ? 'Session de mise à jour déjà ouverte. La demande n’a pas été renvoyée ; poursuivez dans le terminal intégré.' : 'Demande ouverte dans le terminal intégré. Validez le plan avant toute modification.' : result.error });
-          } catch { updateMessages.set(a.path, { error: true, text: 'Impossible d’ouvrir Claude CLI pour cette demande.' }); }
+          } catch { updateMessages.set(a.path, { error: true, text: 'Impossible d’ouvrir le CLI pour cette demande.' }); }
           finally { updatingAgent = ''; render(); }
         }, 'update-companion');
-        update.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion;
-        update.title = window.aios?.updateCompanion ? 'Ouvrir Claude CLI pour vérifier et préparer la mise à jour ; accord demandé avant écriture.' : 'Disponible dans l’application de bureau mise à jour';
+        update.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion || !activeTool();
+        update.title = window.aios?.updateCompanion ? activeTool() ? `Ouvrir ${activeTool().name} pour vérifier et préparer la mise à jour ; accord demandé avant écriture.` : 'Choisissez un CLI disponible dans Réglages.' : 'Disponible dans l’application de bureau mise à jour';
         if (a.updateStatus === 'available') {
-          card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'), update, el('small', 'Claude CLI · accord avant écriture', 'update-hint'));
+          card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'), update, el('small', `${activeTool()?.name || 'CLI à choisir dans Réglages'} · accord avant écriture`, 'update-hint'));
         } else {
           const labels = { current: 'À jour', ahead: 'Version supérieure à la dernière publiée', 'unknown-version': 'Version installée à vérifier', unverified: 'Vérification GitHub indisponible' };
           card.append(el('p', labels[a.updateStatus] || labels.unverified, 'update-state'));
@@ -326,7 +364,7 @@ async function load(forceRelease = false) {
     let next;
     if (window.aios) next = await window.aios.snapshot(forceRelease === true);
     else { const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status); next = await response.json(); }
-    const changed = !snapshot || JSON.stringify([snapshot.agents, snapshot.roots, snapshot.warnings, snapshot.release]) !== JSON.stringify([next.agents, next.roots, next.warnings, next.release]); snapshot = next;
+    const changed = !snapshot || JSON.stringify([snapshot.agents, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool]) !== JSON.stringify([next.agents, next.roots, next.warnings, next.release, next.tools, next.preferredTool]); snapshot = next;
     if (changed) {
       const old = kind; $('kind').replaceChildren(new Option('Tous les types', ''));
       for (const k of [...new Set(snapshot.agents.flatMap(a => a.items.map(i => i.kind)))].sort()) $('kind').append(new Option(k, k));

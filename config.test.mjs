@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { loadConfig, saveConfig, normalizeRoots, saveTheme } from './config.mjs';
+import { loadConfig, saveConfig, normalizeRoots, saveTheme, savePreferredTool } from './config.mjs';
 
 test('thème : persistance et conservation des répertoires', async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-theme-'));
@@ -19,6 +19,17 @@ test('thème : persistance et conservation des répertoires', async () => {
   assert.equal(await readFile(file, 'utf8'), before);
   await saveTheme(file, 'dark');
   assert.equal((await loadConfig(file, [])).theme, 'dark');
+});
+
+test('CLI choisi : persistance et conservation par les autres réglages', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-cli-config-'));
+  const file = path.join(temp, 'config.local.json');
+  await savePreferredTool(file, 'codex', [temp]);
+  await saveTheme(file, 'light'); await saveConfig(file, []);
+  const config = await loadConfig(file, []);
+  assert.equal(config.preferredTool, 'codex'); assert.equal(config.theme, 'light'); assert.deepEqual(config.roots, []);
+  await assert.rejects(savePreferredTool(file, 'arbitraire'));
+  assert.equal((await loadConfig(file, [])).preferredTool, 'codex');
 });
 
 test('configuration : dédoublonnage et refus des chemins relatifs', () => {
