@@ -14,6 +14,14 @@ Dans Réglages, cliquer sur **Ajouter un dossier** pour choisir un ou plusieurs 
 
 Après enregistrement, la liste des compagnons est relue et les chemins sont conservés pour le prochain lancement. Il est possible de retirer tous les emplacements. Un dossier inaccessible ou absent déclenche un message et laisse la configuration précédente intacte. Les réglages sont propres à AIOS ; les agents restent intégralement en lecture seule. Le mode navigateur affiche les chemins sans sélecteur ni écriture de configuration.
 
+## Ouvrir Claude CLI depuis un compagnon
+
+Dans l’application de bureau Windows, sélectionner un compagnon puis cliquer sur **Ouvrir avec Claude** en haut de sa vue. AIOS ouvre un terminal PowerShell dans le répertoire du compagnon et lance Claude CLI. La fenêtre reste indépendante et peut être fermée normalement. Aucun mode de contournement des permissions Claude ou de la sécurité PowerShell n’est activé.
+
+Claude Code doit être installé et disponible dans PATH, ou dans `.local/bin` du profil utilisateur. Si AIOS ne le trouve pas, un message indique de vérifier l’installation puis de relancer AIOS. Un dossier qui n’est plus reconnu dans le périmètre courant est refusé.
+
+L’ouverture ne modifie aucun fichier de l’agent par AIOS. La session Claude est cependant une session de travail réelle, avec ses propres autorisations et demandes d’accord. La vue AIOS reste une lecture des fichiers et ne suit pas la vie du terminal. Le bouton n’est pas disponible en mode navigateur.
+
 ## Installation et premier démarrage
 
 L’objectif est de distribuer une application locale avec une installation guidée, sans outils de développement à installer manuellement. Le format de distribution reste à valider.

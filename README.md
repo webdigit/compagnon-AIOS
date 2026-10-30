@@ -38,6 +38,8 @@ Un premier prototype de consultation est disponible. Il lit directement les agen
 
 ## Essayer le prototype
 
+Depuis les sources, fermer puis relancer l’application avec `npm.cmd start` après une mise à jour. En sélectionnant un compagnon, **Ouvrir avec Claude** lance désormais Claude CLI dans un terminal externe placé dans son dossier. Claude Code doit être installé. AIOS ne modifie pas les fichiers ; la session Claude conserve ses propres autorisations.
+
 ### Application de bureau Windows
 
 La version 0.3.0 avec le choix des répertoires est générée dans `dist/v0.3.0/Compagnon-AIOS-win32-x64/`. Ouvrir `Compagnon-AIOS.exe`. Les prototypes précédents restent dans leurs dossiers. Fermer la version précédente avant de lancer la nouvelle : AIOS n’autorise qu’une instance à la fois. Conserver tout le dossier de distribution : l’exécutable seul ne suffit pas. Node.js est embarqué ; aucune installation séparée n’est nécessaire sur le poste utilisateur. Ce prototype n’a pas encore d’installateur ni de signature de distribution.

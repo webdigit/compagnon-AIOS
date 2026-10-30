@@ -14,6 +14,7 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 async function createWindow() {
   const { discover } = await import('../lib.mjs');
   const { loadConfig, saveConfig } = await import('../config.mjs');
+  const { openClaude } = await import('../terminal.mjs');
   // Packaged builds keep machine-specific configuration outside the application.
   const configFile = smoke ? path.join(app.getPath('userData'), `config-test-${process.pid}.json`) : app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
@@ -22,6 +23,21 @@ async function createWindow() {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
   };
   let saving = false;
+  let openingClaude = false;
+  ipcMain.handle('aios:open-claude', async (event, directory) => {
+    checkSender(event);
+    if (openingClaude) return { ok: false, error: 'Une ouverture est déjà en cours.' };
+    openingClaude = true;
+    try {
+      if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
+      const available = await discover([...roots]);
+      const agent = available.agents.find(a => path.resolve(a.path).toLowerCase() === path.resolve(directory).toLowerCase());
+      if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
+      if (!smoke) await openClaude(agent.path);
+      return { ok: true };
+    } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
+    finally { openingClaude = false; }
+  });
   ipcMain.handle('aios:choose-directory', async event => {
     checkSender(event);
     if (smoke) return [smokeDirectory];
@@ -71,6 +87,20 @@ async function createWindow() {
         console.log('AIOS_SMOKE ' + JSON.stringify(report));
         if (report.nodeInRenderer !== 'undefined' || report.bridge !== 'function') throw Error('Isolation invalide');
         if (report.cards !== report.agents || report.modules !== 9) throw Error('Interface incomplète');
+        const terminalReport = await window.webContents.executeJavaScript(`(async () => {
+          const invalid = await window.aios.openClaude('C:\\\\dossier-hors-perimetre-aios');
+          if (invalid.ok) throw Error('Dossier hors périmètre accepté');
+          const card = document.querySelector('.agent-card');
+          if (!card) return { denied: true, button: 'aucun agent' };
+          card.click();
+          const button = document.querySelector('.launch-claude');
+          if (!button) throw Error('Bouton Claude absent');
+          button.click();
+          while (document.querySelector('.launch-claude').disabled) await new Promise(r => setTimeout(r, 50));
+          if (!document.querySelector('#agentActions [role="status"]')) throw Error('Retour de lancement absent');
+          return { denied: true, button: true, simulatedLaunch: true };
+        })()`);
+        console.log('AIOS_TERMINAL ' + JSON.stringify(terminalReport));
         const settingsReport = await window.webContents.executeJavaScript(`(async () => {
           const wait = async predicate => { while (!predicate()) await new Promise(r => setTimeout(r, 50)); };
           const settingsButton = [...document.querySelectorAll('#navigation button')].find(b => b.textContent.includes('Réglages'));

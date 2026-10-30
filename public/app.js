@@ -3,6 +3,35 @@ let draftRoots = null, settingsBusy = false, settingsMessage = '', settingsError
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
 const button = (text, action, cls = '') => { const b = el('button', text, cls); b.onclick = action; return b; };
+let launchingAgent = '';
+const launchMessages = new Map();
+const agentActions = el('section', undefined, 'agent-actions');
+agentActions.id = 'agentActions';
+document.querySelector('.pagehead').after(agentActions);
+function renderAgentActions(agent) {
+  agentActions.hidden = !agent;
+  agentActions.replaceChildren();
+  if (!agent) return;
+  if (!window.aios?.openClaude) {
+    agentActions.append(el('p', 'L’ouverture de Claude CLI est disponible dans l’application de bureau mise à jour.', 'muted')); return;
+  }
+  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Ouvrir avec Claude ↗', async () => {
+    if (launchingAgent) return;
+    launchingAgent = agent.path; launchMessages.delete(agent.path); renderAgentActions(agent);
+    try {
+      const result = await window.aios.openClaude(agent.path);
+      launchMessages.set(agent.path, { error: !result.ok, text: result.ok ? 'Terminal ouvert dans le dossier de l’agent. Retrouvez la session dans cette fenêtre.' : result.error });
+    } catch { launchMessages.set(agent.path, { error: true, text: 'Impossible d’ouvrir le terminal. Relancez AIOS et réessayez.' }); }
+    finally {
+      launchingAgent = '';
+      renderAgentActions(snapshot?.agents.find(a => a.path === selected));
+    }
+  }, 'launch-claude');
+  launch.disabled = !!launchingAgent;
+  agentActions.append(launch, el('p', 'Ouvre un terminal externe et lance Claude CLI dans ce dossier. La session Claude conserve ses propres permissions ; AIOS n’écrit pas dans l’agent.', 'muted'));
+  const message = launchMessages.get(agent.path);
+  if (message) { const text = el('p', message.text, message.error ? 'warning' : 'muted'); text.setAttribute('role', message.error ? 'alert' : 'status'); agentActions.append(text); }
+}
 const modules = [
   { id: 'desktop', icon: '▦', name: 'Bureau' },
   { id: 'interventions', icon: '◷', name: 'Interventions' },
@@ -38,7 +67,7 @@ function renderInspector(agent) {
     }
     panel.append(button('Voir les fichiers →', () => go('files', agent.path), 'wide'));
   } else panel.append(el('p', 'LA SUITE', 'label'), el('p', 'Missions, coordination, apprentissage et catalogue ont leur place ici. Leurs écrans présentent le périmètre envisagé.', 'muted'));
-  panel.append(el('p', 'À SAVOIR', 'label'), el('p', 'Les données reflètent les fichiers, pas une activité IA en direct. Aucun agent n’est démarré ou arrêté par AIOS.', 'muted'));
+  panel.append(el('p', 'À SAVOIR', 'label'), el('p', 'Les données reflètent les fichiers, pas une activité IA en direct. Les sessions ouvertes dans un terminal restent indépendantes d’AIOS.', 'muted'));
 }
 function renderSettings() {
   const panel = $('settings'); panel.hidden = false;
@@ -115,6 +144,7 @@ function render() {
   $('pageBadge').textContent = module.future ? 'À venir · non disponible' : 'Lecture seule';
   for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings']) $(id).hidden = true;
   renderInspector(selected ? visible[0] : null);
+  renderAgentActions(selected ? visible[0] : null);
   $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
   if (module.future) {
     $('planned').hidden = false; $('planned').replaceChildren();
