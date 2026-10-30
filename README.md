@@ -37,7 +37,7 @@ Un premier prototype de consultation est disponible. Il lit directement les agen
 
 ### Application de bureau Windows
 
-La version 0.2.1 avec le bureau AIOS est générée dans `dist/v0.2.1/Compagnon-AIOS-win32-x64/`. Ouvrir `Compagnon-AIOS.exe`. Les prototypes précédents restent dans leurs dossiers. Fermer la version précédente avant de lancer la nouvelle : AIOS n’autorise qu’une instance à la fois. Conserver tout le dossier de distribution : l’exécutable seul ne suffit pas. Node.js est embarqué ; aucune installation séparée n’est nécessaire sur le poste utilisateur. Ce prototype n’a pas encore d’installateur ni de signature de distribution.
+La version 0.3.0 avec le choix des répertoires est générée dans `dist/v0.3.0/Compagnon-AIOS-win32-x64/`. Ouvrir `Compagnon-AIOS.exe`. Les prototypes précédents restent dans leurs dossiers. Fermer la version précédente avant de lancer la nouvelle : AIOS n’autorise qu’une instance à la fois. Conserver tout le dossier de distribution : l’exécutable seul ne suffit pas. Node.js est embarqué ; aucune installation séparée n’est nécessaire sur le poste utilisateur. Ce prototype n’a pas encore d’installateur ni de signature de distribution.
 
 Pour développer depuis les sources : Node.js 22 ou plus récent, `npm ci`, puis `npm start`. Si les scripts d’installation npm sont désactivés, lancer `node node_modules/electron/install.js` pour télécharger le moteur officiel. `npm run package:win` produit la version portable Windows x64.
 
@@ -45,7 +45,9 @@ Pour développer depuis les sources : Node.js 22 ou plus récent, `npm ci`, puis
 
 Ouvrir `Demarrer.cmd` ou lancer `npm run start:web`, puis accéder à http://127.0.0.1:4317. Ce mode requiert Node.js installé et une fenêtre de commande ouverte. Ctrl+C arrête le programme.
 
-Par défaut, le prototype parcourt les dossiers `Claude` et `Codex` du profil utilisateur. Pour les remplacer, créer un fichier `config.local.json` non versionné à la racine du projet en développement ou en mode navigateur. Dans l’application distribuée, le placer dans le dossier de données utilisateur Electron (`%APPDATA%/compagnon-aios/` sur Windows), puis redémarrer :
+Par défaut, le prototype parcourt les dossiers `Claude` et `Codex` du profil utilisateur. Dans l’application de bureau, aller dans **Réglages** pour ajouter, changer ou retirer des dossiers avec le sélecteur Windows, puis **Enregistrer et relire**. Le changement s’applique immédiatement et persiste au prochain démarrage. Retirer un emplacement ne supprime pas son contenu. Annuler conserve le périmètre précédent. Une liste vide est autorisée ; un chemin absent ou inaccessible empêche l’enregistrement avec un message explicite.
+
+Seule la configuration d’AIOS est écrite, jamais les agents. Elle se trouve dans `config.local.json` non versionné à la racine du projet en développement ou dans le dossier de données utilisateur Electron (`%APPDATA%/compagnon-aios/` sur Windows) pour l’application distribuée. Exemple :
 
 ```json
 { "roots": ["C:/chemin/vers/mes-agents"] }
@@ -55,4 +57,6 @@ La vue affiche une file filtrable, les fichiers sources et leurs dates de modifi
 
 Limites : extraction partielle des tableaux de points chauds et demandes, et des erreurs M### ; pas d’interprétation du texte libre, pas d’évaluation automatique des grades, pas d’indicateur de session IA active. Les règles sont consultables en texte source. Un dossier `ai-memory` est un candidat, pas une preuve qu’un agent est actif. Les diagnostics précisent les fichiers absents et les limites de parcours.
 
-Vérification : `npm test` et `npm run test:desktop`. Le second vérifie le chargement de la page, la lecture par le pont IPC et l’absence de Node.js dans la vue.
+Le mode navigateur conserve une configuration manuelle à la racine du projet et nécessite un redémarrage du serveur après modification ; la sélection graphique est réservée à l’application de bureau.
+
+Vérification : `npm test` et `npm run test:desktop`. Le second vérifie la vue, l’isolation et le parcours de réglages avec un sélecteur simulé et une configuration de test séparée. Aucun réglage utilisateur réel n’est modifié par ce test.

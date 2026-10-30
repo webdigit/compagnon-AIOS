@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
-const { readFile, mkdir, writeFile } = require('node:fs/promises');
+const { mkdir, writeFile, mkdtemp } = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 
 const base = path.join(__dirname, '..');
@@ -13,16 +13,41 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 
 async function createWindow() {
   const { discover } = await import('../lib.mjs');
-  let config;
+  const { loadConfig, saveConfig } = await import('../config.mjs');
   // Packaged builds keep machine-specific configuration outside the application.
-  const configFile = app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
-  try { config = JSON.parse(await readFile(configFile, 'utf8')); }
-  catch (e) { if (e.code !== 'ENOENT') throw e; }
-  const roots = config?.roots || [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')];
-  if (!Array.isArray(roots) || roots.some(r => typeof r !== 'string' || !path.isAbsolute(r))) throw Error('Les répertoires doivent être des chemins absolus.');
-  ipcMain.handle('aios:snapshot', event => {
+  const configFile = smoke ? path.join(app.getPath('userData'), `config-test-${process.pid}.json`) : app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
+  const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
+  let { roots } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
+  const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
-    pending ||= discover(roots).finally(() => { pending = null; });
+  };
+  let saving = false;
+  ipcMain.handle('aios:choose-directory', async event => {
+    checkSender(event);
+    if (smoke) return [smokeDirectory];
+    const result = await dialog.showOpenDialog(window, { title: 'Choisir un répertoire à parcourir', properties: ['openDirectory', 'multiSelections'], buttonLabel: 'Choisir' });
+    return result.canceled ? [] : result.filePaths;
+  });
+  ipcMain.handle('aios:save-roots', async (event, nextRoots) => {
+    checkSender(event);
+    if (saving) return { ok: false, error: 'Un enregistrement est déjà en cours.' };
+    saving = true;
+    try {
+      const next = await saveConfig(configFile, nextRoots);
+      // Existing scans keep their original list; new requests use the saved roots.
+      roots = next;
+      pending = null;
+      return { ok: true, roots };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { saving = false; }
+  });
+  ipcMain.handle('aios:snapshot', event => {
+    checkSender(event);
+    if (!pending) {
+      const scan = discover([...roots]);
+      pending = scan;
+      scan.finally(() => { if (pending === scan) pending = null; }).catch(() => {});
+    }
     return pending;
   });
   window = new BrowserWindow({
@@ -46,11 +71,36 @@ async function createWindow() {
         console.log('AIOS_SMOKE ' + JSON.stringify(report));
         if (report.nodeInRenderer !== 'undefined' || report.bridge !== 'function') throw Error('Isolation invalide');
         if (report.cards !== report.agents || report.modules !== 9) throw Error('Interface incomplète');
+        const settingsReport = await window.webContents.executeJavaScript(`(async () => {
+          const wait = async predicate => { while (!predicate()) await new Promise(r => setTimeout(r, 50)); };
+          const settingsButton = [...document.querySelectorAll('#navigation button')].find(b => b.textContent.includes('Réglages'));
+          settingsButton.click();
+          const find = text => [...document.querySelectorAll('#settings button')].find(b => b.textContent === text);
+          const before = document.querySelectorAll('.root-editor').length;
+          find('+ Ajouter un dossier').click();
+          await wait(() => document.querySelectorAll('.root-editor').length === before + 1);
+          find('Annuler les changements').click();
+          if (document.querySelectorAll('.root-editor').length !== before) throw Error('Annulation incorrecte');
+          find('+ Ajouter un dossier').click();
+          await wait(() => document.querySelectorAll('.root-editor').length === before + 1);
+          find('Enregistrer et relire').click();
+          await wait(() => document.querySelector('.settings-message')?.textContent.includes('enregistrés'));
+          const saved = await window.aios.snapshot();
+          if (saved.roots.length !== before + 1) throw Error('Configuration non enregistrée');
+          let remove;
+          while (remove = document.querySelector('#settings button[aria-label^="Retirer"]')) remove.click();
+          find('Enregistrer et relire').click();
+          await wait(() => document.querySelector('.settings-message')?.textContent.includes('enregistrés'));
+          const empty = await window.aios.snapshot();
+          if (empty.roots.length || empty.agents.length) throw Error('Retrait incomplet');
+          return { add: true, cancel: true, save: true, remove: true, agentsAfterRemoval: empty.agents.length };
+        })()`);
+        console.log('AIOS_SETTINGS ' + JSON.stringify(settingsReport));
         const screenshotDir = path.join(process.cwd(), '.local');
         await mkdir(screenshotDir, { recursive: true });
         window.showInactive();
         await new Promise(resolve => setTimeout(resolve, 300));
-        await writeFile(path.join(screenshotDir, 'desktop-preview.png'), (await window.webContents.capturePage()).toPNG());
+        await writeFile(path.join(screenshotDir, 'settings-preview.png'), (await window.webContents.capturePage()).toPNG());
         app.exit(0);
       } catch (e) { console.error(e); app.exit(1); }
     });

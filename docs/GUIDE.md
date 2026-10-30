@@ -6,7 +6,13 @@ Les sections suivantes décrivent le fonctionnement cible ; les décisions, miss
 
 ## Navigation du bureau 0.2
 
-Le Bureau affiche les compagnons et leurs points à suivre. Cliquer sur une carte ou un nom dans la barre latérale ouvre sa vue de consultation et renseigne l’inspecteur. Interventions rassemble la liste filtrable ; cliquer sur une ligne ouvre le texte original. Dossiers donne accès aux fichiers sources. Réglages montre les chemins actuellement parcourus et les limites de lecture. Les modules marqués « À venir » présentent uniquement les fonctionnalités envisagées : ils ne modifient aucun fichier.
+Le Bureau affiche les compagnons et leurs points à suivre. Cliquer sur une carte ou un nom dans la barre latérale ouvre sa vue de consultation et renseigne l’inspecteur. Interventions rassemble la liste filtrable ; cliquer sur une ligne ouvre le texte original. Dossiers donne accès aux fichiers sources. Les modules marqués « À venir » présentent uniquement les fonctionnalités envisagées : ils ne modifient aucun fichier.
+
+## Choisir les répertoires — bureau 0.3
+
+Dans Réglages, cliquer sur **Ajouter un dossier** pour choisir un ou plusieurs emplacements dans le sélecteur Windows, y compris un dossier Google Drive accessible sur ce PC. **Changer** remplace un emplacement. **Retirer** l’enlève du parcours sans supprimer aucun fichier. Ces choix restent provisoires jusqu’à **Enregistrer et relire** ; **Annuler les changements** revient à la configuration enregistrée.
+
+Après enregistrement, la liste des compagnons est relue et les chemins sont conservés pour le prochain lancement. Il est possible de retirer tous les emplacements. Un dossier inaccessible ou absent déclenche un message et laisse la configuration précédente intacte. Les réglages sont propres à AIOS ; les agents restent intégralement en lecture seule. Le mode navigateur affiche les chemins sans sélecteur ni écriture de configuration.
 
 ## Installation et premier démarrage
 

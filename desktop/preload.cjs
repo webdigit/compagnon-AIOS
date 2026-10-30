@@ -1,2 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('aios', Object.freeze({ snapshot: () => ipcRenderer.invoke('aios:snapshot') }));
+contextBridge.exposeInMainWorld('aios', Object.freeze({
+  snapshot: () => ipcRenderer.invoke('aios:snapshot'),
+  chooseDirectory: () => ipcRenderer.invoke('aios:choose-directory'),
+  saveRoots: roots => ipcRenderer.invoke('aios:save-roots', roots)
+}));

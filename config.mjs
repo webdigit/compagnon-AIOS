@@ -1,0 +1,40 @@
+import { readFile, mkdir, writeFile, rename, unlink, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+export function normalizeRoots(roots) {
+  if (!Array.isArray(roots) || roots.length > 50 || roots.some(r => typeof r !== 'string' || !r.trim() || !path.isAbsolute(r.trim()) || r.includes('\0'))) {
+    throw Error('Choisissez au maximum 50 dossiers avec un chemin absolu.');
+  }
+  const unique = new Map();
+  for (const root of roots) {
+    const resolved = path.resolve(root.trim());
+    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    if (!unique.has(key)) unique.set(key, resolved);
+  }
+  return [...unique.values()];
+}
+
+export async function loadConfig(file, defaults) {
+  let config;
+  try { config = JSON.parse(await readFile(file, 'utf8')); }
+  catch (e) { if (e.code !== 'ENOENT') throw e; config = {}; }
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw Error('Configuration AIOS invalide.');
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults) };
+}
+
+export async function saveConfig(file, roots) {
+  const normalized = normalizeRoots(roots);
+  for (const root of normalized) {
+    try { if (!(await stat(root)).isDirectory()) throw Error('pas un dossier'); }
+    catch { throw Error(`Dossier absent ou inaccessible : ${root}`); }
+  }
+  const current = await loadConfig(file, []);
+  await mkdir(path.dirname(file), { recursive: true });
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, JSON.stringify({ ...current, roots: normalized }, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+    await rename(temp, file);
+  } finally { await unlink(temp).catch(e => { if (e.code !== 'ENOENT') throw e; }); }
+  return normalized;
+}

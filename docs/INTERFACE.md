@@ -12,7 +12,7 @@ L’interface et les fonctions restent identiques en navigateur et dans Electron
 - Interventions : recherche, filtre de type, priorité visuelle aux décisions explicites et erreurs ouvertes, ouverture du texte source.
 - Dossiers : fichiers lus, dates de modification et diagnostics des absences.
 - Inspecteur : emplacement, état de lecture, compétences déclarées lorsqu’elles sont reconnues et accès aux fichiers. Sur les petites fenêtres, ces informations restent accessibles dans la vue du compagnon et les fichiers sources.
-- Réglages : affichage des répertoires parcourus et limites de détection, sans modification de configuration.
+- Réglages : répertoires parcourus et limites de détection ; depuis la version 0.3, ajout, remplacement et retrait avec enregistrement explicite dans la configuration d’AIOS, uniquement en bureau.
 
 ## Emplacements prévus, sans exécution
 
@@ -28,7 +28,7 @@ Ces rubriques sont consultables comme aperçu du produit. Le libellé « À veni
 
 ## Invariants
 
-Tous les accès aux dossiers des agents restent en lecture seule. Aucun nouveau canal d’écriture ou commande système n’est ajouté. Les racines existantes sont conservées : aucun dossier Google Drive n’a été choisi ni recherché automatiquement. Les formats non reconnus et les doublons de points entre fichiers restent des limites du prototype.
+Tous les accès aux dossiers des agents restent en lecture seule. Depuis la version 0.3, un canal séparé permet uniquement d’enregistrer les répertoires dans le fichier de configuration propre à AIOS. Aucun dossier Google Drive n’est choisi ni recherché automatiquement : l’utilisateur le sélectionne. Les formats non reconnus et les doublons de points entre fichiers restent des limites du prototype.
 
 ## Vérification de cette version
 

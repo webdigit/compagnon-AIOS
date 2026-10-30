@@ -1,4 +1,5 @@
 let snapshot, selected = '', query = '', kind = '', busy = false, view = 'desktop';
+let draftRoots = null, settingsBusy = false, settingsMessage = '', settingsError = false;
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
 const button = (text, action, cls = '') => { const b = el('button', text, cls); b.onclick = action; return b; };
@@ -39,6 +40,56 @@ function renderInspector(agent) {
   } else panel.append(el('p', 'LA SUITE', 'label'), el('p', 'Missions, coordination, apprentissage et catalogue ont leur place ici. Leurs écrans présentent le périmètre envisagé.', 'muted'));
   panel.append(el('p', 'À SAVOIR', 'label'), el('p', 'Les données reflètent les fichiers, pas une activité IA en direct. Aucun agent n’est démarré ou arrêté par AIOS.', 'muted'));
 }
+function renderSettings() {
+  const panel = $('settings'); panel.hidden = false;
+  panel.replaceChildren(el('h2', 'Répertoires parcourus'), el('p', 'Ajouter ou retirer un emplacement change uniquement le périmètre de lecture d’AIOS. Aucun dossier ni fichier d’agent n’est modifié ou supprimé.', 'muted'));
+  const editable = typeof window.aios?.saveRoots === 'function';
+  const roots = draftRoots ?? snapshot.roots;
+  const rerender = () => { if (view === 'settings') renderSettings(); };
+  const selectFolders = async index => {
+    settingsBusy = true; settingsMessage = ''; rerender();
+    try {
+      const picked = await window.aios.chooseDirectory();
+      if (picked.length) {
+        const next = [...roots];
+        if (index === undefined) next.push(...picked); else next.splice(index, 1, ...picked);
+        draftRoots = [...new Map(next.map(r => [r.toLowerCase(), r])).values()];
+      }
+    } catch { settingsError = true; settingsMessage = 'Impossible d’ouvrir le sélecteur de dossiers.'; }
+    finally { settingsBusy = false; rerender(); }
+  };
+  roots.forEach((root, index) => {
+    const row = el('div', undefined, 'root-editor'); row.append(el('p', root, 'root-path'));
+    if (editable) {
+      const replace = button('Changer', () => selectFolders(index)); replace.disabled = settingsBusy; replace.setAttribute('aria-label', `Changer le répertoire ${root}`);
+      const remove = button('Retirer', () => { draftRoots = roots.filter((_, i) => i !== index); settingsMessage = ''; rerender(); }); remove.disabled = settingsBusy; remove.setAttribute('aria-label', `Retirer le répertoire ${root}`);
+      row.append(replace, remove);
+    }
+    panel.append(row);
+  });
+  if (!roots.length) panel.append(el('p', 'Aucun répertoire sélectionné. Une fois enregistré, aucun agent ne sera parcouru.', 'notice'));
+  if (editable) {
+    const actions = el('div', undefined, 'settings-actions');
+    const add = button('+ Ajouter un dossier', () => selectFolders()); add.disabled = settingsBusy;
+    const save = button(settingsBusy ? 'Patientez…' : 'Enregistrer et relire', async () => {
+      settingsBusy = true; settingsMessage = ''; rerender();
+      try {
+        const result = await window.aios.saveRoots([...roots]);
+        if (!result.ok) throw Error(result.error);
+        draftRoots = null; selected = '';
+        while (busy) await new Promise(resolve => setTimeout(resolve, 50));
+        await load();
+        settingsError = false; settingsMessage = 'Répertoires enregistrés. Le périmètre de lecture a été mis à jour.';
+      } catch (e) { settingsError = true; settingsMessage = e.message || 'Enregistrement impossible. Vos choix restent à l’écran.'; }
+      finally { settingsBusy = false; rerender(); }
+    }, 'primary'); save.disabled = settingsBusy || draftRoots === null;
+    const cancel = button('Annuler les changements', () => { draftRoots = null; settingsMessage = ''; rerender(); }); cancel.disabled = settingsBusy || draftRoots === null;
+    actions.append(add, save, cancel); panel.append(actions);
+    if (draftRoots !== null) panel.append(el('p', 'Modifications non enregistrées · le parcours actuel reste inchangé jusqu’à l’enregistrement.', 'muted'));
+  } else panel.append(el('p', 'La sélection des dossiers est disponible dans l’application de bureau mise à jour. Cette vue navigateur consulte la configuration existante.', 'notice'));
+  const message = el('p', settingsMessage, settingsError ? 'settings-message warning' : 'settings-message'); message.setAttribute('role', settingsError ? 'alert' : 'status'); panel.append(message);
+  panel.append(el('h2', 'Lecture et détection'), el('p', 'Recherche de dossiers ai-memory jusqu’à 5 niveaux. Les archives, gabarits, liens symboliques et dépendances sont ignorés. Les autres formats ne sont pas encore reconnus.', 'muted'), el('h2', 'Limites'), el('p', 'Extraction partielle des tableaux et erreurs M###. La date de modification ne prouve pas la fraîcheur métier. Les compteurs peuvent inclure des points qui se recoupent.', 'muted'), el('h2', 'Diagnostics du parcours'), el('pre', snapshot.warnings.join('\n') || 'Aucune erreur de parcours signalée.'));
+}
 function render() {
   if (!snapshot) return;
   const agents = snapshot.agents, module = modules.find(m => m.id === view);
@@ -73,9 +124,7 @@ function render() {
     $('planned').append(cards); return;
   }
   if (view === 'settings') {
-    $('settings').hidden = false; $('settings').replaceChildren(el('h2', 'Répertoires parcourus'));
-    snapshot.roots.forEach(r => $('settings').append(el('p', r, 'root-path')));
-    $('settings').append(el('h2', 'Lecture et détection'), el('p', 'Recherche de dossiers ai-memory jusqu’à 5 niveaux. Les archives, gabarits, liens symboliques et dépendances sont ignorés. Les autres formats ne sont pas encore reconnus.', 'muted'), el('h2', 'Limites'), el('p', 'Extraction partielle des tableaux de points chauds et demandes explicites et des erreurs M###. Les règles restent accessibles dans leur texte source. La date de modification ne prouve pas la fraîcheur métier. Les compteurs peuvent inclure des points qui se recoupent.', 'muted'), el('h2', 'Diagnostics du parcours'), el('pre', snapshot.warnings.join('\n') || 'Aucune erreur de parcours signalée.'), el('div', 'À venir : sélection des répertoires et prise en charge d’autres formats. Aucun réglage n’est modifié depuis cet écran.', 'notice')); return;
+    renderSettings(); return;
   }
   if (view === 'desktop') {
     $('stats').hidden = false; $('stats').replaceChildren();
