@@ -1,0 +1,29 @@
+# Guide utilisateur — Compagnon AIOS
+
+Ce guide décrit le fonctionnement visé. Les fonctions ci-dessous ne sont pas encore disponibles.
+
+## Installation et premier démarrage
+
+L’objectif est de distribuer une application locale avec une installation guidée, sans outils de développement à installer manuellement. Le format de distribution reste à valider.
+
+Au premier démarrage, sélectionner le répertoire contenant les agents, par exemple le répertoire Claude ou Codex. AIOS recherche les instances compatibles, indique les fichiers manquants et permet de vérifier les dossiers détectés. Les exemples et les gabarits ne doivent pas être présentés comme des agents actifs.
+
+## Superviser les agents
+
+L’accueil rassemble les demandes en attente, avec le nom de l’agent, la compétence concernée, le type de demande et sa date. Les attentes envers un tiers sont distinguées des décisions à prendre par l’opérateur.
+
+Ouvrir une demande donne accès au contexte, aux références et au texte source. Une donnée absente, illisible ou ancienne est signalée explicitement. AIOS montre ce que les fichiers déclarent, pas une présence en ligne supposée de l’agent.
+
+## Enregistrer une décision
+
+L’opérateur consulte les éléments utiles, choisit une réponse et vérifie les modifications proposées. AIOS enregistre la décision dans les fichiers de l’instance avec sa date, son auteur et ses références.
+
+Les fichiers concernés et les règles de traçabilité seront précisés par le contrat d’écriture. Avant cette étape, le prototype reste en lecture seule.
+
+Une modification intervenue entre la lecture et l’enregistrement impose de relire la version actuelle. Une sauvegarde récupérable précède les modifications. Si une décision demande plusieurs écritures, un échec partiel doit être visible et récupérable.
+
+L’agent prendra connaissance de la décision à sa prochaine lecture des fichiers. AIOS ne commande pas directement les sessions Claude ou Codex.
+
+## Missions, installation et mises à jour
+
+La création de missions, l’installation de graines depuis GitHub et les migrations sont prévues après la supervision. Leurs formats et parcours restent à définir. Une mise à jour devra distinguer les fichiers de la graine, les personnalisations et la mémoire de l’instance.

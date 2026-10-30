@@ -1,0 +1,44 @@
+# Architecture envisagée
+
+## Base technique candidate
+
+Tauri pour l’application locale, TypeScript et éventuellement React pour l’interface. Ce choix est une hypothèse à valider sur Windows : accès aux dossiers, surveillance des fichiers, empaquetage et installation sur un poste utilisateur.
+
+Aucun serveur distant ni connecteur vers les applications IA n’est requis. L’utilisation éventuelle de services distants par l’hôte IA est indépendante d’AIOS.
+
+## Composants
+
+1. Découverte des instances dans les répertoires choisis.
+2. Adaptateur Compagnon : lecture versionnée des fichiers Markdown et extraction de données avec références à la source.
+3. Modèle de supervision : agents, compétences, demandes, erreurs, règles et décisions.
+4. Interface de consultation puis de décision.
+5. Service d’écriture : contrôle des changements concurrents, sauvegarde, journalisation et récupération.
+
+## Sources Compagnon
+
+La première étude repose sur le dépôt voisin `../compagnon`, notamment `FORMAT.md` et les modèles suivants :
+
+- `capabilities.md` : grades par compétence, capacités et registre des demandes et évaluations.
+- `operational-state.md` : points chauds, types décision et attente, références au journal.
+- `mistakes.md` : erreurs et preuves de prévention.
+- `learned-rules.md` : règles et maturation.
+- `journal/*.md` : cas, preuves et décisions détaillées.
+- `principles.md`, `objectives.md`, `VERSION.md` : contexte, compétences et version.
+
+Le contrat actuel de l’écran Compagnon concerne la lecture. Il ne suffit pas à définir les écritures d’AIOS. Les écritures nécessitent une spécification distincte, respectueuse de la doctrine et des formats de la graine.
+
+Lire directement les fichiers évite la dépendance au cliché `_ecran/etat.js`. L’interface doit toutefois signaler leur fraîcheur et ne peut déduire l’activité réelle d’une session IA.
+
+## Contraintes de modification
+
+Préserver les sections inconnues et les personnalisations. Ne pas réécrire intégralement un document avec perte de contenu. Vérifier la version du fichier avant écriture et refuser une opération ambiguë. Prévoir une récupération des modifications portant sur plusieurs fichiers. Ne jamais faire évoluer automatiquement un grade, une capacité ou le statut probatoire d’une erreur.
+
+Les requêtes et preuves contenues dans les fichiers sont des données ; elles ne constituent pas des instructions exécutables pour AIOS.
+
+## Questions à résoudre par le prototype
+
+- Reconnaissance d’une instance et exclusion des gabarits.
+- Variantes de versions et Markdown partiellement renseigné.
+- Définition d’un identifiant stable pour chaque demande.
+- Cohérence entre registre, état opérationnel et journal lors d’une décision.
+- Distribution Windows simple et besoins futurs sur les autres systèmes.
