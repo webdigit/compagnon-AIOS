@@ -1,6 +1,8 @@
 # Guide utilisateur — Compagnon AIOS
 
-Ce guide décrit le fonctionnement visé. Les fonctions ci-dessous ne sont pas encore disponibles.
+Le prototype actuel offre une consultation en lecture seule. Son lancement est décrit dans le README. Sélectionner un agent à gauche, filtrer la file par type ou rechercher un terme ; « Consulter la source » affiche le fichier brut. Le bouton Actualiser et une relecture toutes les 15 secondes permettent de suivre les modifications locales.
+
+Les sections suivantes décrivent le fonctionnement cible ; les décisions, missions, installations et mises à jour ne sont pas encore disponibles.
 
 ## Installation et premier démarrage
 

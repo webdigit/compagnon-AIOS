@@ -1,0 +1,4 @@
+config.local.json
+.local/
+node_modules/
+*.log

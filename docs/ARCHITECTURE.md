@@ -2,6 +2,8 @@
 
 ## Base technique candidate
 
+Le prototype de lecture utilise Node.js et son serveur HTTP standard sur 127.0.0.1, avec une interface HTML/CSS/JavaScript sans dépendances. Ce raccourci permet de valider la vue sur les agents existants avant de choisir l’emballage final. Aucun contenu d’agent n’est incorporé aux sources de l’application. Les données restent en mémoire pendant les lectures et l’affichage.
+
 Tauri pour l’application locale, TypeScript et éventuellement React pour l’interface. Ce choix est une hypothèse à valider sur Windows : accès aux dossiers, surveillance des fichiers, empaquetage et installation sur un poste utilisateur.
 
 Aucun serveur distant ni connecteur vers les applications IA n’est requis. L’utilisation éventuelle de services distants par l’hôte IA est indépendante d’AIOS.

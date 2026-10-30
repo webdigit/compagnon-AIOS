@@ -30,4 +30,22 @@ AIOS doit pouvoir sélectionner un ou plusieurs répertoires racines et reconna�
 
 ## État du projet
 
-Cadrage initial. Aucune application n’est encore implémentée. Le choix technique et le contrat d’écriture doivent être validés par un prototype avant toute modification des mémoires réelles.
+Un premier prototype de consultation est disponible. Il lit directement les agents existants et ne modifie aucun de leurs fichiers. Le contrat d’écriture reste à définir.
+
+## Essayer le prototype
+
+Prérequis provisoire : Node.js 22 ou plus récent. Aucune dépendance npm à installer.
+
+Sur Windows, ouvrir `Demarrer.cmd`, puis accéder à http://127.0.0.1:4317 dans le navigateur. Garder la fenêtre de commande ouverte ; Ctrl+C arrête le programme. Autre possibilité : `npm start` depuis ce dossier.
+
+Par défaut, le prototype parcourt les dossiers `Claude` et `Codex` du profil utilisateur. Pour les remplacer, créer un fichier `config.local.json` non versionné :
+
+```json
+{ "roots": ["C:/chemin/vers/mes-agents"] }
+```
+
+La page affiche une file filtrable, les fichiers sources et leurs dates de modification. Elle relit les dossiers toutes les 15 secondes. Les racines, données et textes des agents ne sont ni copiés dans le dépôt ni envoyés à un service distant. Le programme écoute uniquement sur la boucle locale.
+
+Limites : extraction partielle des tableaux de points chauds et demandes, et des erreurs M### ; pas d’interprétation du texte libre, pas d’évaluation automatique des grades, pas d’indicateur de session IA active. Les règles sont consultables en texte source. Un dossier `ai-memory` est un candidat, pas une preuve qu’un agent est actif. Les diagnostics précisent les fichiers absents et les limites de parcours.
+
+Vérification : `npm test`.

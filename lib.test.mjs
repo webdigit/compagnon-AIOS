@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parse, tables, discover } from './lib.mjs';
+import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+test('les exemples et statuts résolus ne deviennent pas des incidents ouverts', () => {
+  const result = parse({ 'mistakes.md': '```\n## M### : modèle\nStatut : ouverte\n```\n## M001 : incident\nStatut : **corrigée** depuis hier\n## M002 : terminé\nStatut : **résolue**\n' });
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].kind, 'Prévention à prouver');
+});
+test('une capacité verrouillée ne constitue pas une demande en attente', () => {
+  const result = parse({ 'capabilities.md': '## Niveau 2\n| Capacité | Statut |\n|---|---|\n| Écrire | VERROUILLÉ |\n\n## Registre\n| Date | Capacité | Décision |\n|---|---|---|\n| 01/10/2026 | Écrire | **en attente** |\n| 02/10/2026 | Lire | accordé |' });
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].title, 'Écrire');
+});
+test('les exemples fictifs et les constats ne sont pas des demandes réelles', () => {
+  const result = parse({
+    'mistakes.md': '## M001 : incident (exemple fictif)\nStatut : corrigée\n',
+    'capabilities.md': '## Registre\n| Capacité | Décision |\n|---|---|\n| Constat, pas une demande | en attente |'
+  });
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].kind, 'Point à examiner');
+});
+test('les attentes et les anciens points sans type restent distincts', () => {
+  const result = parse({ 'operational-state.md': '## Points chauds\n| # | Sujet | Attente | Type | Depuis |\n|---|---|---|---|---|\n| 1 | Réponse client | client | attente | hier |\n| 2 | Choisir ? | JC | décision | hier |\n| 3 | Ancien point | JC | | hier |' });
+  assert.deepEqual(result.items.map(i => i.kind), ['Attente', 'Décision', 'Point à examiner']);
+});
+test('tableaux : séparateur échappé et exemple clôturé', () => {
+  assert.equal(tables('```\n| A |\n|---|\n| exemple |\n```').length, 0);
+  assert.equal(tables('| A | B |\n|---|---|\n| un \\| deux | trois |')[0].cells.length, 2);
+});
+test('découverte : exclusion des graines, racines en double et lecture sans modification', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'aios-test-'));
+  for (const p of ['agent/ai-memory', 'template/ai-memory']) {
+    await mkdir(path.join(root, p), { recursive: true });
+    await writeFile(path.join(root, p, 'operational-state.md'), '# état\n');
+  }
+  const before = await readFile(path.join(root, 'agent/ai-memory/operational-state.md'));
+  const result = await discover([root, path.join(root, 'agent')]);
+  assert.equal(result.agents.length, 1);
+  assert.equal(result.agents[0].issues.length, 5);
+  assert.deepEqual(await readFile(path.join(root, 'agent/ai-memory/operational-state.md')), before);
+});
