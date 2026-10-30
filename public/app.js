@@ -15,7 +15,7 @@ function renderAgentActions(agent) {
   if (!window.aios?.openClaude) {
     agentActions.append(el('p', 'L’ouverture de Claude CLI est disponible dans l’application de bureau mise à jour.', 'muted')); return;
   }
-  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Ouvrir avec Claude ↗', async () => {
+  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Ouvrir avec Claude CLI ↗', async () => {
     if (launchingAgent) return;
     launchingAgent = agent.path; launchMessages.delete(agent.path); renderAgentActions(agent);
     try {
