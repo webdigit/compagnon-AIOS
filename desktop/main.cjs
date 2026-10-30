@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
-const { mkdir, writeFile, mkdtemp } = require('node:fs/promises');
+const { mkdir, writeFile, mkdtemp, readFile } = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 
 const base = path.join(__dirname, '..');
@@ -12,10 +12,12 @@ const smoke = process.argv.includes('--smoke-test');
 if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'));
 
 async function createWindow() {
-  const { discover } = await import('../lib.mjs');
+  const { discover, parseVersion } = await import('../lib.mjs');
   const { loadConfig, saveConfig } = await import('../config.mjs');
   const { openClaude } = await import('../terminal.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
+  const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
+  const checkRelease = smoke ? async () => ({ version: '0.41.0', checkedAt: new Date().toISOString(), error: null }) : createReleaseChecker();
   // Packaged builds keep machine-specific configuration outside the application.
   const configFile = smoke ? path.join(app.getPath('userData'), `config-test-${process.pid}.json`) : app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
@@ -36,6 +38,10 @@ async function createWindow() {
       if (!['session', 'update'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
+      if (mode === 'update') {
+        const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
+        if (updateStatus(installed, await checkRelease()) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
+      }
       if (!smoke) await openClaude(agent.path, { prompt: mode === 'update' ? UPDATE_PROMPT : '' });
       else lastSmokeLaunch = { directory: agent.path, mode, prompt: mode === 'update' ? UPDATE_PROMPT : '' };
       return { ok: true };
@@ -62,11 +68,13 @@ async function createWindow() {
     } catch (e) { return { ok: false, error: e.message }; }
     finally { saving = false; }
   });
-  ipcMain.handle('aios:snapshot', event => {
+  ipcMain.handle('aios:snapshot', (event, forceRelease = false) => {
     checkSender(event);
     if (!pending) {
       const scannedRoots = roots;
-      const scan = discover([...roots]).then(data => {
+      const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true)]).then(([data, release]) => {
+        data.release = release;
+        data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         if (roots === scannedRoots) knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a]));
         return data;
       });

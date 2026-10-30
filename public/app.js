@@ -228,7 +228,12 @@ function render() {
         }, 'update-companion');
         update.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion;
         update.title = window.aios?.updateCompanion ? 'Ouvrir Claude CLI pour vérifier et préparer la mise à jour ; accord demandé avant écriture.' : 'Disponible dans l’application de bureau mise à jour';
-        card.append(update, el('small', 'Vérification dans Claude CLI · accord avant écriture', 'update-hint'));
+        if (a.updateStatus === 'available') {
+          card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'), update, el('small', 'Claude CLI · accord avant écriture', 'update-hint'));
+        } else {
+          const labels = { current: 'À jour', ahead: 'Version supérieure à la dernière publiée', 'unknown-version': 'Version installée à vérifier', unverified: 'Vérification GitHub indisponible' };
+          card.append(el('p', labels[a.updateStatus] || labels.unverified, 'update-state'));
+        }
         const message = updateMessages.get(a.path);
         if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); card.append(note); }
         grid.append(card);
@@ -261,13 +266,13 @@ function render() {
   }
   if (!filtered.length) $('items').append(el('p', 'Aucun point extrait pour cette sélection. Les fichiers sources restent consultables ; du texte libre peut contenir d’autres demandes.', 'empty'));
 }
-async function load() {
+async function load(forceRelease = false) {
   if (busy) return; busy = true; $('refresh').disabled = true;
   try {
     let next;
-    if (window.aios) next = await window.aios.snapshot();
+    if (window.aios) next = await window.aios.snapshot(forceRelease === true);
     else { const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status); next = await response.json(); }
-    const changed = !snapshot || JSON.stringify([snapshot.agents, snapshot.roots, snapshot.warnings]) !== JSON.stringify([next.agents, next.roots, next.warnings]); snapshot = next;
+    const changed = !snapshot || JSON.stringify([snapshot.agents, snapshot.roots, snapshot.warnings, snapshot.release]) !== JSON.stringify([next.agents, next.roots, next.warnings, next.release]); snapshot = next;
     if (changed) {
       const old = kind; $('kind').replaceChildren(new Option('Tous les types', ''));
       for (const k of [...new Set(snapshot.agents.flatMap(a => a.items.map(i => i.kind)))].sort()) $('kind').append(new Option(k, k));
@@ -277,7 +282,7 @@ async function load() {
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }
 }
-$('refresh').onclick = load; $('close').onclick = () => $('source').close();
+$('refresh').onclick = () => load(true); $('close').onclick = () => $('source').close();
 $('search').oninput = e => { query = e.target.value.toLocaleLowerCase('fr'); render(); };
 $('kind').onchange = e => { kind = e.target.value; render(); };
 load(); setInterval(load, 15000);

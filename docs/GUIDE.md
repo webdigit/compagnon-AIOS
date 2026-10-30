@@ -28,7 +28,11 @@ Chaque fiche affiche la **version courante déclarée** dans `ai-memory/VERSION.
 
 **Mettre à jour** ouvre Claude CLI dans le dossier de l’agent avec une demande initiale : examiner la version installée et les écarts, vérifier les étiquettes stables du dépôt officiel Compagnon, lire les migrations à l’étiquette cible et préparer un plan. La demande exige de s’arrêter pour obtenir l’accord explicite de l’opérateur avant toute écriture, y compris la mémoire de session et les sauvegardes. Après accord, Claude pourra appliquer les migrations approuvées.
 
-Le bouton ne signifie pas qu’une mise à jour a déjà été détectée ou appliquée. AIOS ne vérifie pas GitHub lui-même et n’interprète pas le résultat de la session. Le statut confirme uniquement l’ouverture du terminal et la transmission de la demande. La version affichée est relue après modification du fichier par Claude. Aucun test de ce bouton ne lance une migration réelle sur les agents.
+AIOS vérifie les étiquettes du dépôt officiel GitHub et compare numériquement la plus haute version stable à celle de l’instance. Le bouton apparaît seulement si cette version est supérieure. À version égale, la fiche affiche « À jour ». Une version supérieure à la publication est signalée sans proposer de migration. Une version absente ou une vérification GitHub indisponible ne déclenche aucun bouton de mise à jour.
+
+La vérification publique ne transmet aucun fichier ni nom d’agent à GitHub. Elle est mise en cache pendant cinq minutes (trente secondes après un échec) ; dans l’application de bureau, Actualiser demande une nouvelle vérification. Un délai réseau et les erreurs GitHub sont traités comme une absence de vérification, jamais comme une confirmation de mise à jour. Au clic, la version installée est relue pour éviter de lancer une demande devenue obsolète.
+
+AIOS n’interprète pas le résultat de la session Claude. Le statut après clic confirme uniquement l’ouverture du terminal et la transmission de la demande. La version affichée est relue après modification du fichier par Claude. Aucun test de ce bouton ne lance une migration réelle sur les agents.
 
 Le prompt fixe est défini dans `update.mjs` ; il est transmis comme argument à une session interactive normale, conformément à la [référence Claude CLI](https://code.claude.com/docs/en/cli-reference). Aucune option de contournement des permissions n’est ajoutée.
 

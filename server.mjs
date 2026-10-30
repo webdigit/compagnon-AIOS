@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { discover } from './lib.mjs';
+import { createReleaseChecker, updateStatus } from './releases.mjs';
+const checkRelease = createReleaseChecker();
 
 const base = path.dirname(fileURLToPath(import.meta.url));
 let config;
@@ -21,7 +23,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET') { res.writeHead(405).end(); return; }
   try {
     if (req.url === '/api/snapshot') {
-      pending ||= discover(roots).finally(() => { pending = null; });
+      pending ||= Promise.all([discover(roots), checkRelease()]).then(([data, release]) => ({ ...data, release, agents: data.agents.map(agent => ({ ...agent, updateStatus: updateStatus(agent.version, release) })) })).finally(() => { pending = null; });
       const data = await pending;
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
       return;
