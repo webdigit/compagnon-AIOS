@@ -38,7 +38,7 @@ Un premier prototype de consultation est disponible. Il lit directement les agen
 
 ## Essayer le prototype
 
-Depuis les sources, fermer puis relancer l’application avec `npm.cmd start` après une mise à jour. En sélectionnant un compagnon, **Ouvrir avec Claude** lance désormais Claude CLI dans un terminal externe placé dans son dossier. Claude Code doit être installé. AIOS ne modifie pas les fichiers ; la session Claude conserve ses propres autorisations.
+Depuis les sources, fermer puis relancer l’application avec `npm.cmd start` après une mise à jour. **Ouvrir avec Claude CLI** et **Mettre à jour** utilisent maintenant un terminal intégré, avec saisie interactive, onglets, agrandissement, masquage et arrêt explicite. Claude Code doit être installé. AIOS ne modifie pas directement les fichiers ; la session Claude conserve ses propres autorisations. Les bibliothèques du terminal sont installées par `npm.cmd ci` et ses ressources locales sont préparées automatiquement au lancement.
 
 ### Application de bureau Windows
 

@@ -6,6 +6,9 @@
   "main": "desktop/main.cjs",
   "type": "module",
   "scripts": {
+    "prestart": "node scripts/terminal-assets.mjs",
+    "prestart:web": "node scripts/terminal-assets.mjs",
+    "pretest:desktop": "node scripts/terminal-assets.mjs",
     "start": "electron .",
     "start:web": "node server.mjs",
     "test": "node --test",
@@ -18,5 +21,10 @@
   "devDependencies": {
     "@electron/packager": "^20.3.0",
     "electron": "^45.1.0"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "node-pty": "^1.1.0"
   }
 }

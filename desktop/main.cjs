@@ -14,13 +14,16 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 async function createWindow() {
   const { discover, parseVersion } = await import('../lib.mjs');
   const { loadConfig, saveConfig } = await import('../config.mjs');
-  const { openClaude } = await import('../terminal.mjs');
+  const { TerminalSessions } = await import('../pty-sessions.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
   const checkRelease = smoke ? async () => ({ version: '0.41.0', checkedAt: new Date().toISOString(), error: null }) : createReleaseChecker();
   // Packaged builds keep machine-specific configuration outside the application.
   const configFile = smoke ? path.join(app.getPath('userData'), `config-test-${process.pid}.json`) : app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
+  const terminals = new TerminalSessions(message => {
+    if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
+  }, smoke ? async () => ({ executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }) : null);
   let { roots } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
@@ -42,12 +45,16 @@ async function createWindow() {
         const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
         if (updateStatus(installed, await checkRelease()) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
       }
-      if (!smoke) await openClaude(agent.path, { prompt: mode === 'update' ? UPDATE_PROMPT : '' });
-      else lastSmokeLaunch = { directory: agent.path, mode, prompt: mode === 'update' ? UPDATE_PROMPT : '' };
-      return { ok: true };
+      const session = await terminals.start(agent, mode, mode === 'update' ? UPDATE_PROMPT : '');
+      if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt: mode === 'update' ? UPDATE_PROMPT : '' };
+      return { ok: true, session };
     } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
     finally { openingClaude = false; }
   });
+  ipcMain.handle('aios:terminal-state', (event, id) => { checkSender(event); return terminals.state(id); });
+  ipcMain.handle('aios:terminal-input', (event, id, data) => { checkSender(event); terminals.write(id, data); });
+  ipcMain.handle('aios:terminal-resize', (event, id, cols, rows) => { checkSender(event); terminals.resize(id, cols, rows); });
+  ipcMain.handle('aios:terminal-stop', (event, id) => { checkSender(event); terminals.stop(id); });
   ipcMain.handle('aios:choose-directory', async event => {
     checkSender(event);
     if (smoke) return [smokeDirectory];
@@ -89,6 +96,18 @@ async function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   window.setMenuBarVisibility(false);
+  let closing = false, confirmingClose = false;
+  window.on('close', event => {
+    if (closing || smoke || !terminals.running) { terminals.dispose(); return; }
+    event.preventDefault();
+    if (confirmingClose) return;
+    confirmingClose = true;
+    dialog.showMessageBox(window, { type: 'question', title: 'Sessions en cours', message: 'Quitter AIOS et arrêter les sessions de terminal en cours ?', buttons: ['Rester dans AIOS', 'Arrêter les sessions et quitter'], defaultId: 0, cancelId: 0 }).then(({ response }) => {
+      confirmingClose = false;
+      if (response === 1) { closing = true; terminals.dispose(); window.close(); }
+    }).catch(() => { confirmingClose = false; });
+  });
+  window.on('closed', () => terminals.dispose());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => { if (url !== page) event.preventDefault(); });
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -116,6 +135,19 @@ async function createWindow() {
         })()`);
         if (!updateReport.skipped && (lastSmokeLaunch?.mode !== 'update' || lastSmokeLaunch?.prompt !== UPDATE_PROMPT)) throw Error('Demande de migration incorrecte');
         console.log('AIOS_UPDATE ' + JSON.stringify(updateReport));
+        const ptyReport = await window.webContents.executeJavaScript(`(async () => {
+          const s = window.aiosTerminal.activeSession();
+          if (!s) throw Error('Terminal intégré absent');
+          document.querySelector('#terminalHide').click();
+          if (!document.querySelector('#terminalDock').hidden) throw Error('Masquage impossible');
+          document.querySelector('#terminalReopen').click();
+          await window.aios.terminalInput(s.id, "Write-Output ('AIOS_' + 'PTY_ROUNDTRIP')\\r");
+          let state;
+          for (let i = 0; i < 150; i++) { state = await window.aios.terminalState(s.id); if (state.output.includes('AIOS_PTY_ROUNDTRIP')) break; await new Promise(r => setTimeout(r, 50)); }
+          if (!state.output.includes('AIOS_PTY_ROUNDTRIP')) throw Error('Pas de retour PTY');
+          return { inputOutput: true, hideAndRestore: true, running: state.running };
+        })()`);
+        console.log('AIOS_PTY ' + JSON.stringify(ptyReport));
         const terminalReport = await window.webContents.executeJavaScript(`(async () => {
           const invalid = await window.aios.openClaude('C:\\\\dossier-hors-perimetre-aios');
           if (invalid.ok) throw Error('Dossier hors périmètre accepté');
@@ -189,8 +221,8 @@ async function createWindow() {
         window.showInactive();
         await new Promise(resolve => setTimeout(resolve, 300));
         await writeFile(path.join(screenshotDir, 'settings-preview.png'), (await window.webContents.capturePage()).toPNG());
-        app.exit(0);
-      } catch (e) { console.error(e); app.exit(1); }
+        terminals.dispose(); app.exit(0);
+      } catch (e) { terminals.dispose(); console.error(e); app.exit(1); }
     });
     setTimeout(() => { console.error('Smoke test expiré'); app.exit(1); }, 30000).unref();
   }

@@ -28,7 +28,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
       return;
     }
-    const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+    const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/terminal-panel.js': ['terminal-panel.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/vendor/xterm.js': ['vendor/xterm.js', 'text/javascript'], '/vendor/addon-fit.js': ['vendor/addon-fit.js', 'text/javascript'], '/vendor/xterm.css': ['vendor/xterm.css', 'text/css'] };
     const asset = assets[req.url];
     if (!asset) { res.writeHead(404).end(); return; }
     const content = await readFile(path.join(base, 'public', asset[0]));

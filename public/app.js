@@ -46,7 +46,8 @@ function renderAgentActions(agent) {
     launchingAgent = agent.path; launchMessages.delete(agent.path); renderAgentActions(agent);
     try {
       const result = await window.aios.openClaude(agent.path);
-      launchMessages.set(agent.path, { error: !result.ok, text: result.ok ? 'Terminal ouvert dans le dossier de l’agent. Retrouvez la session dans cette fenêtre.' : result.error });
+      if (result.ok) await window.aiosTerminal.open(result.session);
+      launchMessages.set(agent.path, { error: !result.ok, text: result.ok ? 'Session disponible dans le terminal intégré ci-dessous.' : result.error });
     } catch { launchMessages.set(agent.path, { error: true, text: 'Impossible d’ouvrir le terminal. Relancez AIOS et réessayez.' }); }
     finally {
       launchingAgent = '';
@@ -54,7 +55,7 @@ function renderAgentActions(agent) {
     }
   }, 'launch-claude');
   launch.disabled = !!launchingAgent;
-  agentActions.append(launch, el('p', 'Ouvre un terminal externe et lance Claude CLI dans ce dossier. La session Claude conserve ses propres permissions ; AIOS n’écrit pas dans l’agent.', 'muted'));
+  agentActions.append(launch, el('p', 'Lance Claude CLI dans le terminal intégré, dans ce dossier. Claude conserve ses propres permissions ; AIOS n’écrit pas directement dans l’agent.', 'muted'));
   const message = launchMessages.get(agent.path);
   if (message) { const text = el('p', message.text, message.error ? 'warning' : 'muted'); text.setAttribute('role', message.error ? 'alert' : 'status'); agentActions.append(text); }
 }
@@ -222,7 +223,8 @@ function render() {
           updatingAgent = a.path; updateMessages.delete(a.path); render();
           try {
             const result = await window.aios.updateCompanion(a.path);
-            updateMessages.set(a.path, { error: !result.ok, text: result.ok ? 'Demande transmise à Claude CLI. Validez le plan dans le terminal avant toute modification.' : result.error });
+            if (result.ok) await window.aiosTerminal.open(result.session);
+            updateMessages.set(a.path, { error: !result.ok, text: result.ok ? result.session.reused ? 'Session de mise à jour déjà ouverte. La demande n’a pas été renvoyée ; poursuivez dans le terminal intégré.' : 'Demande ouverte dans le terminal intégré. Validez le plan avant toute modification.' : result.error });
           } catch { updateMessages.set(a.path, { error: true, text: 'Impossible d’ouvrir Claude CLI pour cette demande.' }); }
           finally { updatingAgent = ''; render(); }
         }, 'update-companion');

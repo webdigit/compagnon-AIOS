@@ -16,17 +16,21 @@ Après enregistrement, la liste des compagnons est relue et les chemins sont con
 
 ## Ouvrir Claude CLI depuis un compagnon
 
-Dans l’application de bureau Windows, sélectionner un compagnon puis cliquer sur **Ouvrir avec Claude** en haut de sa vue. AIOS ouvre un terminal PowerShell dans le répertoire du compagnon et lance Claude CLI. La fenêtre reste indépendante et peut être fermée normalement. Aucun mode de contournement des permissions Claude ou de la sécurité PowerShell n’est activé.
+Dans l’application de bureau Windows, sélectionner un compagnon puis cliquer sur **Ouvrir avec Claude CLI** en haut de sa vue. AIOS ouvre désormais un terminal intégré dans le répertoire du compagnon et lance Claude CLI. Saisir directement ses réponses dans ce panneau, y compris les accords demandés par Claude. Aucun mode de contournement des permissions Claude ou de la sécurité PowerShell n’est activé.
+
+**Masquer** laisse la session tourner. **Terminal** dans la barre supérieure permet de la retrouver. **Agrandir** occupe tout l’espace central ; **Réduire** revient à la vue partagée. Les onglets permettent de passer entre les compagnons. **Arrêter la session** interrompt le processus et peut interrompre un travail en cours ; le transcript reste visible jusqu’à la fermeture de l’application. Une session déjà ouverte est réutilisée. Pour demander une mise à jour lorsqu’une session ordinaire est en cours sur le même agent, l’arrêter explicitement auparavant.
+
+Fermer AIOS demande confirmation si des sessions sont encore en cours, puis les arrête si la fermeture est confirmée. Il n’y a pas de persistance des sessions après fermeture d’AIOS ni de reconnexion après rechargement de la page. Limite du prototype : huit sessions, une par compagnon en cours, derniers caractères du transcript conservés en mémoire dans la limite d’environ un million par session. Aucun transcript n’est enregistré par AIOS dans les dossiers des agents. Claude conserve ses propres traces selon sa configuration.
 
 Claude Code doit être installé et disponible dans PATH, ou dans `.local/bin` du profil utilisateur. Si AIOS ne le trouve pas, un message indique de vérifier l’installation puis de relancer AIOS. Un dossier qui n’est plus reconnu dans le périmètre courant est refusé.
 
-L’ouverture ne modifie aucun fichier de l’agent par AIOS. La session Claude est cependant une session de travail réelle, avec ses propres autorisations et demandes d’accord. La vue AIOS reste une lecture des fichiers et ne suit pas la vie du terminal. Le bouton n’est pas disponible en mode navigateur.
+L’ouverture ne modifie aucun fichier de l’agent par AIOS. La session Claude est cependant une session de travail réelle, avec ses propres autorisations et demandes d’accord. La vue des fichiers reste en lecture seule ; l’état du terminal décrit son processus et ne garantit pas le résultat de la tâche. Le terminal intégré n’est pas disponible en mode navigateur.
 
 ## Version et demande de mise à jour depuis le Bureau
 
 Chaque fiche affiche la **version courante déclarée** dans `ai-memory/VERSION.md`. Cliquer sur ce libellé ouvre la source. Une version absente ou non reconnue est indiquée comme non renseignée ; AIOS ne la déduit pas de l’historique ni de la version de l’écran.
 
-**Mettre à jour** ouvre Claude CLI dans le dossier de l’agent avec une demande initiale : examiner la version installée et les écarts, vérifier les étiquettes stables du dépôt officiel Compagnon, lire les migrations à l’étiquette cible et préparer un plan. La demande exige de s’arrêter pour obtenir l’accord explicite de l’opérateur avant toute écriture, y compris la mémoire de session et les sauvegardes. Après accord, Claude pourra appliquer les migrations approuvées.
+**Mettre à jour** ouvre Claude CLI dans le terminal intégré, dans le dossier de l’agent, avec une demande initiale : examiner la version installée et les écarts, vérifier les étiquettes stables du dépôt officiel Compagnon, lire les migrations à l’étiquette cible et préparer un plan. La demande exige de s’arrêter pour obtenir l’accord explicite de l’opérateur avant toute écriture, y compris la mémoire de session et les sauvegardes. Après accord, Claude pourra appliquer les migrations approuvées.
 
 AIOS vérifie les étiquettes du dépôt officiel GitHub et compare numériquement la plus haute version stable à celle de l’instance. Le bouton apparaît seulement si cette version est supérieure. À version égale, la fiche affiche « À jour ». Une version supérieure à la publication est signalée sans proposer de migration. Une version absente ou une vérification GitHub indisponible ne déclenche aucun bouton de mise à jour.
 
