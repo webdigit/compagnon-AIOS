@@ -137,7 +137,21 @@ function render() {
     const b = button('', () => go('desktop', a.path), `agent-nav ${selected === a.path ? 'active' : ''}`);
     b.append(el('span', a.name.slice(0, 1), 'mini-avatar'), el('span', a.name), el('small', a.items.length)); $('agents').append(b);
   }
-  $('breadcrumb').textContent = `Espace personnel / ${module.name}${selected ? ` / ${visible[0]?.name || 'Dossier indisponible'}` : ''}`;
+  const breadcrumb = $('breadcrumb');
+  breadcrumb.replaceChildren();
+  breadcrumb.setAttribute('role', 'navigation');
+  breadcrumb.setAttribute('aria-label', 'Fil d’Ariane');
+  breadcrumb.append(button('Espace personnel', () => go('desktop'), 'crumb'));
+  const separator = () => { const span = el('span', '/', 'crumb-separator'); span.setAttribute('aria-hidden', 'true'); return span; };
+  breadcrumb.append(separator());
+  if (selected) {
+    breadcrumb.append(button(module.name, () => go(view), 'crumb'), separator());
+    const current = el('span', visible[0]?.name || 'Dossier indisponible', 'crumb-current');
+    current.setAttribute('aria-current', 'page'); breadcrumb.append(current);
+  } else {
+    const current = el('span', module.name, 'crumb-current');
+    current.setAttribute('aria-current', 'page'); breadcrumb.append(current);
+  }
   $('eyebrow').textContent = module.future ? 'FONCTIONNALITÉ ENVISAGÉE' : selected ? 'COMPAGNON / CONSULTATION' : 'ESPACE DE TRAVAIL';
   $('heading').textContent = selected ? visible[0]?.name || 'Dossier indisponible' : view === 'desktop' ? 'Bureau des compagnons' : module.name;
   $('subtitle').textContent = module.description || ({ desktop: 'Vos compagnons et les points à suivre, réunis dans un même espace.', interventions: 'Examiner les points déclarés, retrouver le contexte et les preuves.', files: 'Consulter les fichiers originaux, sans les modifier.', settings: 'Le périmètre et les limites de la lecture actuelle.' })[view];

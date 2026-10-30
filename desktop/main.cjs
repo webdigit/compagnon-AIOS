@@ -106,6 +106,16 @@ async function createWindow() {
           return { denied: true, button: true, simulatedLaunch: true };
         })()`);
         console.log('AIOS_TERMINAL ' + JSON.stringify(terminalReport));
+        const breadcrumbReport = await window.webContents.executeJavaScript(`(() => {
+          const crumbs = document.querySelectorAll('#breadcrumb button');
+          crumbs[crumbs.length - 1].click();
+          if (document.querySelector('#heading').textContent !== 'Bureau des compagnons') throw Error('Retour au bureau incorrect');
+          [...document.querySelectorAll('#navigation button')].find(b => b.textContent.includes('Réglages')).click();
+          document.querySelector('#breadcrumb button').click();
+          if (document.querySelector('#heading').textContent !== 'Bureau des compagnons') throw Error('Retour à l’espace personnel incorrect');
+          return { parent: true, root: true };
+        })()`);
+        console.log('AIOS_BREADCRUMB ' + JSON.stringify(breadcrumbReport));
         const settingsReport = await window.webContents.executeJavaScript(`(async () => {
           const wait = async predicate => { while (!predicate()) await new Promise(r => setTimeout(r, 50)); };
           const settingsButton = [...document.querySelectorAll('#navigation button')].find(b => b.textContent.includes('Réglages'));
