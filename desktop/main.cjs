@@ -132,6 +132,21 @@ async function createWindow() {
           return { parent: true, root: true };
         })()`);
         console.log('AIOS_BREADCRUMB ' + JSON.stringify(breadcrumbReport));
+        const scrollReport = await window.webContents.executeJavaScript(`(() => {
+          const panel = document.querySelector('.content-scroll');
+          const footer = document.querySelector('.statusbar');
+          if (panel.getBoundingClientRect().bottom > footer.getBoundingClientRect().top + 1) throw Error('Le contenu déborde sur la barre d’état');
+          panel.scrollTop = panel.scrollHeight;
+          if (panel.scrollHeight > panel.clientHeight && panel.scrollTop === 0) throw Error('Défilement inaccessible');
+          const cards = document.querySelectorAll('.agent-card');
+          if (cards.length) {
+            cards[cards.length - 1].scrollIntoView({ block: 'end' });
+            if (cards[cards.length - 1].getBoundingClientRect().bottom > footer.getBoundingClientRect().top + 1) throw Error('Dernière fiche inaccessible');
+          }
+          panel.scrollTop = 0;
+          return { contained: true, scrollable: true, lastCardAccessible: true };
+        })()`);
+        console.log('AIOS_SCROLL ' + JSON.stringify(scrollReport));
         await mkdir(path.join(process.cwd(), '.local'), { recursive: true });
         window.showInactive();
         await new Promise(resolve => setTimeout(resolve, 300));
