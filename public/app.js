@@ -1,65 +1,141 @@
-let snapshot, selected = '', query = '', kind = '', busy = false;
+let snapshot, selected = '', query = '', kind = '', busy = false, view = 'desktop';
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
+const button = (text, action, cls = '') => { const b = el('button', text, cls); b.onclick = action; return b; };
+const modules = [
+  { id: 'desktop', icon: '▦', name: 'Bureau' },
+  { id: 'interventions', icon: '◷', name: 'Interventions' },
+  { id: 'files', icon: '▤', name: 'Dossiers' },
+  { id: 'missions', icon: '⚑', name: 'Missions', future: true, description: 'Préparer et suivre le travail confié aux compagnons.', features: [['Créer une mission', 'Décrire un objectif, ses livrables et son contexte.'], ['Prioriser et affecter', 'Choisir un compagnon, une priorité et une échéance.'], ['Suivre les résultats', 'Retrouver les productions et les blocages déclarés dans les fichiers.']] },
+  { id: 'coordination', icon: '⌘', name: 'Coordination', future: true, description: 'Une carte des responsabilités et des échanges entre compagnons.', features: [['Composer une équipe', 'Associer spécialistes et coordinateurs.'], ['Voir les délégations', 'Suivre qui confie quoi à qui, à partir des traces écrites.'], ['Définir les périmètres', 'Rendre visibles les responsabilités et les accès accordés.']] },
+  { id: 'learning', icon: '◇', name: 'Apprentissage', future: true, description: 'Accompagner la progression des compétences depuis un espace commun.', features: [['Relire les règles', 'Examiner leur origine, leurs usages et leurs contradictions.'], ['Évaluer une compétence', 'Rassembler les preuves avant une décision de grade.'], ['Accorder une capacité', 'Enregistrer une décision explicite, datée et attribuée.']] },
+  { id: 'catalog', icon: '⊞', name: 'Catalogue', future: true, description: 'Installer et entretenir les compagnons depuis leurs dépôts sources.', features: [['Installer une graine', 'Choisir un dépôt GitHub et une version identifiée.'], ['Comparer les versions', 'Examiner les changements avant une migration.'], ['Préserver la mémoire', 'Distinguer la graine, les personnalisations et les données.']] },
+  { id: 'history', icon: '↺', name: 'Historique', future: true, description: 'Retrouver les changements opérés par AIOS et préparer leur récupération.', features: [['Journal des décisions', 'Retrouver l’auteur, la date et les fichiers concernés.'], ['Sauvegardes', 'Conserver une version récupérable avant toute écriture future.'], ['Conflits', 'Repérer les changements concurrents avant enregistrement.']] },
+  { id: 'settings', icon: '⚙', name: 'Réglages' }
+];
+function go(next, agent = '') { view = next; selected = agent; render(); document.querySelector('.content-scroll').scrollTop = 0; }
 function source(agent, file, line) {
   $('sourceTitle').textContent = `${agent.name} · ${file}${line ? ` · ligne ${line}` : ''}`;
   $('sourcePath').textContent = `${agent.path} / ai-memory / ${file}`;
   $('sourceText').textContent = agent.texts[file] || 'Fichier absent ou non lisible.';
-  $('source').showModal();
-  $('sourceText').scrollTop = line ? Math.max(0, (line - 5) * 21) : 0;
+  $('source').showModal(); $('sourceText').scrollTop = line ? Math.max(0, (line - 5) * 21) : 0;
+}
+function fileButtons(agent, parent) {
+  for (const [file, info] of Object.entries(agent.metadata)) {
+    const b = button('', () => source(agent, file), 'file-row');
+    b.append(el('span', '▤', 'file-icon'), el('span', file), el('small', new Date(info.modified).toLocaleDateString('fr-FR')), el('span', '↗')); parent.append(b);
+  }
+}
+function renderInspector(agent) {
+  const panel = $('inspector'); panel.replaceChildren(el('p', 'INSPECTEUR', 'label'));
+  panel.append(el('div', agent ? agent.name.slice(0, 2).toUpperCase() : '◈', 'inspector-avatar'), el('h2', agent?.name || 'Votre espace local'), el('p', agent ? 'Dossier Compagnon détecté' : 'Un même poste pour superviser vos compagnons.', 'muted'), el('div', '◉ Consultation uniquement', 'protection'), el('p', 'EMPLACEMENT', 'label'), el('p', agent?.path || 'Répertoires choisis dans la configuration locale. Voir Réglages pour les chemins exacts.', 'path'));
+  if (agent) {
+    panel.append(el('p', 'ÉTAT DES FICHIERS', 'label'), el('p', agent.issues.length ? `${agent.issues.length} fichier(s) absent(s) ou non lu(s)` : `${Object.keys(agent.texts).length} fichiers consultables`, 'muted'));
+    if (agent.grades.length) {
+      panel.append(el('p', 'COMPÉTENCES DÉCLARÉES', 'label'));
+      for (const grade of agent.grades) panel.append(el('p', Object.entries(grade).map(([k, v]) => `${k} : ${v}`).join(' · '), 'grade'));
+    }
+    panel.append(button('Voir les fichiers →', () => go('files', agent.path), 'wide'));
+  } else panel.append(el('p', 'LA SUITE', 'label'), el('p', 'Missions, coordination, apprentissage et catalogue ont leur place ici. Leurs écrans présentent le périmètre envisagé.', 'muted'));
+  panel.append(el('p', 'À SAVOIR', 'label'), el('p', 'Les données reflètent les fichiers, pas une activité IA en direct. Aucun agent n’est démarré ou arrêté par AIOS.', 'muted'));
 }
 function render() {
-  const agents = snapshot.agents;
-  $('agents').replaceChildren();
-  for (const a of agents) {
-    const b = el('button', `${a.name}  ·  ${a.items.length}`, `nav ${selected === a.path ? 'active' : ''}`);
-    b.onclick = () => { selected = a.path; render(); }; $('agents').append(b);
-  }
+  if (!snapshot) return;
+  const agents = snapshot.agents, module = modules.find(m => m.id === view);
   const visible = agents.filter(a => !selected || a.path === selected);
   const entries = visible.flatMap(a => a.items.map(item => ({ agent: a, ...item })));
-  $('stats').replaceChildren();
-  for (const [number, label] of [[visible.length, 'compagnons'], [entries.filter(i => /Décision|Autorisation/.test(i.kind)).length, 'demandes explicites'], [entries.filter(i => /Erreur|Prévention/.test(i.kind)).length, 'erreurs à suivre']]) {
-    const card = el('div', undefined, 'stat'); card.append(el('strong', number), el('span', label)); $('stats').append(card);
+  $('navigation').replaceChildren();
+  for (const m of modules) {
+    const b = button('', () => go(m.id), `module ${view === m.id ? 'active' : ''}`);
+    b.setAttribute('aria-current', view === m.id ? 'page' : 'false');
+    b.append(el('span', m.icon, 'nav-icon'), el('span', m.name));
+    if (m.future) b.append(el('small', 'À venir')); else if (m.id === 'interventions') b.append(el('small', agents.reduce((n, a) => n + a.items.length, 0), 'nav-count'));
+    $('navigation').append(b);
   }
-  $('heading').textContent = selected ? visible[0]?.name || 'Agent indisponible' : 'File de supervision';
+  $('agents').replaceChildren(); $('agentCount').textContent = agents.length;
+  for (const a of agents) {
+    const b = button('', () => go('desktop', a.path), `agent-nav ${selected === a.path ? 'active' : ''}`);
+    b.append(el('span', a.name.slice(0, 1), 'mini-avatar'), el('span', a.name), el('small', a.items.length)); $('agents').append(b);
+  }
+  $('breadcrumb').textContent = `Espace personnel / ${module.name}${selected ? ` / ${visible[0]?.name || 'Dossier indisponible'}` : ''}`;
+  $('eyebrow').textContent = module.future ? 'FONCTIONNALITÉ ENVISAGÉE' : selected ? 'COMPAGNON / CONSULTATION' : 'ESPACE DE TRAVAIL';
+  $('heading').textContent = selected ? visible[0]?.name || 'Dossier indisponible' : view === 'desktop' ? 'Bureau des compagnons' : module.name;
+  $('subtitle').textContent = module.description || ({ desktop: 'Vos compagnons et les points à suivre, réunis dans un même espace.', interventions: 'Examiner les points déclarés, retrouver le contexte et les preuves.', files: 'Consulter les fichiers originaux, sans les modifier.', settings: 'Le périmètre et les limites de la lecture actuelle.' })[view];
+  $('pageBadge').textContent = module.future ? 'À venir · non disponible' : 'Lecture seule';
+  for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings']) $(id).hidden = true;
+  renderInspector(selected ? visible[0] : null);
+  $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
+  if (module.future) {
+    $('planned').hidden = false; $('planned').replaceChildren();
+    const banner = el('div', undefined, 'future-banner'); banner.append(el('span', '◇', 'future-icon'), el('h2', 'Un emplacement prévu pour la suite'), el('p', 'Cet écran décrit le périmètre proposé. Aucune de ces actions n’est développée ou exécutée.')); $('planned').append(banner);
+    const cards = el('div', undefined, 'future-grid');
+    module.features.forEach(([title, detail], index) => { const card = el('article', undefined, 'future-card'); card.append(el('span', `0${index + 1}`, 'label'), el('h3', title), el('p', detail), el('span', 'À venir', 'badge')); cards.append(card); });
+    $('planned').append(cards); return;
+  }
+  if (view === 'settings') {
+    $('settings').hidden = false; $('settings').replaceChildren(el('h2', 'Répertoires parcourus'));
+    snapshot.roots.forEach(r => $('settings').append(el('p', r, 'root-path')));
+    $('settings').append(el('h2', 'Lecture et détection'), el('p', 'Recherche de dossiers ai-memory jusqu’à 5 niveaux. Les archives, gabarits, liens symboliques et dépendances sont ignorés. Les autres formats ne sont pas encore reconnus.', 'muted'), el('h2', 'Limites'), el('p', 'Extraction partielle des tableaux de points chauds et demandes explicites et des erreurs M###. Les règles restent accessibles dans leur texte source. La date de modification ne prouve pas la fraîcheur métier. Les compteurs peuvent inclure des points qui se recoupent.', 'muted'), el('h2', 'Diagnostics du parcours'), el('pre', snapshot.warnings.join('\n') || 'Aucune erreur de parcours signalée.'), el('div', 'À venir : sélection des répertoires et prise en charge d’autres formats. Aucun réglage n’est modifié depuis cet écran.', 'notice')); return;
+  }
+  if (view === 'desktop') {
+    $('stats').hidden = false; $('stats').replaceChildren();
+    for (const [count, label, detail] of [[visible.length, 'Compagnons', 'Dossiers détectés'], [entries.filter(i => /Décision|Autorisation/.test(i.kind)).length, 'Décisions explicites', 'Déclarées dans les fichiers'], [entries.filter(i => /Erreur ouverte/.test(i.kind)).length, 'Erreurs ouvertes', 'À examiner dans leur contexte'], [entries.filter(i => /Prévention/.test(i.kind)).length, 'Suivis de prévention', 'Corrigés, preuve à compléter']]) {
+      const card = el('div', undefined, 'stat'); card.append(el('span', label), el('strong', count), el('small', detail)); $('stats').append(card);
+    }
+    if (!selected) {
+      $('overview').hidden = false; $('overview').replaceChildren();
+      const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', 'Compagnons'), el('span', 'Dossiers locaux', 'muted')); $('overview').append(title);
+      const grid = el('div', undefined, 'agent-grid');
+      for (const a of agents) {
+        const card = button('', () => go('desktop', a.path), 'agent-card');
+        const top = el('div', undefined, 'agent-card-top'); top.append(el('span', a.name.slice(0, 2).toUpperCase(), 'avatar'), el('span', a.issues.length ? 'Lecture partielle' : 'Sources lisibles', a.issues.length ? 'state warning' : 'state'));
+        card.append(top, el('h3', a.name), el('p', `${a.items.length} points extraits · ${Object.keys(a.texts).length} fichiers`), el('span', 'Inspecter le compagnon ↗', 'card-link')); grid.append(card);
+      }
+      if (!agents.length) grid.append(el('p', 'Aucun dossier compatible détecté. Consultez Réglages pour voir les répertoires parcourus.'));
+      $('overview').append(grid);
+    }
+  }
+  if (view === 'files' || selected) {
+    $('details').hidden = false; $('details').replaceChildren();
+    const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', 'Fichiers des compagnons'), el('span', 'Sources originales · lecture seule', 'muted')); $('details').append(title);
+    for (const a of visible) {
+      const d = el('details', undefined, 'source-folder'); d.open = !!selected;
+      d.append(el('summary', `${a.name} · ${Object.keys(a.texts).length} fichiers`), el('p', a.path, 'path')); fileButtons(a, d);
+      if (a.issues.length) d.append(el('pre', a.issues.join('\n'), 'warning')); $('details').append(d);
+    }
+    if (view === 'files') return;
+  }
+  $('listPanel').hidden = false;
+  $('listTitle').textContent = view === 'desktop' && !selected ? 'Points à suivre' : 'Interventions et suivis';
   $('items').replaceChildren();
   const filtered = entries.filter(i => (!kind || i.kind === kind) && `${i.agent.name} ${i.title} ${i.detail}`.toLocaleLowerCase('fr').includes(query));
+  filtered.sort((a, b) => Number(/Décision|Erreur ouverte|Autorisation/.test(b.kind)) - Number(/Décision|Erreur ouverte|Autorisation/.test(a.kind)));
+  $('itemCount').textContent = filtered.length;
   for (const item of filtered) {
-    const card = el('article', undefined, 'item');
-    const meta = el('div', undefined, 'meta'); meta.append(el('span', item.agent.name), el('span', item.kind, 'badge'), el('span', item.date));
-    const button = el('button', 'Consulter la source ↗'); button.onclick = () => source(item.agent, item.file, item.line);
-    card.append(meta, el('h3', item.title), el('p', item.detail), button); $('items').append(card);
+    const row = button('', () => source(item.agent, item.file, item.line), 'item');
+    row.append(el('span', /Erreur ouverte/.test(item.kind) ? '!' : /Décision/.test(item.kind) ? '?' : '·', `item-symbol ${/Erreur ouverte/.test(item.kind) ? 'error' : ''}`));
+    const text = el('div', undefined, 'item-text'); text.append(el('h3', item.title), el('p', `${item.agent.name} · ${item.detail}`));
+    row.append(text, el('span', item.kind, 'badge'), el('span', item.date || '—', 'item-date'), el('span', '↗', 'source-arrow')); $('items').append(row);
   }
-  if (!filtered.length) $('items').append(el('p', 'Aucun élément extrait pour cette sélection. Les fichiers sources restent consultables ; cette vue ne garantit pas l’absence de demandes dans du texte libre.', 'empty'));
-  $('details').replaceChildren(el('h2', 'Dossiers et sources'));
-  for (const a of visible) {
-    const d = el('details'); d.append(el('summary', `${a.name} · ${a.issues.length ? a.issues.length + ' fichier(s) absent(s) ou non lu(s)' : 'Sources accessibles'}`), el('p', a.path, 'path'));
-    for (const [file, info] of Object.entries(a.metadata)) {
-      const b = el('button', `${file} · modifié le ${new Date(info.modified).toLocaleString('fr-FR')}`); b.onclick = () => source(a, file); d.append(b);
-    }
-    if (a.grades.length) d.append(el('pre', JSON.stringify(a.grades, null, 2)));
-    if (a.issues.length) d.append(el('pre', a.issues.join('\n')));
-    $('details').append(d);
-  }
-  $('diagnostics').textContent = [...snapshot.roots, ...snapshot.warnings, '', 'Détection : dossier ai-memory, profondeur maximale de 5 niveaux. Archives, gabarits, liens symboliques et dépendances ignorés.', 'Extraction partielle : tableaux de points chauds et demandes explicites, erreurs identifiées M###. Les règles restent consultables dans leur fichier source.', 'La date de modification ne prouve ni une activité IA en cours ni la fraîcheur métier du contenu.'].join('\n');
+  if (!filtered.length) $('items').append(el('p', 'Aucun point extrait pour cette sélection. Les fichiers sources restent consultables ; du texte libre peut contenir d’autres demandes.', 'empty'));
 }
 async function load() {
   if (busy) return; busy = true; $('refresh').disabled = true;
   try {
-    if (window.aios) snapshot = await window.aios.snapshot();
-    else {
-      const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status);
-      snapshot = await response.json();
+    let next;
+    if (window.aios) next = await window.aios.snapshot();
+    else { const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status); next = await response.json(); }
+    const changed = !snapshot || JSON.stringify([snapshot.agents, snapshot.roots, snapshot.warnings]) !== JSON.stringify([next.agents, next.roots, next.warnings]); snapshot = next;
+    if (changed) {
+      const old = kind; $('kind').replaceChildren(new Option('Tous les types', ''));
+      for (const k of [...new Set(snapshot.agents.flatMap(a => a.items.map(i => i.kind)))].sort()) $('kind').append(new Option(k, k));
+      $('kind').value = old; kind = $('kind').value; render();
     }
-    const old = $('kind').value; $('kind').replaceChildren(new Option('Tous les types', ''));
-    for (const k of [...new Set(snapshot.agents.flatMap(a => a.items.map(i => i.kind)))].sort()) $('kind').append(new Option(k, k));
-    $('kind').value = old; kind = $('kind').value;
-    render(); $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString('fr-FR')} · actualisation toutes les 15 s`;
-  } catch { $('status').textContent = 'Actualisation impossible. Les données précédentes, si présentes, ne sont plus garanties à jour. Vérifiez le programme local.'; }
+    $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString('fr-FR')} · toutes les 15 s`;
+  } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }
 }
-$('all').onclick = () => { selected = ''; if (snapshot) render(); };
 $('refresh').onclick = load; $('close').onclick = () => $('source').close();
-$('search').oninput = e => { query = e.target.value.toLocaleLowerCase('fr'); if (snapshot) render(); };
-$('kind').onchange = e => { kind = e.target.value; if (snapshot) render(); };
+$('search').oninput = e => { query = e.target.value.toLocaleLowerCase('fr'); render(); };
+$('kind').onchange = e => { kind = e.target.value; render(); };
 load(); setInterval(load, 15000);

@@ -4,6 +4,10 @@ Le prototype actuel offre une consultation en lecture seule, en application de b
 
 Les sections suivantes décrivent le fonctionnement cible ; les décisions, missions, installations et mises à jour ne sont pas encore disponibles.
 
+## Navigation du bureau 0.2
+
+Le Bureau affiche les compagnons et leurs points à suivre. Cliquer sur une carte ou un nom dans la barre latérale ouvre sa vue de consultation et renseigne l’inspecteur. Interventions rassemble la liste filtrable ; cliquer sur une ligne ouvre le texte original. Dossiers donne accès aux fichiers sources. Réglages montre les chemins actuellement parcourus et les limites de lecture. Les modules marqués « À venir » présentent uniquement les fonctionnalités envisagées : ils ne modifient aucun fichier.
+
 ## Installation et premier démarrage
 
 L’objectif est de distribuer une application locale avec une installation guidée, sans outils de développement à installer manuellement. Le format de distribution reste à valider.

@@ -27,6 +27,7 @@ AIOS doit pouvoir sélectionner un ou plusieurs répertoires racines et reconna�
 - [Guide utilisateur](docs/GUIDE.md)
 - [Architecture envisagée](docs/ARCHITECTURE.md)
 - [Feuille de route](docs/ROADMAP.md)
+- [Interface et fonctionnalités envisagées](docs/INTERFACE.md)
 
 ## État du projet
 
@@ -36,7 +37,7 @@ Un premier prototype de consultation est disponible. Il lit directement les agen
 
 ### Application de bureau Windows
 
-Une version portable est générée dans `dist/Compagnon-AIOS-win32-x64/`. Ouvrir `Compagnon-AIOS.exe`. Conserver tout le dossier de distribution : l’exécutable seul ne suffit pas. Node.js est embarqué ; aucune installation séparée n’est nécessaire sur le poste utilisateur. Ce prototype n’a pas encore d’installateur ni de signature de distribution.
+La version 0.2.1 avec le bureau AIOS est générée dans `dist/v0.2.1/Compagnon-AIOS-win32-x64/`. Ouvrir `Compagnon-AIOS.exe`. Les prototypes précédents restent dans leurs dossiers. Fermer la version précédente avant de lancer la nouvelle : AIOS n’autorise qu’une instance à la fois. Conserver tout le dossier de distribution : l’exécutable seul ne suffit pas. Node.js est embarqué ; aucune installation séparée n’est nécessaire sur le poste utilisateur. Ce prototype n’a pas encore d’installateur ni de signature de distribution.
 
 Pour développer depuis les sources : Node.js 22 ou plus récent, `npm ci`, puis `npm start`. Si les scripts d’installation npm sont désactivés, lancer `node node_modules/electron/install.js` pour télécharger le moteur officiel. `npm run package:win` produit la version portable Windows x64.
 
