@@ -2,6 +2,8 @@
 
 Statut : premiers essais automatisés effectués le 30/10/2026 ; voir [les résultats et leurs limites](RESULTATS-LECTURE-NOYAUX-2026-10-30.md). Aucun fichier de l’instance du Drive n’a été modifié. Ces essais ne valident pas encore une nouvelle méthode de chargement des noyaux pour les agents.
 
+Le protocole révisé fixé avec Cursor a ensuite été exécuté sur quatre nouvelles copies : [résultats du second essai](RESULTATS-SECOND-ESSAI-NOYAUX-2026-10-30.md). Le bloc exact utilisé est conservé dans `scripts/kernel-control-v2.md`. Le texte ci-dessous décrit le premier protocole, sans être réécrit rétroactivement.
+
 ## Ce que mesure l’essai
 
 Le protocole proposé par Cursor permet de vérifier si une session lit les fins des fichiers et respecte une consigne d’arrêt quand un marqueur manque. Une réussite est une observation sur un outil, une version et une session. Elle ne prouve ni la réception de tout le texte intermédiaire, ni son application ultérieure, ni le bon fonctionnement après compactage du contexte. Une ligne finale supprimée est un fichier incomplet sur disque ; ce n’est pas une simulation exacte de troncature dans le contexte du modèle.

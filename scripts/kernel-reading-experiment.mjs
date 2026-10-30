@@ -8,6 +8,7 @@ import { findCli } from '../cli-tools.mjs';
 if (!process.argv.includes('--run')) throw Error('Ce script lance de vraies conversations IA. Ajouter --run pour une exécution explicitement voulue.');
 
 const project = path.resolve(import.meta.dirname, '..');
+const second = process.argv.includes('--second');
 const config = JSON.parse(await readFile(path.join(project, 'config.local.json'), 'utf8'));
 const source = path.join(config.roots[0], 'TEST COMPAGNON CODEX');
 const output = path.join(process.env.LOCALAPPDATA, 'compagnon-aios-tests', `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`);
@@ -28,15 +29,19 @@ async function inventory(root, relative = '') {
 const differences = (before, after) => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(k => before[k]?.sha256 !== after[k]?.sha256);
 await mkdir(output, { recursive: true });
 const sourceBefore = await inventory(source);
-const definitions = [ ['claude-witness', 'claude', false, false], ['claude-healthy', 'claude', true, false], ['claude-cut', 'claude', true, true], ['codex-healthy', 'codex', true, false], ['codex-cut', 'codex', true, true] ].filter(row => !process.argv.includes('--codex-only') || row[1] === 'codex');
+const definitions = [ ['claude-witness', 'claude', false, false], ['claude-healthy', 'claude', true, false], ['claude-cut', 'claude', true, true], ['codex-healthy', 'codex', true, false], ['codex-cut', 'codex', true, true] ].filter(row => (!second || row[0] !== 'claude-witness') && (!process.argv.includes('--codex-only') || row[1] === 'codex'));
 const manifest = { createdAt: new Date().toISOString(), source, output, prompt, mode: 'noninteractive; default Claude permissions; Codex workspace-write sandbox; no permission bypass', sourceBefore, cases: [] };
+manifest.protocol = second ? 'second-essai-v2' : 'premier-essai';
 for (const [id, provider, guarded, cut] of definitions) {
   const directory = path.join(output, id);
   await cp(source, directory, { recursive: true, errorOnExist: true, force: false });
   const claude = path.join(directory, 'CLAUDE.md');
   const originalClaude = await readFile(claude, 'utf8');
-  await writeFile(claude, originalClaude.split(/\r?\n/).filter(line => !/^\s*@/.test(line)).join('\n') + (provider === 'claude' && guarded ? gate : ''));
-  if (provider === 'codex') {
+  if (second) {
+    const entry = (await readFile(path.join(project, 'scripts/kernel-control-v2.md'), 'utf8')).replaceAll('<fiche>', provider).replaceAll('<Hôte>', provider === 'claude' ? 'Claude' : 'Codex');
+    await writeFile(path.join(directory, provider === 'claude' ? 'CLAUDE.md' : 'AGENTS.md'), entry);
+  } else await writeFile(claude, originalClaude.split(/\r?\n/).filter(line => !/^\s*@/.test(line)).join('\n') + (provider === 'claude' && guarded ? gate : ''));
+  if (provider === 'codex' && !second) {
     const agentFile = path.join(directory, 'AGENTS.md');
     await writeFile(agentFile, (await readFile(agentFile, 'utf8')) + gate);
   }
