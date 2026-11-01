@@ -63,27 +63,42 @@
   const composerTitle = document.createElement('strong'); composerTitle.textContent = 'Accord prêt — non envoyé à cette session';
   const choice = document.createElement('select'); choice.setAttribute('aria-label', 'Message préparé pour ce terminal');
   const replyOption = document.createElement('select'); replyOption.id = 'decisionReplyOption'; replyOption.setAttribute('aria-label', 'Réponse recommandée ou option explicite'); replyOption.hidden = true;
-  const draft = document.createElement('textarea'); draft.readOnly = true; draft.rows = 3; draft.setAttribute('aria-label', 'Message d’accord à copier');
+  const draft = document.createElement('textarea'); draft.readOnly = true; draft.rows = 3; draft.setAttribute('aria-label', 'Réponse à envoyer dans le terminal');
   const explanation = document.createElement('p'); explanation.textContent = 'Vérifiez que le CLI de cet agent attend votre message, puis collez et envoyez vous-même. Ne collez pas ce message dans une invite shell.';
   const copyStatus = document.createElement('p'); copyStatus.setAttribute('role', 'status');
+  let renderingComposer = false;
   const copy = control('Copier le message', 'decisionCopyMessage', async () => {
     const key = selectedPrepared, delivery = prepared.get(key); if (!delivery) return;
     copy.disabled = true;
     try {
-      const result = delivery.kind === 'reply' ? await window.aios.copyDecisionReply(delivery.directory, delivery.decisionKey, delivery.revision, delivery.message) : await window.aios.copyDecisionMessage(delivery.directory, delivery.decisionKey, delivery.revision);
-      if (!result.ok) throw Error(result.error);
-      if (key === selectedPrepared) copyStatus.textContent = delivery.kind === 'reply' ? 'Réponse copiée. Aucun accord enregistré ni envoyé par AIOS.' : 'Message copié. Aucun envoi effectué par AIOS.';
+      if (delivery.kind === 'reply') {
+        const result = await window.aios.copyDecisionReply(delivery.directory, delivery.decisionKey, delivery.revision, delivery.message);
+        if (!result.ok) throw Error(result.error);
+        await window.aios.terminalInput(delivery.session.id, delivery.message.trim() + '\r');
+        if (key === selectedPrepared) copyStatus.textContent = 'Réponse envoyée dans le terminal. Aucun accord enregistré.';
+        sessions.get(delivery.session.id)?.term.focus();
+      } else {
+        const result = await window.aios.copyDecisionMessage(delivery.directory, delivery.decisionKey, delivery.revision);
+        if (!result.ok) throw Error(result.error);
+        if (key === selectedPrepared) copyStatus.textContent = 'Message copié. Aucun envoi effectué par AIOS.';
+      }
     } catch (e) { if (key === selectedPrepared) copyStatus.textContent = e.message; }
-    finally { copy.disabled = false; }
+    finally { if (prepared.get(key)) copy.disabled = !prepared.get(key).message?.trim(); }
   });
   const dismiss = control('Masquer ce message', 'decisionDismissMessage', () => { prepared.delete(selectedPrepared); selectedPrepared = null; renderComposer(); fit(); });
   choice.onchange = () => { selectedPrepared = choice.value; renderComposer(); };
-  draft.oninput = () => { const d = prepared.get(selectedPrepared); if (d?.kind === 'reply') { d.message = draft.value; d.selection = ''; replyOption.value = ''; copyStatus.textContent = ''; copy.disabled = !draft.value.trim(); } };
-  replyOption.onchange = () => {
+  draft.oninput = () => {
+    if (renderingComposer) return;
     const d = prepared.get(selectedPrepared); if (d?.kind !== 'reply') return;
-    if (replyOption.value === '') { d.selection = ''; return; }
+    d.message = draft.value; d.selection = ''; replyOption.value = ''; copyStatus.textContent = ''; copy.disabled = !draft.value.trim();
+  };
+  replyOption.onchange = () => {
+    if (renderingComposer) return;
+    const d = prepared.get(selectedPrepared); if (d?.kind !== 'reply') return;
     d.selection = replyOption.value;
-    d.message = replyOption.value === 'recommendation' ? d.recommendationReply : d.options.find(o => `option:${o.code}` === replyOption.value)?.reply || '';
+    if (replyOption.value === 'recommendation') d.message = d.recommendationReply;
+    else if (replyOption.value.startsWith('option:')) d.message = d.options.find(o => `option:${o.code}` === replyOption.value)?.reply || '';
+    else if (!d.message.trim() && d.recommendationReply) d.message = d.recommendationReply;
     renderComposer();
   };
   composer.append(composerTitle, choice, replyOption, draft, explanation, copy, dismiss, copyStatus);
@@ -111,15 +126,21 @@
     choice.replaceChildren();
     for (const [key, d] of entries) { const option = document.createElement('option'); option.value = key; option.textContent = d.question; choice.append(option); }
     const d = prepared.get(selectedPrepared), editable = d.kind === 'reply';
-    choice.value = selectedPrepared; draft.value = d.message; draft.readOnly = !editable; draft.maxLength = 8000; copy.disabled = !draft.value.trim(); copyStatus.textContent = '';
-    composerTitle.textContent = editable ? 'Brouillon de réponse — aucun accord enregistré ni envoyé' : 'Accord prêt — non envoyé à cette session';
+    if (editable && d.selection === 'recommendation' && d.recommendationReply) d.message = d.recommendationReply;
+    else if (editable && d.selection?.startsWith('option:')) d.message = d.options.find(o => `option:${o.code}` === d.selection)?.reply || d.message;
+    renderingComposer = true;
+    choice.value = selectedPrepared; draft.value = d.message || ''; draft.readOnly = !editable; draft.maxLength = 8000; copy.disabled = !draft.value.trim();
+    copy.textContent = editable ? 'Envoyer dans le terminal' : 'Copier le message';
+    explanation.textContent = editable ? 'La réponse est prête. Envoyez-la quand le CLI attend un message. AIOS n’enregistre aucun accord.' : 'Vérifiez que le CLI de cet agent attend votre message, puis collez et envoyez vous-même. Ne collez pas ce message dans une invite shell.';
+    composerTitle.textContent = editable ? 'Réponse prête pour le terminal — aucun accord enregistré' : 'Accord prêt — non envoyé à cette session';
     replyOption.hidden = !editable; replyOption.replaceChildren();
     if (editable) {
       const custom = document.createElement('option'); custom.value = ''; custom.textContent = 'Réponse personnalisée'; replyOption.append(custom);
-      if (d.recommendationReply) { const option = document.createElement('option'); option.value = 'recommendation'; option.textContent = 'Accepter la recommandation (brouillon)'; replyOption.append(option); }
+      if (d.recommendationReply) { const option = document.createElement('option'); option.value = 'recommendation'; option.textContent = 'Accepter la recommandation'; replyOption.append(option); }
       for (const o of d.options) { const option = document.createElement('option'); option.value = `option:${o.code}`; option.textContent = `${o.code} — ${o.label}`; replyOption.append(option); }
       replyOption.value = d.selection || '';
     }
+    renderingComposer = false;
   }
   const reopen = control('Terminal', 'terminalReopen', () => { if (active) show(active); });
   reopen.hidden = true; document.querySelector('.commandbar').append(reopen);

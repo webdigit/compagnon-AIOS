@@ -96,12 +96,13 @@ statuts une prise en compte ou une action exécutée.
 ## Brouillon de réponse et choix explicites
 
 **Préparer une réponse au terminal**, sur une décision, ou le sélecteur **Préparer une réponse…**
-dans la barre du terminal ouvre un brouillon modifiable. Il ne crée aucun reçu d'accord, ne
-modifie pas les fichiers et n'insère rien dans le CLI. Sans session, un CLI est ouvert sans
-message initial ; avec une session, celle-ci est simplement affichée.
+dans la barre du terminal ouvre un brouillon modifiable. Il ne crée aucun reçu d'accord et ne
+modifie pas les fichiers. Sans session, un CLI est ouvert sans message initial ; avec une session,
+celle-ci est affichée. Le bouton **Envoyer dans le terminal** écrit ensuite le brouillon dans
+cette session.
 
-La recommandation utilisable prépare une phrase d'acceptation avec sa source et son numéro. Une
-recommandation « aucune… » ne prépare pas d'acceptation. Une colonne facultative `Options` peut
+La recommandation utilisable prépare une phrase d'acceptation avec sa source et son numéro, déjà
+écrite dans le champ. Une recommandation « aucune… » ne prépare pas d'acceptation. Une colonne facultative `Options` peut
 fournir une liste explicite, par exemple `A : Email ; B : Appel ; C : Visite`, ou des entrées
 numérotées séparées par des retours à la ligne ou `<br>`. Cette colonne est une extension de
 lecture, pas un champ attendu du gabarit 0.42. Les codes doivent être uniques ; une liste absente,
@@ -110,12 +111,12 @@ recommandation ni de la sortie ANSI du terminal.
 
 Sélectionner une option prépare « je choisis l'option … », avec le texte lu dans le fichier.
 L'utilisateur peut modifier le brouillon ; ses modifications restent associées à cette décision
-et à cette session pendant la navigation. **Copier le message** vérifie à nouveau la source puis
-copie le texte modifié, sans l'envoyer et sans enregistrer un accord. L'utilisateur vérifie l'invite
-du CLI puis colle et valide lui-même. Plusieurs brouillons et messages d'accord restent distincts
+et à cette session pendant la navigation. **Envoyer dans le terminal** vérifie à nouveau la source
+puis écrit le texte dans la session, sans enregistrer un accord. L'utilisateur vérifie d'abord que
+le CLI attend un message. Plusieurs brouillons et messages d'accord restent distincts
 dans le panneau ; un message portant un reçu accepté garde son texte en lecture seule.
 
 Un accord déjà enregistré interdit ce parcours de réponse alternative : il faut traiter toute
-correction explicitement avec l'agent. Une source changée bloque aussi la copie. Les brouillons
+correction explicitement avec l'agent. Une source changée bloque aussi l'envoi. Les brouillons
 ne sont pas conservés après fermeture de la session ou de l'application. Les questions présentes
 uniquement dans la conversation CLI ne sont pas automatiquement détectées.

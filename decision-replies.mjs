@@ -23,7 +23,8 @@ export async function prepareDecisionReply(agent, key, revision) {
   const prefix = `Pour la décision ${item.sourceId} de ${item.file} (« ${item.title} »)`;
   const options = explicitOptions(row?.values.Options || '').map(o => ({ ...o, reply: `${prefix}, je choisis l’option ${o.code} : ${o.label}` }));
   const recommendationReply = item.recommendation && !item.acceptanceReason ? `${prefix}, j’accepte la recommandation suivante : ${item.recommendation}` : '';
-  return { directory: agent.path, decisionKey: key, revision, question: item.title, source: `${item.file} · point ${item.sourceId}`, recommendationReply, options, message: recommendationReply };
+  const message = recommendationReply || `${prefix}, voici ma réponse : `;
+  return { directory: agent.path, decisionKey: key, revision, question: item.title, source: `${item.file} · point ${item.sourceId}`, recommendationReply, options, message };
 }
 export function validateReplyText(text) {
   if (typeof text !== 'string' || !text.trim() || text.length > 8000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text)) throw Error('Réponse vide, trop longue (8 000 caractères maximum) ou contenant des caractères de contrôle.');

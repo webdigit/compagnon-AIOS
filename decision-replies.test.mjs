@@ -28,7 +28,7 @@ test('réponses : recommandation préremplie, trois choix et aucune écriture', 
 test('réponses : aucune recommandation ne génère pas une acceptation ; options non inventées', async () => {
   const f = await fixture(source.replace('Choisir B pour clarifier.', 'aucune, information manquante'));
   const reply = await prepareDecisionReply(f.agent, f.item.decisionKey, f.item.revision);
-  assert.equal(reply.message, ''); assert.equal(reply.recommendationReply, ''); assert.equal(reply.options.length, 3);
+  assert.equal(reply.recommendationReply, ''); assert.match(reply.message, /voici ma réponse/); assert.doesNotMatch(reply.message, /j’accepte la recommandation/); assert.equal(reply.options.length, 3);
   const g = await fixture(source.replace('A : Email ; B : Appel ; C : Visite', ''));
   assert.deepEqual((await prepareDecisionReply(g.agent, g.item.decisionKey, g.item.revision)).options, []);
 });

@@ -16,9 +16,53 @@ export async function findClaude(env = process.env) {
 export function terminalCommand(directory, executable, env = process.env, prompt = '') {
   if (!path.isAbsolute(directory) || !path.isAbsolute(executable)) throw Error('Chemins absolus requis.');
   const shell = path.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  // Paths are passed as data through the environment, never interpolated into shell code.
+  // Paths and the prompt are data. Windows PowerShell 5.1 splits a native argument on spaces
+  // once it contains quotes, so a JSON path such as "Mon Drive (…)" never reaches the CLI whole.
   if (typeof prompt !== 'string' || prompt.length > 8000) throw Error('Demande de lancement invalide.');
-  const script = "$agentDirectory = $env:AIOS_AGENT_DIRECTORY; $claudeExecutable = $env:AIOS_CLAUDE_EXECUTABLE; $claudePrompt = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:AIOS_CLAUDE_PROMPT)); Remove-Item Env:AIOS_AGENT_DIRECTORY, Env:AIOS_CLAUDE_EXECUTABLE, Env:AIOS_TERMINAL_SHELL, Env:AIOS_TERMINAL_SCRIPT, Env:AIOS_CLAUDE_PROMPT -ErrorAction SilentlyContinue; Set-Location -LiteralPath $agentDirectory -ErrorAction Stop; if ($claudePrompt) { & $claudeExecutable $claudePrompt } else { & $claudeExecutable }";
+  const script = `
+$agentDirectory = $env:AIOS_AGENT_DIRECTORY
+$claudeExecutable = $env:AIOS_CLAUDE_EXECUTABLE
+$claudePrompt = if ($env:AIOS_CLAUDE_PROMPT) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:AIOS_CLAUDE_PROMPT)) } else { '' }
+Remove-Item Env:AIOS_AGENT_DIRECTORY, Env:AIOS_CLAUDE_EXECUTABLE, Env:AIOS_TERMINAL_SHELL, Env:AIOS_TERMINAL_SCRIPT, Env:AIOS_CLAUDE_PROMPT -ErrorAction SilentlyContinue
+Set-Location -LiteralPath $agentDirectory -ErrorAction Stop
+function Quote-WindowsArgument([string]$value) {
+  $builder = New-Object System.Text.StringBuilder
+  [void]$builder.Append([char]34)
+  $slashes = 0
+  foreach ($char in $value.ToCharArray()) {
+    if ($char -eq [char]92) { $slashes++ }
+    elseif ($char -eq [char]34) {
+      [void]$builder.Append([char]92, ($slashes * 2 + 1))
+      [void]$builder.Append([char]34)
+      $slashes = 0
+    } else {
+      if ($slashes) { [void]$builder.Append([char]92, $slashes); $slashes = 0 }
+      [void]$builder.Append($char)
+    }
+  }
+  if ($slashes) { [void]$builder.Append([char]92, ($slashes * 2)) }
+  [void]$builder.Append([char]34)
+  return $builder.ToString()
+}
+$start = New-Object System.Diagnostics.ProcessStartInfo
+$start.WorkingDirectory = $agentDirectory
+$start.UseShellExecute = $false
+$extension = [IO.Path]::GetExtension($claudeExecutable)
+if ($extension -in '.cmd', '.bat') {
+  $start.FileName = if ($env:ComSpec) { $env:ComSpec } else { Join-Path $env:SystemRoot 'System32\\cmd.exe' }
+  $flat = if ([string]::IsNullOrEmpty($claudePrompt)) { '' } else { $claudePrompt -replace "[\\r\\n]+", ' ' }
+  $quote = { param($value) [char]34 + $value.Replace([string][char]34, ([string][char]34 + [string][char]34)) + [char]34 }
+  $command = & $quote $claudeExecutable
+  if ($flat) { $command += ' ' + (& $quote $flat) }
+  $start.Arguments = '/d /s /c "' + $command + '"'
+} else {
+  $start.FileName = $claudeExecutable
+  if ($claudePrompt) { $start.Arguments = Quote-WindowsArgument $claudePrompt }
+}
+$process = [System.Diagnostics.Process]::Start($start)
+$process.WaitForExit()
+$global:LASTEXITCODE = $process.ExitCode
+`.trim();
   return {
     executable: shell,
     args: ['-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],

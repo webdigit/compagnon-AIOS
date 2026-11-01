@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, mkdir, realpath } from 'node:fs/promises';
+import { mkdtemp, writeFile, mkdir, realpath, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { findClaude, terminalCommand, openClaude } from './terminal.mjs';
 import { UPDATE_PROMPT } from './update.mjs';
 
@@ -78,4 +78,29 @@ test('mise à jour : un CLI de test reçoit la demande dans un seul argument', {
     child.once('error', reject); child.once('close', code => code === 0 ? resolve(out) : reject(Error(error)));
   });
   assert.equal(output.trim(), UPDATE_PROMPT);
+});
+
+test('terminal : un constat JSON avec espaces et parenthèses arrive entier', { skip: process.platform !== 'win32', timeout: 20000 }, async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-json-'));
+  const prompt = JSON.stringify({
+    id: 'C:\\Users\\Jean-Christophe\\Mon Drive (vanachterjc@gmail.com)\\Claude\\Triage Email Siftbox|FILE_MISSING|README.md|12',
+    rule: 'FILE_MISSING',
+    file: 'README.md',
+    detail: 'description complète',
+    severity: 'confirmed'
+  }, null, 2);
+  const out = path.join(temp, 'out.txt');
+  const source = path.join(temp, 'capture.cs');
+  const executable = path.join(temp, 'claude.exe');
+  await writeFile(source, `using System;using System.IO;using System.Text;class ArgCapture{static void Main(string[] args){File.WriteAllText(Environment.GetEnvironmentVariable("AIOS_ARG_OUT"),args.Length>0?args[0]:"",new UTF8Encoding(false));}}`);
+  execFileSync('C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe', ['/nologo', `/out:${executable}`, source], { windowsHide: true });
+  const command = terminalCommand(temp, executable, { ...process.env, AIOS_ARG_OUT: out }, prompt);
+  await new Promise((resolve, reject) => {
+    const child = spawn(command.executable, command.args.filter(arg => arg !== '-NoExit'), { ...command.options, detached: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let error = '';
+    child.stderr.on('data', chunk => { error += chunk; });
+    child.once('error', reject);
+    child.once('close', code => code === 0 ? resolve() : reject(Error(error || `code ${code}`)));
+  });
+  assert.equal(await readFile(out, 'utf8'), prompt);
 });

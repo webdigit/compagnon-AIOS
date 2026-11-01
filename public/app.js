@@ -105,7 +105,7 @@ function renderCompanionUpdate() {
   companionUpdate.replaceChildren(); if (!agent) return;
   companionUpdate.append(el('h3', 'Mise à jour du compagnon'), el('p', agent.version ? `Version installée : ${agent.version}` : 'Version installée non renseignée.', 'muted'));
   appendUpdateProgress(companionUpdate, agent);
-  if (agent.updateStatus === 'available') {
+  if (agent.updateStatus === 'available' && !updateProgress.has(agent.path)) {
     companionUpdate.append(el('p', `Version ${snapshot.release.version} disponible.`, 'update-hint'));
     const action = button(updatingAgent === agent.path ? 'Ouverture…' : `Mettre à jour avec ${activeTool()?.name || 'le CLI'}`, async () => {
       const opened = await launchCompanionUpdate(agent);
@@ -114,7 +114,8 @@ function renderCompanionUpdate() {
     action.id = 'companionUpdateButton'; action.type = 'button';
     action.disabled = !!updatingAgent || !!launchingAgent || renamingCompanion || !window.aios?.updateCompanion || !activeTool();
     companionUpdate.append(action, el('p', activeTool() ? 'Ouvre le terminal pour analyser la mise à jour. Accord demandé avant toute modification. Le changement de nom s’enregistre séparément.' : 'Choisissez un CLI disponible dans Réglages.', 'muted'));
-  } else companionUpdate.append(el('p', updateStatusLabels[agent.updateStatus] || updateStatusLabels.unverified, 'update-state'));
+  } else if (agent.updateStatus === 'available') companionUpdate.append(el('p', `Version ${snapshot.release.version} disponible. Le bouton revient quand la version cible est relue.`, 'update-hint'));
+  else companionUpdate.append(el('p', updateStatusLabels[agent.updateStatus] || updateStatusLabels.unverified, 'update-state'));
   const message = updateMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionUpdate.append(note); }
 }
@@ -668,11 +669,13 @@ function render() {
         const skillButton = button('', () => go('desktop', a.path), 'skills-summary');
         skillButton.append(el('span', a.competencies?.length ? `Compétences · ${a.competencies.length}` : 'Compétences', 'skills-label'), el('span', skillsSummary(a)));
         skillButton.title = 'Consulter les grades par compétence'; card.append(skillButton);
-        const update = button(updatingAgent === a.path ? 'Ouverture…' : 'Mettre à jour ↗', () => launchCompanionUpdate(a), 'update-companion');
-        update.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion || !activeTool();
-        update.title = window.aios?.updateCompanion ? activeTool() ? `Ouvrir ${activeTool().name} pour vérifier et préparer la mise à jour ; accord demandé avant écriture.` : 'Choisissez un CLI disponible dans Réglages.' : 'Disponible dans l’application de bureau mise à jour';
-        if (a.updateStatus === 'available') {
+        if (a.updateStatus === 'available' && !updateProgress.has(a.path)) {
+          const update = button('Mettre à jour ↗', () => launchCompanionUpdate(a), 'update-companion');
+          update.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion || !activeTool();
+          update.title = window.aios?.updateCompanion ? activeTool() ? `Ouvrir ${activeTool().name} pour vérifier et préparer la mise à jour ; accord demandé avant écriture.` : 'Choisissez un CLI disponible dans Réglages.' : 'Disponible dans l’application de bureau mise à jour';
           card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'), update, el('small', `${activeTool()?.name || 'CLI à choisir dans Réglages'} · accord avant écriture`, 'update-hint'));
+        } else if (a.updateStatus === 'available') {
+          card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'));
         } else {
           card.append(el('p', updateStatusLabels[a.updateStatus] || updateStatusLabels.unverified, 'update-state'));
         }

@@ -30,7 +30,8 @@ modifié par ce suivi. Un journal illisible est signalé et conservé sans réin
 Le suivi couvre les mises à jour lancées à partir de cette version d’AIOS, sans reconstituer le passé.
 
 Après un clic sur **Mettre à jour**, un indicateur tourne sur la fiche et dans les réglages du
-compagnon jusqu’à la relecture d’une version égale ou supérieure à la cible affichée. Ce suivi
+compagnon jusqu’à la relecture d’une version égale ou supérieure à la cible affichée. Le bouton
+disparaît pendant ce suivi, sur la fiche et dans les réglages. Ce suivi
 reste conservé après navigation ou redémarrage. Il représente l’attente de la version, y compris
 pendant la validation du plan ; il ne prouve pas que le CLI travaille. La version est relue toutes
 les 15 secondes ou avec **Actualiser**. Une ouverture de CLI échouée ne démarre pas ce suivi.
@@ -148,15 +149,15 @@ L’ouverture ne modifie aucun fichier de l’agent par AIOS. La session Claude 
 ### Préparer une réponse à une décision dans le terminal
 
 Depuis une décision, cliquer **Préparer une réponse au terminal**, ou choisir une décision dans
-**Préparer une réponse…** dans la barre du terminal. La recommandation prépare un brouillon
-modifiable. Quand le fichier fournit des options explicites structurées, un sélecteur permet de
-choisir l'une d'elles ; AIOS n'invente pas les possibilités manquantes. La lecture de la colonne
-optionnelle `Options` est décrite dans [DECISIONS.md](DECISIONS.md).
+**Préparer une réponse…** dans la barre du terminal. Si le fichier contient une recommandation
+utilisable, le texte propose déjà de l'accepter. Quand le fichier fournit des options explicites
+structurées, un sélecteur permet de choisir l'une d'elles ; AIOS n'invente pas les possibilités
+manquantes. La lecture de la colonne optionnelle `Options` est décrite dans [DECISIONS.md](DECISIONS.md).
 
-Modifier le texte si nécessaire, puis **Copier le message**. Vérifier que le CLI attend votre
-réponse, coller et valider vous-même. La préparation et la copie n'enregistrent aucun accord et
-ne transmettent rien au terminal. Les questions visibles seulement dans le CLI ne sont pas encore
-détectées. Les messages d'accord déjà enregistrés restent distincts et non modifiables.
+Modifier le texte si nécessaire, puis **Envoyer dans le terminal**. Vérifier d'abord que le CLI
+attend votre réponse. Cet envoi n'enregistre aucun accord. Les questions visibles seulement dans
+le CLI ne sont pas encore détectées. Les messages d'accord déjà enregistrés restent distincts,
+non modifiables, et se copient encore à la main.
 
 Chaque fiche affiche la **version courante déclarée** dans `ai-memory/VERSION.md`. Cliquer sur ce libellé ouvre la source. Une version absente ou non reconnue est indiquée comme non renseignée ; AIOS ne la déduit pas de l’historique ni de la version de l’écran.
 

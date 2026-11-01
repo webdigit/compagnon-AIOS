@@ -321,18 +321,23 @@ async function createWindow() {
         })()`);
         console.log('AIOS_HEALTH ' + JSON.stringify(healthReport));
         const updateReport = await window.webContents.executeJavaScript(`(async () => {
+          localStorage.removeItem('aios.update-progress.v1'); updateProgress.clear(); updateMessages.clear(); go('desktop');
           const versions = document.querySelectorAll('.version-label').length;
           const button = document.querySelector('.update-companion');
           if (!button) return { versions, skipped: true };
+          const name = button.closest('.agent-card')?.querySelector('h3')?.textContent;
+          const updated = () => [...document.querySelectorAll('.agent-card')].find(card => card.querySelector('h3')?.textContent === name);
           button.click();
-          if (!document.querySelector('.agent-card .update-spinner')) throw Error('Indicateur absent pendant l’ouverture');
-          while (document.querySelector('.update-companion').disabled) await new Promise(r => setTimeout(r, 50));
-          if (!document.querySelector('.update-message[role="status"]')) throw Error('Retour de mise à jour absent');
-          if (!document.querySelector('.agent-card .update-spinner')) throw Error('Indicateur retiré avant la mise à jour de version');
+          if (!updated()?.querySelector('.update-spinner')) throw Error('Indicateur absent pendant l’ouverture');
+          if (updated()?.querySelector('.update-companion')) throw Error('Bouton de mise à jour encore visible pendant l’ouverture');
+          for (let i = 0; i < 100 && !updated()?.querySelector('.update-message[role="status"]'); i++) await new Promise(r => setTimeout(r, 50));
+          if (!updated()?.querySelector('.update-message[role="status"]')) throw Error('Retour de mise à jour absent');
+          if (updated()?.querySelector('.update-companion')) throw Error('Bouton de mise à jour réaffiché avant la version cible');
+          if (!updated()?.querySelector('.update-spinner')) throw Error('Indicateur retiré avant la mise à jour de version');
           const savedProgress = JSON.parse(localStorage.getItem('aios.update-progress.v1'));
           if (!savedProgress.some(([p, v]) => p === window.aiosTerminal.runningSessions()[0].directory && v === snapshot.release.version)) throw Error('Cible de mise à jour non conservée');
           go('interventions'); go('desktop');
-          if (!document.querySelector('.agent-card .update-spinner')) throw Error('Suivi perdu après navigation');
+          if (!updated()?.querySelector('.update-spinner') || updated()?.querySelector('.update-companion')) throw Error('Suivi perdu après navigation');
           if (document.querySelector('#heading').textContent !== 'Bureau des compagnons') throw Error('Le bouton de mise à jour a ouvert la fiche');
           return { versions, simulatedLaunch: true, progressUntilVersion: true, persistedTarget: true, survivesNavigation: true };
         })()`);
@@ -533,6 +538,12 @@ async function createWindow() {
           if (picker.hidden) throw Error('Décisions absentes de la barre du terminal');
           picker.value = replyKey; picker.dispatchEvent(new Event('change'));
           await waitFor(() => !document.querySelector('#decisionReplyOption').hidden, 'Préparation de réponse');
+          const preparedReply = document.querySelector('#decisionComposer textarea');
+          if (document.querySelector('#decisionReplyOption').value !== 'recommendation' || !preparedReply.value.includes('j’accepte la recommandation') || document.querySelector('#decisionCopyMessage').textContent !== 'Envoyer dans le terminal') throw Error('Réponse recommandée non préparée');
+          document.querySelector('#decisionCopyMessage').click();
+          let replySent = false;
+          for (let n = 0; n < 150; n++) { if ((await window.aios.terminalState(existing.session.id)).output.includes('la recommandation suivante')) { replySent = true; break; } await new Promise(r => setTimeout(r, 30)); }
+          if (!replySent) throw Error('Réponse non écrite dans le terminal');
           const answerChoice = document.querySelector('#decisionReplyOption');
           if (!answerChoice.querySelector('option[value="option:C"]')) throw Error('Troisième choix explicite absent');
           answerChoice.value = 'option:B'; answerChoice.dispatchEvent(new Event('change'));
@@ -582,7 +593,7 @@ async function createWindow() {
           if (!document.querySelector('#source').open || !document.querySelector('#sourceRecommendation').textContent.includes(item.recommendation)) throw Error('Recommandation absente de la modale');
           document.querySelector('#sourceAcceptRecommendation').click();
           if (document.querySelector('#source').open) throw Error('Visionneuse encore superposée à l’accord');
-          await waitFor(() => !document.querySelector('#decisionTransmit').disabled, 'Prévisualisation de l’erreur absente');
+          for (let n = 0; document.querySelector('#decisionTransmit').disabled; n++) { if (n > 150) throw Error('Prévisualisation de l’erreur absente : ' + document.querySelector('#decisionFeedback').textContent + ' | ' + document.querySelector('#decisionContent').textContent.slice(0, 240)); await new Promise(r => setTimeout(r, 30)); }
           document.querySelector('#decisionTransmit').click();
           await waitFor(() => !document.querySelector('#decisionReview').open, 'Accord de l’erreur non transmis');
           const session = await window.aios.terminalState(window.aiosTerminal.activeSession().id);
