@@ -57,13 +57,13 @@ est préparé à côté du terminal pour être envoyé manuellement. L’exécut
 
 ## Clôturer un terminal
 
-Le bouton **Clôturer la session** affiche une demande de sauvegarde et de bilan. Vérifiez que
-le CLI attend un message, sans saisie en cours, puis cliquez sur **Envoyer la demande de clôture**.
-Le terminal reste ouvert pendant le travail de l’agent. Après avoir vérifié son compte rendu
-et les éventuels échecs de sauvegarde, cochez la confirmation et cliquez sur
-**Arrêter le terminal après clôture**. AIOS ne déduit pas automatiquement que les sauvegardes
-sont terminées. **Revenir au terminal** permet de poursuivre les échanges sans arrêter le processus.
-Cette procédure concerne le bouton du terminal, pas la fermeture de l’application ou une panne.
+Le bouton **Clôturer la session** écrit directement dans le terminal la demande de sauvegarde
+et de bilan. Le terminal reste ouvert pendant le travail de l’agent. Après avoir vérifié son
+compte rendu et les éventuels échecs de sauvegarde, cliquez sur **Finaliser la clôture**, cochez
+la confirmation et cliquez sur **Arrêter le terminal après clôture**. AIOS ne déduit pas
+automatiquement que les sauvegardes sont terminées. **Revenir au terminal** permet de poursuivre
+les échanges sans arrêter le processus. Cette procédure concerne le bouton du terminal, pas la
+fermeture de l’application ou une panne.
 
 Le prototype actuel offre une consultation en lecture seule, en application de bureau Electron ou dans le navigateur. Son lancement est décrit dans le README. La version portable Windows se lance avec `Compagnon-AIOS.exe` et ne nécessite pas Node.js installé séparément. Sélectionner un agent à gauche, filtrer la file par type ou rechercher un terme ; « Consulter la source » affiche le fichier brut. Le bouton Actualiser et une relecture toutes les 15 secondes permettent de suivre les modifications locales.
 

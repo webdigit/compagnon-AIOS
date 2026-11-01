@@ -670,12 +670,11 @@ async function createWindow() {
         const cleanupReport = await window.webContents.executeJavaScript(`(async () => {
           const closeWithConfirmation = async id => {
             document.querySelector('#terminalStop').click();
-            const send = document.querySelector('#terminalClosureSend'), finish = document.querySelector('#terminalClosureStop');
-            if (document.querySelector('#terminalClosure').hidden || !send.disabled || !(await window.aios.terminalState(id)).running) throw Error('Clôture sans contrôle préalable');
-            const ready = document.querySelector('#terminalClosureReady'); ready.checked = true; ready.dispatchEvent(new Event('change'));
-            send.click(); await waitFor(() => send.hidden, 'Demande de clôture non envoyée');
-            if (!finish.disabled || !(await window.aios.terminalState(id)).running) throw Error('Arrêt avant confirmation de la clôture');
-            send.click();
+            await waitFor(() => document.querySelector('#terminalStop').textContent.includes('Finaliser'), 'Demande de clôture non envoyée');
+            if (document.querySelector('#terminalClosure').hidden === false || !(await window.aios.terminalState(id)).running) throw Error('Terminal arrêté ou panneau ouvert avant le compte rendu');
+            document.querySelector('#terminalStop').click();
+            const finish = document.querySelector('#terminalClosureStop');
+            if (document.querySelector('#terminalClosure').hidden || !finish.disabled) throw Error('Arrêt sans confirmation de la clôture');
             const finished = document.querySelector('#terminalClosureFinished'); finished.checked = true; finished.dispatchEvent(new Event('change'));
             finish.click();
           };
