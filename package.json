@@ -2,7 +2,7 @@
   "name": "compagnon-aios",
   "private": true,
   "version": "0.3.0",
-  "description": "Supervision locale des compagnons en lecture seule",
+  "description": "Supervision locale des compagnons et accords explicites",
   "main": "desktop/main.cjs",
   "type": "module",
   "scripts": {

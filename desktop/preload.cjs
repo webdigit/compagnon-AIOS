@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   saveRoots: roots => ipcRenderer.invoke('aios:save-roots', roots),
   openClaude: directory => ipcRenderer.invoke('aios:open-claude', directory),
   updateCompanion: directory => ipcRenderer.invoke('aios:open-claude', directory, 'update'),
+  previewDecision: (directory, key, revision) => ipcRenderer.invoke('aios:preview-decision', directory, key, revision),
+  acceptDecision: (directory, key, revision) => ipcRenderer.invoke('aios:accept-decision', directory, key, revision),
   terminalState: id => ipcRenderer.invoke('aios:terminal-state', id),
   terminalInput: (id, data) => ipcRenderer.invoke('aios:terminal-input', id, data),
   terminalResize: (id, cols, rows) => ipcRenderer.invoke('aios:terminal-resize', id, cols, rows),

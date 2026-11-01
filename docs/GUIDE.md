@@ -2,7 +2,7 @@
 
 Le prototype actuel offre une consultation en lecture seule, en application de bureau Electron ou dans le navigateur. Son lancement est décrit dans le README. La version portable Windows se lance avec `Compagnon-AIOS.exe` et ne nécessite pas Node.js installé séparément. Sélectionner un agent à gauche, filtrer la file par type ou rechercher un terme ; « Consulter la source » affiche le fichier brut. Le bouton Actualiser et une relecture toutes les 15 secondes permettent de suivre les modifications locales.
 
-Les sections suivantes décrivent le fonctionnement cible ; les décisions, missions, installations et mises à jour ne sont pas encore disponibles.
+Certaines sections décrivent encore le fonctionnement cible. Le prototype permet de consulter les sources, ouvrir un CLI, préparer une mise à jour et enregistrer un accord explicite. L'installation de graines et l'exécution des actions restent à développer.
 
 ## Navigation du bureau 0.2
 
@@ -92,11 +92,19 @@ Ouvrir une demande donne accès au contexte, aux références et au texte source
 
 ## Enregistrer une décision
 
-L’opérateur consulte les éléments utiles, choisit une réponse et vérifie les modifications proposées. AIOS enregistre la décision dans les fichiers de l’instance avec sa date, son auteur et ses références.
+Dans **Interventions** ou la fiche d'un compagnon, AIOS affiche les recommandations explicites des points chauds, des rapports et du registre des demandes/évaluations. Le bouton **Accepter la recommandation** ouvre un récapitulatif de la proposition, de sa source et de la portée de l'accord. Seule la confirmation **Accepter cette recommandation** écrit dans la mémoire.
 
-Les fichiers concernés et les règles de traçabilité seront précisés par le contrat d’écriture. Avant cette étape, le prototype reste en lecture seule.
+L'écriture crée un reçu JSON dans `ai-memory/decisions-operateur-aios/`, avec date, compte Windows, texte accepté, référence et empreinte de la source. Les fichiers existants, le rapport, les grades et les capacités ne sont pas réécrits. Le statut affiché est **accord enregistré, à prendre en compte**, pas « exécuté » ou « décision close ». Le reçu est consultable et conservé ; confirmer deux fois le même point ne crée pas deux accords.
 
-Une modification intervenue entre la lecture et l’enregistrement impose de relire la version actuelle. Une sauvegarde récupérable précède les modifications. Si une décision demande plusieurs écritures, un échec partiel doit être visible et récupérable.
+Une recommandation absente, déclarée non préparée ou associée à un identifiant ambigu ne propose pas d'acceptation. Si la source change entre affichage et confirmation, l'accord est refusé et il faut actualiser. Les rapports renouvelés ont une nouvelle identité de décision pour éviter de réutiliser un ancien accord. Le mode navigateur reste en lecture seule.
+
+La graine doit contenir `noyau/accords-operateur.md` et son déclencheur pour la lecture de ces reçus au rituel. AIOS avertit dans le récapitulatif si ces éléments ne sont pas présents : l'accord peut être conservé, mais sa prise en compte demandera une mise à jour de l'agent ou une lecture explicite du reçu dans sa session. Le prototype ne migre aucun agent de lui-même. Le changement de graine correspondant est préparé, pas encore publié dans une version stable.
+
+L'agent vérifie le reçu et son adéquation à la décision actuelle avant de journaliser l'accord et de mettre à jour la source. Une action externe exige toujours le périmètre et les autorisations adéquats. Le bouton ne lance pas automatiquement un terminal ou une action.
+
+Cette première écriture se limite à la création des reçus. Le contrat est décrit dans [DECISIONS.md](DECISIONS.md).
+
+Le reçu est préparé dans un fichier temporaire puis publié par renommage après une nouvelle vérification de la source. Aucun fichier existant n'est remplacé : il n'y a pas de sauvegarde de source à restaurer. Les futures modifications de plusieurs fichiers nécessiteront leur propre récupération.
 
 L’agent prendra connaissance de la décision à sa prochaine lecture des fichiers. AIOS ne commande pas directement les sessions Claude ou Codex.
 

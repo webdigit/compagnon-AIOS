@@ -31,6 +31,10 @@ La première étude repose sur le dépôt voisin `../compagnon`, notamment `FORM
 
 Le contrat actuel de l’écran Compagnon concerne la lecture. Il ne suffit pas à définir les écritures d’AIOS. Les écritures nécessitent une spécification distincte, respectueuse de la doctrine et des formats de la graine.
 
+Le premier contrat d'écriture est [DECISIONS.md](DECISIONS.md) : création seule d'un reçu d'accord,
+sans réécriture du registre ou de l'état. La prise en compte canonique reste à l'agent selon le
+module de graine. Les versions anciennes sont signalées au moment de confirmer.
+
 Lire directement les fichiers évite la dépendance au cliché `_ecran/etat.js`. L’interface doit toutefois signaler leur fraîcheur et ne peut déduire l’activité réelle d’une session IA.
 
 ## Contraintes de modification

@@ -1,8 +1,10 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { competencyDescription } from './competency-descriptions.mjs';
+import { decisionFields } from './decision-format.mjs';
+import { readReceipts } from './decision-receipts.mjs';
 
-export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md'];
+export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md'];
 const clean = s => s.replace(/[*`]/g, '').trim();
 
 // Parse tables only outside fenced examples. Retain original cells for inspection.
@@ -30,16 +32,25 @@ export function parseVersion(text = '') {
 
 export function parse(memory) {
   const items = [];
-  for (const row of tables(memory['operational-state.md'] || '')) {
+  const stateRows = tables(memory['operational-state.md'] || '');
+  for (const row of stateRows) {
     if (!/Points chauds/i.test(row.section)) continue;
     if (!row.values.Sujet || /<.*>/.test(row.values.Sujet)) continue;
     const type = row.values.Type;
-    items.push({ kind: type === 'attente' ? 'Attente' : type === 'décision' ? 'Décision' : 'Point à examiner', title: row.values.Sujet, detail: row.values.Attente || row.cells.join(' · '), date: row.values.Depuis || '', file: 'operational-state.md', line: row.line });
+    items.push({ kind: type === 'attente' ? 'Attente' : type === 'décision' ? 'Décision' : 'Point à examiner', title: row.values.Sujet, detail: row.values.Attente || row.cells.join(' · '), date: row.values.Depuis || '', file: 'operational-state.md', line: row.line, ...(type === 'décision' ? decisionFields(memory['operational-state.md'], 'operational-state.md', row, stateRows) : {}) });
   }
-  for (const row of tables(memory['capabilities.md'] || '')) {
+  const reportRows = tables(memory['report.md'] || '');
+  for (const row of reportRows) {
+    if (!/En attente d.une décision/i.test(row.section) || !row.values.Sujet || /<.*>/.test(row.values.Sujet) || row.cells.some(c => /^<.*>$/.test(c) || /^_?ex\./i.test(c))) continue;
+    items.push({ kind: 'Décision', title: row.values.Sujet, detail: row.values['Ce qui manque pour trancher'] || '', date: '', file: 'report.md', line: row.line, ...decisionFields(memory['report.md'], 'report.md', row, reportRows) });
+  }
+  const capabilityRows = tables(memory['capabilities.md'] || '');
+  for (const row of capabilityRows) {
     if (!/Registre/i.test(row.section) || !/^en attente\b/i.test(row.values['Décision'] || '')) continue;
+    if (row.cells.some(c => /^<.*>$/.test(c) || /^_?ex\./i.test(c))) continue;
     const title = row.values['Capacité'] || row.cells.join(' · ');
-    items.push({ kind: /constat|pas une demande|sans issue/i.test(title) ? 'Point à examiner' : 'Autorisation / évaluation', title, detail: row.cells.join(' · '), date: row.values.Date || '', file: 'capabilities.md', line: row.line });
+    const kind = /constat|pas une demande|sans issue/i.test(title) ? 'Point à examiner' : 'Autorisation / évaluation';
+    items.push({ kind, title, detail: row.cells.join(' · '), date: row.values.Date || '', file: 'capabilities.md', line: row.line, ...(kind === 'Autorisation / évaluation' ? decisionFields(memory['capabilities.md'], 'capabilities.md', row, capabilityRows) : {}) });
   }
   const mistakes = memory['mistakes.md'] || '';
   for (const match of mistakes.matchAll(/^## (M\d+\s*[:：].*)(?:\r?\n)([\s\S]*?)(?=^## |$(?![\s\S]))/gm)) {
@@ -135,9 +146,17 @@ export async function discover(roots) {
           if (info.size > 2_000_000) throw new Error('fichier supérieur à 2 Mo');
           texts[file] = await readFile(location, 'utf8');
           metadata[file] = { modified: info.mtime.toISOString() };
-        } catch (e) { if (!(['equipe.md', 'principles.md', 'paire.md'].includes(file) && e.code === 'ENOENT')) issues.push(`${file} : ${e.code === 'ENOENT' ? 'absent' : e.code || e.message}`); }
+        } catch (e) { if (!(['equipe.md', 'principles.md', 'paire.md', 'report.md'].includes(file) && e.code === 'ENOENT')) issues.push(`${file} : ${e.code === 'ENOENT' ? 'absent' : e.code || e.message}`); }
       }
-      agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parse(texts) });
+      const parsed = parse(texts);
+      try {
+        const receipts = await readReceipts(dir);
+        for (const item of parsed.items) if (item.decisionKey) item.acceptance = receipts.find(r => r.decisionKey === item.decisionKey) || null;
+      } catch (e) {
+        issues.push(`Accords AIOS : ${e.message}`);
+        for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = 'Lecture des accords impossible : vérifier les diagnostics.';
+      }
+      agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;
     for (const entry of entries) if (entry.isDirectory() && !entry.isSymbolicLink() && !ignored.has(entry.name) && entry.name !== 'ai-memory') await visit(path.join(dir, entry.name), depth + 1);

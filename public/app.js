@@ -8,6 +8,36 @@ let updatingAgent = '';
 const updateMessages = new Map();
 const launchMessages = new Map();
 const activeTool = () => snapshot?.tools?.find(t => t.id === snapshot.preferredTool && t.available && t.supported);
+let decisionReviewId = 0;
+async function reviewRecommendation(item) {
+  const request = ++decisionReviewId;
+  const modal = $('decisionReview'), content = $('decisionContent'), confirm = $('decisionConfirm'), feedback = $('decisionFeedback');
+  content.replaceChildren(el('p', 'Vérification de la recommandation actuelle…')); feedback.textContent = ''; confirm.disabled = true; confirm.onclick = null;
+  modal.showModal();
+  try {
+    const result = await window.aios.previewDecision(item.agent.path, item.decisionKey, item.revision);
+    if (!modal.open || request !== decisionReviewId) return;
+    if (!result.ok) throw Error(result.error);
+    const d = result.decision;
+    content.replaceChildren(el('h3', d.title), el('p', `Compagnon : ${item.agent.name} · ${d.file} · décision ${d.sourceId}`, 'muted'), el('h3', 'Recommandation de l’agent'), el('p', d.recommendation), el('h3', 'Portée de votre accord'), el('p', d.agreementScope || 'Accord sur cette recommandation. L’agent devra vérifier ses autorisations avant toute exécution.'));
+    if (!d.integrationReady) content.append(el('p', 'Cet agent n’a pas encore le module de lecture des accords AIOS. L’accord sera conservé, mais sa prise en compte nécessitera une mise à jour de l’agent ou la lecture explicite du reçu dans sa session.', 'notice'));
+    if (d.existing) { feedback.textContent = 'Cet accord est déjà enregistré. L’agent doit encore le prendre en compte.'; return; }
+    confirm.disabled = false;
+    confirm.onclick = async () => {
+      confirm.disabled = true; $('decisionCancel').disabled = true; feedback.textContent = 'Enregistrement…';
+      try {
+        const saved = await window.aios.acceptDecision(item.agent.path, d.decisionKey, d.revision);
+        if (!saved.ok) throw Error(saved.error);
+        item.acceptance = saved.decision;
+        const current = snapshot.agents.find(a => a.path === item.agent.path)?.items.find(i => i.decisionKey === item.decisionKey);
+        if (current) current.acceptance = saved.decision;
+        feedback.textContent = 'Accord enregistré. À prendre en compte par l’agent ; aucune action exécutée par AIOS.';
+        await load(); render();
+      } catch (e) { feedback.textContent = e.message; }
+      finally { $('decisionCancel').disabled = false; }
+    };
+  } catch (e) { feedback.textContent = e.message; }
+}
 const agentActions = el('section', undefined, 'agent-actions');
 agentActions.id = 'agentActions';
 document.querySelector('.pagehead').after(agentActions);
@@ -270,7 +300,7 @@ function render() {
   $('eyebrow').textContent = module.future ? 'FONCTIONNALITÉ ENVISAGÉE' : selected ? 'COMPAGNON / CONSULTATION' : 'ESPACE DE TRAVAIL';
   $('heading').textContent = selected ? visible[0]?.name || 'Dossier indisponible' : view === 'desktop' ? 'Bureau des compagnons' : module.name;
   $('subtitle').textContent = module.description || ({ desktop: 'Vos compagnons et les points à suivre, réunis dans un même espace.', interventions: 'Examiner les points déclarés, retrouver le contexte et les preuves.', files: 'Consulter les fichiers originaux, sans les modifier.', settings: 'Le périmètre et les limites de la lecture actuelle.' })[view];
-  $('pageBadge').textContent = module.future ? 'À venir · non disponible' : 'Lecture seule';
+  $('pageBadge').textContent = module.future ? 'À venir · non disponible' : ['desktop', 'interventions'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
   for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings']) $(id).hidden = true;
   renderInspector(selected ? visible[0] : null);
   renderAgentActions(selected ? visible[0] : null);
@@ -351,10 +381,28 @@ function render() {
   filtered.sort((a, b) => Number(/Décision|Erreur ouverte|Autorisation/.test(b.kind)) - Number(/Décision|Erreur ouverte|Autorisation/.test(a.kind)));
   $('itemCount').textContent = filtered.length;
   for (const item of filtered) {
+    const wrapper = el('article', undefined, 'decision-item');
     const row = button('', () => source(item.agent, item.file, item.line), 'item');
     row.append(el('span', /Erreur ouverte/.test(item.kind) ? '!' : /Décision/.test(item.kind) ? '?' : '·', `item-symbol ${/Erreur ouverte/.test(item.kind) ? 'error' : ''}`));
     const text = el('div', undefined, 'item-text'); text.append(el('h3', item.title), el('p', `${item.agent.name} · ${item.detail}`));
-    row.append(text, el('span', item.kind, 'badge'), el('span', item.date || '—', 'item-date'), el('span', '↗', 'source-arrow')); $('items').append(row);
+    row.append(text, el('span', item.kind, 'badge'), el('span', item.date || '—', 'item-date'), el('span', '↗', 'source-arrow')); wrapper.append(row);
+    if (item.decisionKey) {
+      const actions = el('div', undefined, 'recommendation');
+      actions.append(el('p', item.recommendation ? `Recommandation : ${item.recommendation}` : 'Recommandation non préparée dans le fichier.', item.recommendation ? '' : 'muted'));
+      if (item.agreementScope) actions.append(el('p', `Portée de l’accord : ${item.agreementScope}`, 'muted'));
+      if (item.acceptance) {
+        actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString('fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
+        actions.append(button('Voir l’accord enregistré', () => {
+          $('sourceTitle').textContent = 'Accord enregistré'; $('sourcePath').textContent = `${item.agent.path}/ai-memory/${item.acceptance.receiptFile}`;
+          $('sourceText').textContent = JSON.stringify(item.acceptance, null, 2); $('source').showModal();
+        }, 'skills-source'));
+      }
+      else if (item.recommendation && !item.acceptanceReason && window.aios?.acceptDecision) actions.append(button('Accepter la recommandation', () => reviewRecommendation(item), 'accept-recommendation'));
+      else if (item.acceptanceReason) actions.append(el('p', item.acceptanceReason, 'muted'));
+      else if (!window.aios?.acceptDecision) actions.append(el('p', 'Acceptation disponible dans l’application de bureau.', 'muted'));
+      wrapper.append(actions);
+    }
+    $('items').append(wrapper);
   }
   if (!filtered.length) $('items').append(el('p', 'Aucun point extrait pour cette sélection. Les fichiers sources restent consultables ; du texte libre peut contenir d’autres demandes.', 'empty'));
 }
@@ -375,6 +423,12 @@ async function load(forceRelease = false) {
   finally { busy = false; $('refresh').disabled = false; }
 }
 $('refresh').onclick = () => load(true); $('close').onclick = () => $('source').close();
+$('decisionReview').addEventListener('close', () => { decisionReviewId++; });
+$('decisionCancel').onclick = () => $('decisionReview').close();
 $('search').oninput = e => { query = e.target.value.toLocaleLowerCase('fr'); render(); };
 $('kind').onchange = e => { kind = e.target.value; render(); };
+if (window.aios?.acceptDecision) {
+  document.querySelector('.readonly').textContent = '◉ Consultation · accords explicites';
+  document.querySelector('.sidebar-bottom small').textContent = 'Accords sur confirmation uniquement';
+}
 load(); setInterval(load, 15000);

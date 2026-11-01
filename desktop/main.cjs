@@ -56,6 +56,18 @@ async function createWindow() {
     finally { saving = false; }
   });
   let knownAgents = new Map();
+  const { previewDecision, acceptDecision } = await import('../decision-receipts.mjs');
+  for (const [channel, operation] of [['aios:preview-decision', previewDecision], ['aios:accept-decision', acceptDecision]]) {
+    ipcMain.handle(channel, async (event, directory, key, revision) => {
+      checkSender(event);
+      try {
+        if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Agent hors du périmètre parcouru.');
+        const agent = knownAgents.get(path.resolve(directory).toLowerCase());
+        if (!agent) throw Error('Agent hors du périmètre parcouru.');
+        return { ok: true, decision: await operation(agent.path, key, revision) };
+      } catch (e) { return { ok: false, error: e.message }; }
+    });
+  }
   let openingClaude = false;
   let lastSmokeLaunch = null;
   ipcMain.handle('aios:open-claude', async (event, directory, mode = 'session') => {
@@ -121,7 +133,7 @@ async function createWindow() {
     return pending;
   });
   window = new BrowserWindow({
-    title: 'Compagnon AIOS — lecture seule', width: 1320, height: 900,
+    title: 'Compagnon AIOS', width: 1320, height: 900,
     minWidth: 760, minHeight: 560, backgroundColor: theme === 'light' ? '#f3f5f1' : '#15181d', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: [`--aios-theme=${theme}`], contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
@@ -290,6 +302,39 @@ async function createWindow() {
         const reloaded = await loadConfig(configFile, []);
         if (reloaded.theme !== 'light' || reloaded.roots.length !== 0) throw Error('Préférence non persistée ou répertoires modifiés');
         console.log('AIOS_THEME ' + JSON.stringify({ ...themeReport, persisted: true, rootsPreserved: true }));
+        const approvalMemory = path.join(smokeDirectory, 'ai-memory');
+        await mkdir(approvalMemory, { recursive: true });
+        const approvalText = '## En attente d’une décision\n| # | Sujet | Ce qui manque pour trancher | Recommandation |\n|---|---|---|---|\n| 1 | Date de test ? | Accord | Choisir lundi pour préparer. |\n';
+        await writeFile(path.join(approvalMemory, 'report.md'), approvalText);
+        await window.webContents.executeJavaScript(`(async () => {
+          const saved = await window.aios.saveRoots([${JSON.stringify(smokeDirectory)}]); if (!saved.ok) throw Error(saved.error);
+          snapshot = await window.aios.snapshot(); go('interventions');
+          const action = document.querySelector('.accept-recommendation'); if (!action) throw Error('Bouton d’accord absent'); action.click();
+          for (let n = 0; document.querySelector('#decisionConfirm').disabled; n++) {
+            if (n > 100 || document.querySelector('#decisionFeedback').textContent) throw Error(document.querySelector('#decisionFeedback').textContent || 'Prévisualisation expirée');
+            await new Promise(r => setTimeout(r, 30));
+          }
+          if (!document.querySelector('#decisionContent').textContent.includes('Choisir lundi')) throw Error('Recommandation non présentée');
+        })()`);
+        const { readdir, readFile } = require('node:fs/promises');
+        if ((await readdir(approvalMemory)).length !== 1) throw Error('La prévisualisation a écrit dans la mémoire');
+        const approvalReport = await window.webContents.executeJavaScript(`(async () => {
+          document.querySelector('#decisionConfirm').click();
+          while (!document.querySelector('#decisionFeedback').textContent.includes('Accord enregistré')) {
+            if (document.querySelector('#decisionCancel').disabled === false) throw Error(document.querySelector('#decisionFeedback').textContent);
+            await new Promise(r => setTimeout(r, 30));
+          }
+          while (!document.querySelector('.agreement-recorded')) await new Promise(r => setTimeout(r, 30));
+          document.querySelector('#decisionCancel').click();
+          const data = await window.aios.snapshot();
+          if (!data.agents[0].items[0].acceptance) throw Error('Accord non relu');
+          const denied = await window.aios.acceptDecision('C:/hors-perimetre', 'a'.repeat(64), 'b'.repeat(64));
+          if (denied.ok) throw Error('Écriture hors périmètre acceptée');
+          await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
+          return { previewReadOnly: true, confirmed: true, persisted: true, outOfScopeDenied: true };
+        })()`);
+        if (await readFile(path.join(approvalMemory, 'report.md'), 'utf8') !== approvalText) throw Error('Source modifiée par l’accord');
+        console.log('AIOS_APPROVAL ' + JSON.stringify(approvalReport));
         const screenshotDir = path.join(process.cwd(), '.local');
         await mkdir(screenshotDir, { recursive: true });
         window.showInactive();
@@ -299,7 +344,7 @@ async function createWindow() {
         terminals.dispose(); await new Promise(resolve => setTimeout(resolve, 1200)); app.exit(0);
       } catch (e) { terminals.dispose(); console.error(e); app.exit(1); }
     });
-    setTimeout(() => { console.error('Smoke test expiré'); app.exit(1); }, 30000).unref();
+    setTimeout(() => { console.error('Smoke test expiré'); app.exit(1); }, 45000).unref();
   }
   await window.loadFile(path.join(base, 'public', 'index.html'));
 }
