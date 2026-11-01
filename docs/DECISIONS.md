@@ -77,11 +77,11 @@ journal, puis distingue prise en compte et exécution. Aucun mode de contourneme
 n'est ajouté. Un échec d'ouverture ne supprime pas l'accord et permet une tentative ultérieure.
 
 Avec une session active, AIOS n'a aucune preuve qu'elle attend une consigne du CLI : le processus
-peut travailler ou afficher une invite shell. Il n'y injecte donc aucun texte et n'envoie aucune
-touche Entrée. Il ouvre ce terminal et affiche le message dans un panneau séparé, avec un bouton
-de copie. L'opérateur vérifie l'invite, colle et envoie lui-même. Plusieurs messages préparés pour
-la même session restent sélectionnables. Copier n'est pas envoyer ; masquer le message n'efface
-pas le reçu. Le bouton de copie revalide aussi la source.
+peut travailler ou afficher une invite shell. Ouvrir le panneau n'écrit donc rien dans la session.
+Le message s'affiche à côté du terminal. **Envoyer dans le terminal** revérifie la source, puis
+écrit le message dans cette session. L'opérateur vérifie d'abord que le CLI attend une consigne.
+Plusieurs messages préparés pour la même session restent sélectionnables. Masquer le message
+n'efface pas le reçu.
 
 La session réutilisée entre la vérification et l'ouverture reçoit le même traitement prudent.
 Une tentative répétée sur le même reçu retrouve son CLI encore actif, sans relancer ni réinjecter

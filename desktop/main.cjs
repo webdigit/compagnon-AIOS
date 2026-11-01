@@ -173,7 +173,7 @@ async function createWindow() {
     checkSender(event);
     try {
       const delivery = await decisionDelivery.prepare(decisionAgent(directory), key, revision);
-      clipboard.writeText(delivery.message); return { ok: true };
+      clipboard.writeText(delivery.message); return { ok: true, message: delivery.message };
     } catch (e) { return { ok: false, error: e.message }; }
   });
   let lastSmokeLaunch = null;
@@ -566,6 +566,15 @@ async function createWindow() {
           if (document.querySelector('#decisionComposer textarea').value !== editedReply) throw Error('Modification du brouillon perdue');
           const untouched = await window.aios.terminalState(existing.session.id);
           if (untouched.output.includes('Un accord explicite vient')) throw Error('Message injecté dans la session existante');
+          const agreementEntry = [...preparedPicker.options].find(o => !o.value.includes(':reply:'));
+          if (!agreementEntry) throw Error('Accord absent du panneau');
+          preparedPicker.value = agreementEntry.value; preparedPicker.dispatchEvent(new Event('change'));
+          const agreementText = document.querySelector('#decisionComposer textarea');
+          if (!agreementText.readOnly || !agreementText.value.includes('Un accord explicite vient') || document.querySelector('#decisionCopyMessage').textContent !== 'Envoyer dans le terminal') throw Error('Accord non prêt à être envoyé');
+          document.querySelector('#decisionCopyMessage').click();
+          let agreementSent = false;
+          for (let n = 0; n < 150; n++) { if ((await window.aios.terminalState(existing.session.id)).output.includes('Un accord explicite vient')) { agreementSent = true; break; } await new Promise(r => setTimeout(r, 30)); }
+          if (!agreementSent) throw Error('Accord non écrit dans le terminal');
           await window.aios.terminalStop(existing.session.id);
           document.querySelector('.transmit-decision').click();
           await waitFor(() => !document.querySelector('#decisionTransmit').disabled, 'Ouverture de transmission');
@@ -577,7 +586,7 @@ async function createWindow() {
           const outside = await window.aios.transmitDecision('C:/hors-perimetre', 'a'.repeat(64), 'b'.repeat(64));
           if (outside.ok) throw Error('Transmission hors périmètre acceptée');
           await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
-          return { previewReadOnly: true, confirmed: true, persisted: true, outOfScopeDenied: true, existingSessionPrepared: true, newSessionStarted: true, companionRenamed: true, nameReset: true, liveTerminalRenamed: true, updateFromCompanionSettings: true, replyOptions: 3, editableReplyPreserved: true };
+          return { previewReadOnly: true, confirmed: true, persisted: true, outOfScopeDenied: true, existingSessionPrepared: true, agreementSent: true, newSessionStarted: true, companionRenamed: true, nameReset: true, liveTerminalRenamed: true, updateFromCompanionSettings: true, replyOptions: 3, editableReplyPreserved: true };
         })()`);
         if (!lastDecisionPrompt?.includes('ai-memory/decisions-operateur-aios/')) throw Error('Message non transmis comme prompt initial');
         if (await readFile(path.join(approvalMemory, 'report.md'), 'utf8') !== approvalText) throw Error('Source modifiée par l’accord');

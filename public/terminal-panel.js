@@ -60,28 +60,25 @@
   const hosts = document.createElement('div'); hosts.className = 'terminal-hosts';
   const prepared = new Map(); let selectedPrepared = null;
   const composer = document.createElement('section'); composer.className = 'decision-composer'; composer.id = 'decisionComposer'; composer.hidden = true;
-  const composerTitle = document.createElement('strong'); composerTitle.textContent = 'Accord prêt — non envoyé à cette session';
+  const composerTitle = document.createElement('strong'); composerTitle.textContent = 'Accord prêt pour le terminal';
   const choice = document.createElement('select'); choice.setAttribute('aria-label', 'Message préparé pour ce terminal');
   const replyOption = document.createElement('select'); replyOption.id = 'decisionReplyOption'; replyOption.setAttribute('aria-label', 'Réponse recommandée ou option explicite'); replyOption.hidden = true;
   const draft = document.createElement('textarea'); draft.readOnly = true; draft.rows = 3; draft.setAttribute('aria-label', 'Réponse à envoyer dans le terminal');
-  const explanation = document.createElement('p'); explanation.textContent = 'Vérifiez que le CLI de cet agent attend votre message, puis collez et envoyez vous-même. Ne collez pas ce message dans une invite shell.';
+  const explanation = document.createElement('p'); explanation.textContent = 'L’accord est déjà enregistré. Envoyez le message quand le CLI attend une consigne.';
   const copyStatus = document.createElement('p'); copyStatus.setAttribute('role', 'status');
   let renderingComposer = false;
-  const copy = control('Copier le message', 'decisionCopyMessage', async () => {
+  const copy = control('Envoyer dans le terminal', 'decisionCopyMessage', async () => {
     const key = selectedPrepared, delivery = prepared.get(key); if (!delivery) return;
     copy.disabled = true;
     try {
-      if (delivery.kind === 'reply') {
-        const result = await window.aios.copyDecisionReply(delivery.directory, delivery.decisionKey, delivery.revision, delivery.message);
-        if (!result.ok) throw Error(result.error);
-        await window.aios.terminalInput(delivery.session.id, delivery.message.trim() + '\r');
-        if (key === selectedPrepared) copyStatus.textContent = 'Réponse envoyée dans le terminal. Aucun accord enregistré.';
-        sessions.get(delivery.session.id)?.term.focus();
-      } else {
-        const result = await window.aios.copyDecisionMessage(delivery.directory, delivery.decisionKey, delivery.revision);
-        if (!result.ok) throw Error(result.error);
-        if (key === selectedPrepared) copyStatus.textContent = 'Message copié. Aucun envoi effectué par AIOS.';
-      }
+      const result = delivery.kind === 'reply'
+        ? await window.aios.copyDecisionReply(delivery.directory, delivery.decisionKey, delivery.revision, delivery.message)
+        : await window.aios.copyDecisionMessage(delivery.directory, delivery.decisionKey, delivery.revision);
+      if (!result.ok) throw Error(result.error);
+      const text = (delivery.kind === 'reply' ? delivery.message : result.message).replace(/\s*\n\s*/g, ' ').trim();
+      await window.aios.terminalInput(delivery.session.id, text + '\r');
+      if (key === selectedPrepared) copyStatus.textContent = delivery.kind === 'reply' ? 'Réponse envoyée dans le terminal. Aucun accord enregistré.' : 'Message envoyé dans le terminal. L’accord était déjà enregistré.';
+      sessions.get(delivery.session.id)?.term.focus();
     } catch (e) { if (key === selectedPrepared) copyStatus.textContent = e.message; }
     finally { if (prepared.get(key)) copy.disabled = !prepared.get(key).message?.trim(); }
   });
@@ -130,9 +127,9 @@
     else if (editable && d.selection?.startsWith('option:')) d.message = d.options.find(o => `option:${o.code}` === d.selection)?.reply || d.message;
     renderingComposer = true;
     choice.value = selectedPrepared; draft.value = d.message || ''; draft.readOnly = !editable; draft.maxLength = 8000; copy.disabled = !draft.value.trim();
-    copy.textContent = editable ? 'Envoyer dans le terminal' : 'Copier le message';
-    explanation.textContent = editable ? 'La réponse est prête. Envoyez-la quand le CLI attend un message. AIOS n’enregistre aucun accord.' : 'Vérifiez que le CLI de cet agent attend votre message, puis collez et envoyez vous-même. Ne collez pas ce message dans une invite shell.';
-    composerTitle.textContent = editable ? 'Réponse prête pour le terminal — aucun accord enregistré' : 'Accord prêt — non envoyé à cette session';
+    copy.textContent = 'Envoyer dans le terminal';
+    explanation.textContent = editable ? 'La réponse est prête. Envoyez-la quand le CLI attend un message. AIOS n’enregistre aucun accord.' : 'L’accord est déjà enregistré. Envoyez le message quand le CLI attend une consigne.';
+    composerTitle.textContent = editable ? 'Réponse prête pour le terminal — aucun accord enregistré' : 'Accord prêt pour le terminal';
     replyOption.hidden = !editable; replyOption.replaceChildren();
     if (editable) {
       const custom = document.createElement('option'); custom.value = ''; custom.textContent = 'Réponse personnalisée'; replyOption.append(custom);

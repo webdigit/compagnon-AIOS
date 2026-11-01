@@ -53,8 +53,8 @@ transmettre au CLI avec le récapitulatif habituel. Le champ reconnu dans le blo
 une ligne `Recommandation : texte`, éventuellement avec le libellé en gras. Une règle générée
 n’est pas assimilée à une recommandation. Une recommandation absente, ambiguë, « aucune… » ou
 « sans objet » ne propose pas d’acceptation. AIOS conserve le reçu d’accord ; il ne réécrit pas
-l’erreur. Un nouveau CLI reçoit le message au démarrage ; dans une session existante, le message
-est préparé à côté du terminal pour être envoyé manuellement. L’exécution reste à vérifier.
+l’erreur. Un nouveau CLI reçoit le message au démarrage. Dans une session existante, le message
+est préparé à côté du terminal : **Envoyer dans le terminal** l’écrit dans cette session. L’exécution reste à vérifier.
 
 ## Clôturer un terminal
 
@@ -228,8 +228,8 @@ L'agent vérifie le reçu et son adéquation à la décision actuelle avant de j
 Dans le récapitulatif, **Accepter seulement** conserve l'accord sans terminal. **Accepter et
 transmettre au terminal** ouvre le CLI choisi avec le message présenté, qui demande de vérifier
 et prendre en compte l'accord. Si une session existe déjà, AIOS prépare le message à côté de ce
-terminal sans y saisir de texte : vérifier que le CLI attend votre consigne, puis utiliser
-**Copier le message**, coller et envoyer vous-même. Ne pas coller ce texte dans une invite shell.
+terminal sans l'envoyer tout seul. Vérifier que le CLI attend une consigne, puis cliquer sur
+**Envoyer dans le terminal**. Ne pas l'envoyer dans une invite shell.
 Une ouverture échouée laisse l'accord enregistré ; **Transmettre l'accord au terminal** permet de
 réessayer depuis la décision. Un CLI ouvert n'est pas une prise en compte confirmée par le modèle.
 
@@ -237,7 +237,7 @@ Cette première écriture se limite à la création des reçus. Le contrat est d
 
 Le reçu est préparé dans un fichier temporaire puis publié par renommage après une nouvelle vérification de la source. Aucun fichier existant n'est remplacé : il n'y a pas de sauvegarde de source à restaurer. Les futures modifications de plusieurs fichiers nécessiteront leur propre récupération.
 
-L’agent prendra connaissance de la décision à sa prochaine lecture des fichiers. AIOS ne commande pas directement les sessions Claude ou Codex.
+L’agent prendra connaissance de la décision à sa prochaine lecture des fichiers. AIOS peut écrire le message d’accord dans le terminal ouvert ; il ne pilote pas la suite du travail de l’agent.
 
 ## Missions, installation et mises à jour
 
