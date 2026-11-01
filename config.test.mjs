@@ -3,7 +3,31 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { loadConfig, saveConfig, normalizeRoots, saveTheme, savePreferredTool } from './config.mjs';
+import { loadConfig, saveConfig, normalizeRoots, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, agentDisplayKey } from './config.mjs';
+
+test('nom du compagnon : persistance, affichage, restauration et fichiers de l’agent intacts', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-name-')), agent = path.join(temp, 'Triage Email Siftbox'), config = path.join(temp, 'config.json');
+  await mkdir(agent); const instructions = path.join(agent, 'CLAUDE.md'); await writeFile(instructions, 'Instructions intactes');
+  await saveAgentDisplayName(config, agent, ' Amandine ', [temp]);
+  await saveTheme(config, 'light'); await savePreferredTool(config, 'codex'); await saveConfig(config, [temp]);
+  const reloaded = await loadConfig(config, []);
+  assert.equal(reloaded.agentDisplayNames[agentDisplayKey(agent)], 'Amandine'); assert.equal(reloaded.theme, 'light'); assert.equal(reloaded.preferredTool, 'codex');
+  const snapshot = { agents: [{ name: 'Triage Email Siftbox', path: agent }] };
+  applyAgentDisplayNames(snapshot, reloaded.agentDisplayNames);
+  assert.equal(snapshot.agents[0].name, 'Amandine'); assert.equal(snapshot.agents[0].folderName, 'Triage Email Siftbox'); assert.equal(snapshot.agents[0].path, agent);
+  const names = await saveAgentDisplayName(config, agent, ''); applyAgentDisplayNames(snapshot, names);
+  assert.equal(snapshot.agents[0].name, 'Triage Email Siftbox');
+  assert.equal(await readFile(instructions, 'utf8'), 'Instructions intactes');
+});
+
+test('nom du compagnon : validation sans écrasement et clé de chemin stable', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-name-')), config = path.join(temp, 'config.json');
+  await saveAgentDisplayName(config, temp, 'Amandine', [temp]); const before = await readFile(config, 'utf8');
+  for (const name of ['a'.repeat(81), 'deux\nlignes', '\0', 42]) await assert.rejects(saveAgentDisplayName(config, temp, name));
+  await assert.rejects(saveAgentDisplayName(config, 'relatif', 'Amandine'));
+  assert.equal(await readFile(config, 'utf8'), before);
+  if (process.platform === 'win32') assert.equal(agentDisplayKey(temp), agentDisplayKey(temp.toUpperCase()));
+});
 
 test('thème : persistance et conservation des répertoires', async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-theme-'));

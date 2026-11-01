@@ -2,6 +2,33 @@ import { readFile, mkdir, writeFile, rename, unlink, stat } from 'node:fs/promis
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
+export function agentDisplayKey(directory) {
+  if (typeof directory !== 'string' || !path.isAbsolute(directory) || directory.includes('\0')) throw Error('Chemin de compagnon invalide.');
+  const resolved = path.resolve(directory); return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+function displayName(value) {
+  if (typeof value !== 'string' || value.trim().length > 80 || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) throw Error('Le nom doit tenir sur une ligne de 80 caractères maximum.');
+  return value.trim();
+}
+function displayNames(value = {}) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Noms personnalisés invalides.');
+  return Object.fromEntries(Object.entries(value).map(([key, name]) => [agentDisplayKey(key), displayName(name)]).filter(([, name]) => name));
+}
+export function applyAgentDisplayNames(snapshot, names = {}) {
+  for (const agent of snapshot.agents) {
+    agent.folderName ||= agent.name;
+    agent.name = names[agentDisplayKey(agent.path)] || agent.folderName;
+  }
+  return snapshot;
+}
+export async function saveAgentDisplayName(file, directory, value, defaults = []) {
+  const key = agentDisplayKey(directory), name = displayName(value), current = await loadConfig(file, defaults);
+  const names = { ...current.agentDisplayNames };
+  if (name) names[key] = name; else delete names[key];
+  await writeConfiguration(file, { ...current, agentDisplayNames: names });
+  return names;
+}
+
 export function normalizeRoots(roots) {
   if (!Array.isArray(roots) || roots.length > 50 || roots.some(r => typeof r !== 'string' || !r.trim() || !path.isAbsolute(r.trim()) || r.includes('\0'))) {
     throw Error('Choisissez au maximum 50 dossiers avec un chemin absolu.');
@@ -20,7 +47,7 @@ export async function loadConfig(file, defaults) {
   try { config = JSON.parse(await readFile(file, 'utf8')); }
   catch (e) { if (e.code !== 'ENOENT') throw e; config = {}; }
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw Error('Configuration AIOS invalide.');
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark' };
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark', agentDisplayNames: displayNames(config.agentDisplayNames) };
 }
 
 export async function saveConfig(file, roots) {

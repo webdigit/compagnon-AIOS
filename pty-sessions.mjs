@@ -18,7 +18,7 @@ export class TerminalSessions {
       const ended = [...this.sessions.values()].find(s => !s.running);
       if (ended) this.sessions.delete(ended.id); else throw Error('Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.');
     }
-    const command = this.buildCommand ? await this.buildCommand() : terminalCommand(agent.path, await findCli(provider), process.env, prompt);
+    const command = this.buildCommand ? await this.buildCommand({ agent, mode, prompt, provider }) : terminalCommand(agent.path, await findCli(provider), process.env, prompt);
     const args = command.args.filter(a => a !== '-NoExit');
     if (!this.buildCommand) {
       const script = Buffer.from(args.at(-1), 'base64').toString('utf16le') + '; exit $LASTEXITCODE';
@@ -38,6 +38,7 @@ export class TerminalSessions {
     return this.info(s);
   }
   get(id) { const s = this.sessions.get(id); if (!s) throw Error('Session introuvable.'); return s; }
+  findRunning(directory) { const s = [...this.sessions.values()].find(s => s.directory === directory && s.running); return s ? this.info(s) : null; }
   info(s) { return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, running: s.running, exitCode: s.exitCode }; }
   state(id) { const s = this.get(id); return { ...this.info(s), output: s.output, seq: s.seq }; }
   write(id, data) {

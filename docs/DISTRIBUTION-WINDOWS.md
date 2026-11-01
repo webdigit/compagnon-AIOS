@@ -28,6 +28,33 @@ Le script `scripts/sign-windows.ps1` prépare la voie d’un certificat de signa
 
 Pour Artifact Signing, le branchement final utilisera le profil et les identifiants publics du compte validé, selon le guide Microsoft ; il ne faut pas inventer ces valeurs ni mettre de clé privée dans le dépôt. Ne pas exécuter le script de certificat local en supposant qu’il configure Artifact Signing.
 
+## Branchement Artifact Signing (préparé le 1er novembre 2026)
+
+Décision de l'opérateur : la distribution doit tourner sur d'autres postes que le sien, donc signature Public Trust via Artifact Signing au nom de WEBDIGIT srl.
+
+Côté poste de build, une fois le compte validé :
+
+1. `winget install -e --id Microsoft.Azure.ArtifactSigningClientTools` (SignTool compatible, dlib, runtime .NET 8).
+2. Installer Azure CLI puis `az login` avec le compte qui porte le rôle **Artifact Signing Certificate Profile Signer**.
+3. Copier `scripts/artifact-signing.example.json` vers `.local/artifact-signing.json` (ignoré par git) et renseigner l'Endpoint de la région du compte (ex. West Europe : `https://weu.codesigning.azure.net`), le nom du compte et le nom du profil.
+4. `npm run package:win`, puis `npm run sign:win -- ./dist/v<version>/Compagnon-AIOS-win32-x64`.
+
+Le script `scripts/sign-windows-artifact.ps1` signe chaque `.exe`, `.dll` et `.node` non signé avec horodatage `http://timestamp.acs.microsoft.com`, conserve les signatures valides existantes, refuse de remplacer une signature invalide et termine par `check-windows-signatures.ps1`. Les certificats Artifact Signing ne vivent que trois jours : l'horodatage est obligatoire. Non testé tant que le compte n'est pas validé.
+
+## Voie retenue : Microsoft Store (1er novembre 2026)
+
+Artifact Signing (environ 10 $/mois) est mis en attente : l'opérateur préfère une voie gratuite tant que l'application n'a pas de revenu. Les applications MSIX publiées sur le Store sont signées par Microsoft, ce qui satisfait Smart App Control sans certificat acheté.
+
+Compte développeur Store (entreprise, gratuit) créé le 1er novembre 2026 :
+
+- Compte Entra : contact@webdigit.be, tenant contactwebdigit.onmicrosoft.com (e37605c4-6c7b-4cb0-affa-92bbe0eba2e4).
+- Nom d'éditeur public : WEBDIGIT SRL (« WEBDIGIT » seul était déjà pris).
+- D-U-N-S utilisé : 371117572 (Webdigit, Place de Moulbaix 10, 7812 Ath). Autres numéros D&B existants : 401081148 (même adresse) et 401083222 (ancienne adresse rue des Foudriers 2, à faire supprimer).
+- BCE : 0647781341. Site : https://www.webdigit.be.
+- État : e-mail vérifié ; vérification entreprise et emploi en attente (environ 5 jours ouvrables).
+
+Suite : une fois le compte validé, réserver le nom de l'application dans l'Espace partenaires, récupérer l'identité du paquet (Package/Identity/Name, Publisher CN, Publisher display name), produire un MSIX non signé avec ces valeurs (Windows SDK, MakeAppx) et le soumettre. Vérifier en particulier le terminal intégré (node-pty) dans le conteneur MSIX. Azure : abonnement « WEBDIGIT » éventuellement créé (paiement à l'utilisation, aucune ressource), aucun compte Artifact Signing créé.
+
 ## Vérifier un paquet
 
 ```powershell

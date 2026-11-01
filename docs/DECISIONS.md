@@ -5,10 +5,15 @@ n'exécute pas leur contenu. Sources prises en charge : décisions explicitement
 points chauds, décisions des rapports et lignes `en attente` du registre des demandes/évaluations.
 Les erreurs, les attentes et les points de type inconnu n'ont pas d'acceptation implicite.
 
-La source conserve les anciennes colonnes et peut ajouter `Recommandation` et `Portée de l'accord`.
-Une recommandation doit être préparée par l'agent ; `non préparée : …` ne permet aucun accord.
-Un ancien rapport portant seulement une recommandation reste lisible : l'accord vise ce texte,
-sans élargir les autorisations de l'agent. La portée absente est déclarée dans le récapitulatif.
+Le format compagnon 0.42 ajoute uniquement `Recommandation` après `Depuis` dans les points chauds ;
+elle reste facultative pour les instances non migrées. Le rapport garde sa colonne existante.
+`sans objet` et toute valeur commençant par `aucune`, sans distinction de casse, sont affichés avec
+leur motif mais ne permettent aucun accord. L'ancien libellé `non préparée : …` reste refusé.
+La lecture se fait par nom de colonne, sans déduire une recommandation de sa position.
+
+`Portée de l'accord` ne fait pas partie de ce gabarit : AIOS conserve seulement sa lecture comme
+extension facultative des fichiers qui la portent déjà. Aucun champ de ce nom n'est attendu ou
+signalé manquant. L'accord vise la recommandation affichée, sans élargir les autorisations.
 
 ## Enregistrement
 
@@ -52,7 +57,65 @@ disque ne prouve pas le chargement d'instructions collées dans une session Desk
 L'utilisateur doit ouvrir une session chargée avec les instructions correspondantes, ou demander
 explicitement la lecture du reçu. Aucune migration d'agent réel n'est lancée par ces tests.
 
-Cette version n'offre ni refus, ni changement d'option, ni révocation d'un accord déjà enregistré.
+Les reçus déjà enregistrés ne peuvent pas être refusés, révoqués ou réécrits depuis AIOS. Les choix
+du brouillon ci-dessous concernent seulement les décisions sans accord enregistré.
 Si un accord doit être corrigé, le signaler explicitement à l'agent avec la référence du reçu ;
 ne pas l'effacer et ne pas lui attribuer une exécution supposée. Une future action de correction
 dans AIOS devra créer sa propre trace.
+
+## Transmission au terminal intégré
+
+Le récapitulatif montre le message avant confirmation. **Accepter seulement** conserve le parcours
+d'enregistrement sans lancer de CLI. **Accepter et transmettre au terminal** enregistre d'abord
+l'accord, puis prépare sa transmission. Une décision déjà acceptée propose **Transmettre l'accord
+au terminal**, sans créer un second reçu. La source est revérifiée avant chaque transmission.
+
+Sans session active pour cet agent, AIOS ouvre le CLI sélectionné dans son dossier et lui passe le
+message comme argument initial, par le même mécanisme de données que les mises à jour. Le message
+référence le reçu, demande de vérifier l'actualité de la décision et son intégration unique dans le
+journal, puis distingue prise en compte et exécution. Aucun mode de contournement des permissions
+n'est ajouté. Un échec d'ouverture ne supprime pas l'accord et permet une tentative ultérieure.
+
+Avec une session active, AIOS n'a aucune preuve qu'elle attend une consigne du CLI : le processus
+peut travailler ou afficher une invite shell. Il n'y injecte donc aucun texte et n'envoie aucune
+touche Entrée. Il ouvre ce terminal et affiche le message dans un panneau séparé, avec un bouton
+de copie. L'opérateur vérifie l'invite, colle et envoie lui-même. Plusieurs messages préparés pour
+la même session restent sélectionnables. Copier n'est pas envoyer ; masquer le message n'efface
+pas le reçu. Le bouton de copie revalide aussi la source.
+
+La session réutilisée entre la vérification et l'ouverture reçoit le même traitement prudent.
+Une tentative répétée sur le même reçu retrouve son CLI encore actif, sans relancer ni réinjecter
+le message. Cette déduplication est en mémoire pour la durée du processus AIOS ; la vérification
+d'intégration par identifiant du reçu reste nécessaire côté agent, y compris après redémarrage.
+
+Le statut « CLI ouvert avec le message au démarrage » décrit le lancement, pas une réception
+confirmée par le modèle : l'authentification ou les permissions peuvent encore bloquer le CLI.
+« Message préparé » signifie qu'aucun envoi automatique n'a eu lieu. AIOS ne déduit jamais de ces
+statuts une prise en compte ou une action exécutée.
+
+## Brouillon de réponse et choix explicites
+
+**Préparer une réponse au terminal**, sur une décision, ou le sélecteur **Préparer une réponse…**
+dans la barre du terminal ouvre un brouillon modifiable. Il ne crée aucun reçu d'accord, ne
+modifie pas les fichiers et n'insère rien dans le CLI. Sans session, un CLI est ouvert sans
+message initial ; avec une session, celle-ci est simplement affichée.
+
+La recommandation utilisable prépare une phrase d'acceptation avec sa source et son numéro. Une
+recommandation « aucune… » ne prépare pas d'acceptation. Une colonne facultative `Options` peut
+fournir une liste explicite, par exemple `A : Email ; B : Appel ; C : Visite`, ou des entrées
+numérotées séparées par des retours à la ligne ou `<br>`. Cette colonne est une extension de
+lecture, pas un champ attendu du gabarit 0.42. Les codes doivent être uniques ; une liste absente,
+ambiguë ou non structurée ne produit aucun choix inventé. Les options ne sont pas déduites de la
+recommandation ni de la sortie ANSI du terminal.
+
+Sélectionner une option prépare « je choisis l'option … », avec le texte lu dans le fichier.
+L'utilisateur peut modifier le brouillon ; ses modifications restent associées à cette décision
+et à cette session pendant la navigation. **Copier le message** vérifie à nouveau la source puis
+copie le texte modifié, sans l'envoyer et sans enregistrer un accord. L'utilisateur vérifie l'invite
+du CLI puis colle et valide lui-même. Plusieurs brouillons et messages d'accord restent distincts
+dans le panneau ; un message portant un reçu accepté garde son texte en lecture seule.
+
+Un accord déjà enregistré interdit ce parcours de réponse alternative : il faut traiter toute
+correction explicitement avec l'agent. Une source changée bloque aussi la copie. Les brouillons
+ne sont pas conservés après fermeture de la session ou de l'application. Les questions présentes
+uniquement dans la conversation CLI ne sont pas automatiquement détectées.

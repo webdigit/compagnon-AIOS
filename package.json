@@ -13,7 +13,8 @@
     "start:web": "node server.mjs",
     "test": "node --test",
     "test:desktop": "electron . --smoke-test",
-    "package:win": "node scripts/package.mjs"
+    "package:win": "node scripts/package.mjs",
+    "sign:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-windows-artifact.ps1 -Distribution"
   },
   "engines": {
     "node": ">=22"

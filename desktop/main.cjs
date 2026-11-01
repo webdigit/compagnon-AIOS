@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const { mkdir, writeFile, mkdtemp, readFile } = require('node:fs/promises');
@@ -13,7 +13,7 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 
 async function createWindow() {
   const { discover, parseVersion } = await import('../lib.mjs');
-  const { loadConfig, saveConfig, saveTheme, savePreferredTool } = await import('../config.mjs');
+  const { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames } = await import('../config.mjs');
   const { createToolDetector } = await import('../cli-tools.mjs');
   const checkTools = smoke ? async () => [{ id: 'claude', name: 'Claude CLI', supported: true, available: true, detected: true, version: 'Test' }, { id: 'codex', name: 'Codex CLI', supported: true, available: true, detected: true, version: 'Test' }] : createToolDetector();
   const { TerminalSessions } = await import('../pty-sessions.mjs');
@@ -21,12 +21,13 @@ async function createWindow() {
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
   const checkRelease = smoke ? async () => ({ version: '0.41.0', checkedAt: new Date().toISOString(), error: null }) : createReleaseChecker();
   // Packaged builds keep machine-specific configuration outside the application.
-  const configFile = smoke ? path.join(app.getPath('userData'), `config-test-${process.pid}.json`) : app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
+  const configFile = smoke ? path.join(app.getPath('userData'), `config-test-${process.pid}-${Date.now()}.json`) : app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
+  let lastDecisionPrompt = null;
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
-  }, smoke ? async () => ({ executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }) : null);
-  let { roots, theme, preferredTool } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
+  }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
+  let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
@@ -56,6 +57,20 @@ async function createWindow() {
     finally { saving = false; }
   });
   let knownAgents = new Map();
+  ipcMain.handle('aios:rename-agent', async (event, directory, name) => {
+    checkSender(event);
+    if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
+    saving = true;
+    try {
+      if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier de compagnon invalide.');
+      const agent = knownAgents.get(path.resolve(directory).toLowerCase());
+      if (!agent) throw Error('Ce compagnon n’est plus dans le périmètre parcouru. Actualisez.');
+      agentDisplayNames = await saveAgentDisplayName(configFile, agent.path, name, roots);
+      applyAgentDisplayNames({ agents: [agent] }, agentDisplayNames); pending = null;
+      return { ok: true, name: agent.name, folderName: agent.folderName };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { saving = false; }
+  });
   const { previewDecision, acceptDecision } = await import('../decision-receipts.mjs');
   for (const [channel, operation] of [['aios:preview-decision', previewDecision], ['aios:accept-decision', acceptDecision]]) {
     ipcMain.handle(channel, async (event, directory, key, revision) => {
@@ -69,6 +84,65 @@ async function createWindow() {
     });
   }
   let openingClaude = false;
+  const { createDecisionDelivery, decisionMessage } = await import('../decision-delivery.mjs');
+  const decisionDelivery = createDecisionDelivery({ terminals, getProvider: async () => {
+    const tools = await checkTools();
+    const chosen = preferredTool || tools.find(t => t.available && t.supported)?.id;
+    if (!tools.some(t => t.id === chosen && t.available && t.supported)) throw Error('Accord enregistré. Choisissez un CLI disponible dans Réglages avant de transmettre.');
+    return chosen;
+  } });
+  const decisionAgent = directory => {
+    if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Agent hors du périmètre parcouru.');
+    const agent = knownAgents.get(path.resolve(directory).toLowerCase());
+    if (!agent) throw Error('Agent hors du périmètre parcouru.'); return agent;
+  };
+  const { prepareDecisionReply, validateReplyText } = await import('../decision-replies.mjs');
+  ipcMain.handle('aios:prepare-decision-reply', async (event, directory, key, revision) => {
+    checkSender(event);
+    if (openingClaude) return { ok: false, error: 'Une ouverture de terminal est en cours.' };
+    openingClaude = true;
+    try {
+      const agent = decisionAgent(directory), reply = await prepareDecisionReply(agent, key, revision);
+      let session = terminals.findRunning(agent.path);
+      if (!session) {
+        const tools = await checkTools(), provider = preferredTool || tools.find(t => t.available && t.supported)?.id;
+        if (!tools.some(t => t.id === provider && t.available && t.supported)) throw Error('Choisissez un CLI disponible dans Réglages.');
+        session = await terminals.start(agent, 'session', '', provider);
+      }
+      return { ok: true, reply: { ...reply, session } };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { openingClaude = false; }
+  });
+  ipcMain.handle('aios:copy-decision-reply', async (event, directory, key, revision, text) => {
+    checkSender(event);
+    try {
+      const value = validateReplyText(text);
+      await prepareDecisionReply(decisionAgent(directory), key, revision);
+      clipboard.writeText(value); return { ok: true };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('aios:preview-decision-transmission', async (event, directory, key, revision) => {
+    checkSender(event);
+    try {
+      const agent = decisionAgent(directory), decision = await previewDecision(agent.path, key, revision);
+      return { ok: true, decision: { ...decision, message: decisionMessage(decision.existing), terminalSession: terminals.findRunning(agent.path) } };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('aios:transmit-decision', async (event, directory, key, revision) => {
+    checkSender(event);
+    if (openingClaude) return { ok: false, error: 'Une ouverture de terminal est déjà en cours. Votre accord reste enregistré.' };
+    openingClaude = true;
+    try { return { ok: true, delivery: await decisionDelivery.transmit(decisionAgent(directory), key, revision) }; }
+    catch (e) { return { ok: false, error: e.message }; }
+    finally { openingClaude = false; }
+  });
+  ipcMain.handle('aios:copy-decision-message', async (event, directory, key, revision) => {
+    checkSender(event);
+    try {
+      const delivery = await decisionDelivery.prepare(decisionAgent(directory), key, revision);
+      clipboard.writeText(delivery.message); return { ok: true };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
   let lastSmokeLaunch = null;
   ipcMain.handle('aios:open-claude', async (event, directory, mode = 'session') => {
     checkSender(event);
@@ -121,6 +195,7 @@ async function createWindow() {
     if (!pending) {
       const scannedRoots = roots;
       const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(([data, release, tools]) => {
+        applyAgentDisplayNames(data, agentDisplayNames);
         data.release = release;
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
@@ -165,7 +240,24 @@ async function createWindow() {
         })()`);
         console.log('AIOS_SMOKE ' + JSON.stringify(report));
         if (report.nodeInRenderer !== 'undefined' || report.bridge !== 'function') throw Error('Isolation invalide');
-        if (report.cards !== report.agents || report.modules !== 9) throw Error('Interface incomplète');
+        if (report.cards !== report.agents || report.modules !== 10) throw Error('Interface incomplète');
+        const healthReport = await window.webContents.executeJavaScript(`(() => {
+          const original = snapshot;
+          try {
+            const a = original.agents[0];
+            const finding = { id: 'health-test', agentPath: a.path, rule: 'END_MARKER', severity: 'confirmed', title: 'Marqueur final absent', detail: 'Constat de test', file: 'NOYAU-instructions-projet.md', line: 3, evidence: 'Fin sans marqueur' };
+            snapshot = { ...original, health: { checkedAt: original.scannedAt, scope: 'Lecture seule de test', recurring: [], agents: [{ agentPath: a.path, profile: 'Profil de test', checks: 2, findings: [finding, { ...finding, id: 'review-test', severity: 'review', title: 'À examiner' }] }] } };
+            go('health');
+            if (document.querySelectorAll('.health-finding').length !== 2 || !document.querySelector('.health-overview')) throw Error('Bilan incomplet');
+            const filter = document.querySelector('select[aria-label="Filtrer les constats du bilan"]'); filter.value = 'confirmed'; filter.dispatchEvent(new Event('change'));
+            if (document.querySelectorAll('.health-finding').length !== 1) throw Error('Filtre du bilan incorrect');
+            document.querySelector('.health-finding button').click();
+            if (!document.querySelector('#source').open) throw Error('Source du constat non consultable');
+            document.querySelector('#source').close(); healthSeverity = '';
+            return { view: true, severityFilter: true, source: true, noWriteControls: !document.querySelector('.health-finding .accept-recommendation') };
+          } finally { snapshot = original; go('desktop'); }
+        })()`);
+        console.log('AIOS_HEALTH ' + JSON.stringify(healthReport));
         const updateReport = await window.webContents.executeJavaScript(`(async () => {
           const versions = document.querySelectorAll('.version-label').length;
           const button = document.querySelector('.update-companion');
@@ -304,8 +396,10 @@ async function createWindow() {
         console.log('AIOS_THEME ' + JSON.stringify({ ...themeReport, persisted: true, rootsPreserved: true }));
         const approvalMemory = path.join(smokeDirectory, 'ai-memory');
         await mkdir(approvalMemory, { recursive: true });
-        const approvalText = '## En attente d’une décision\n| # | Sujet | Ce qui manque pour trancher | Recommandation |\n|---|---|---|---|\n| 1 | Date de test ? | Accord | Choisir lundi pour préparer. |\n';
+        const approvalText = '## En attente d’une décision\n| # | Sujet | Ce qui manque pour trancher | Recommandation | Options |\n|---|---|---|---|---|\n| 1 | Date de test ? | Accord | Choisir lundi pour préparer. | |\n| 2 | Quel canal de test ? | Accord | Choisir B pour clarifier. | A : Email ; B : Appel ; C : Visite |\n';
         await writeFile(path.join(approvalMemory, 'report.md'), approvalText);
+        const approvalVersion = '| | |\n|---|---|\n| Version courante | 0.40.0 |\n';
+        await writeFile(path.join(approvalMemory, 'VERSION.md'), approvalVersion);
         await window.webContents.executeJavaScript(`(async () => {
           const saved = await window.aios.saveRoots([${JSON.stringify(smokeDirectory)}]); if (!saved.ok) throw Error(saved.error);
           snapshot = await window.aios.snapshot(); go('interventions');
@@ -317,7 +411,7 @@ async function createWindow() {
           if (!document.querySelector('#decisionContent').textContent.includes('Choisir lundi')) throw Error('Recommandation non présentée');
         })()`);
         const { readdir, readFile } = require('node:fs/promises');
-        if ((await readdir(approvalMemory)).length !== 1) throw Error('La prévisualisation a écrit dans la mémoire');
+        if ((await readdir(approvalMemory)).length !== 2) throw Error('La prévisualisation a écrit dans la mémoire');
         const approvalReport = await window.webContents.executeJavaScript(`(async () => {
           document.querySelector('#decisionConfirm').click();
           while (!document.querySelector('#decisionFeedback').textContent.includes('Accord enregistré')) {
@@ -330,11 +424,125 @@ async function createWindow() {
           if (!data.agents[0].items[0].acceptance) throw Error('Accord non relu');
           const denied = await window.aios.acceptDecision('C:/hors-perimetre', 'a'.repeat(64), 'b'.repeat(64));
           if (denied.ok) throw Error('Écriture hors périmètre acceptée');
+          const waitFor = async (check, label) => {
+            for (let n = 0; n < 150; n++) { if (check()) return; await new Promise(r => setTimeout(r, 30)); }
+            throw Error(label + ' : ' + document.querySelector('#decisionFeedback').textContent);
+          };
+          go('desktop', data.agents[0].path);
+          const renameCompanion = async name => {
+            document.querySelector('#companionCog').click();
+            if (!document.querySelector('#companionSettings').open) throw Error('Réglages du compagnon non ouverts');
+            document.querySelector('#companionDisplayName').value = name;
+            document.querySelector('#companionSettings form').requestSubmit();
+            await waitFor(() => !document.querySelector('#companionSettings').open && !document.querySelector('#companionCog').disabled, 'Renommage du compagnon');
+          };
+          await renameCompanion('Amandine');
+          if (document.querySelector('#heading').textContent !== 'Amandine' || !document.querySelector('#breadcrumb').textContent.includes('Amandine') || !document.querySelector('#agents').textContent.includes('Amandine')) throw Error('Nom personnalisé non propagé');
+          if (!document.querySelector('#subtitle').textContent.includes(data.agents[0].folderName)) throw Error('Nom du dossier non conservé');
+          const renamed = await window.aios.snapshot();
+          if (renamed.agents[0].path !== data.agents[0].path || renamed.agents[0].name !== 'Amandine') throw Error('Dossier renommé ou nom non persisté');
+          const renameDenied = await window.aios.renameAgent('C:/hors-perimetre', 'Interdit');
+          if (renameDenied.ok) throw Error('Nom hors périmètre modifié');
+          document.querySelector('#companionCog').click();
+          const update = document.querySelector('#companionUpdateButton');
+          if (!update || update.disabled || !document.querySelector('#companionUpdate').textContent.includes('0.41.0')) throw Error('Mise à jour absente des réglages du compagnon');
+          update.click();
+          await waitFor(() => !document.querySelector('#companionSettings').open, 'Mise à jour depuis les réglages');
+          const updateSession = await window.aios.terminalState(window.aiosTerminal.activeSession().id);
+          if (updateSession.mode !== 'update' || updateSession.directory !== data.agents[0].path) throw Error('Mauvais lancement depuis les réglages');
+          await window.aios.terminalStop(updateSession.id);
+          const existing = await window.aios.openClaude(data.agents[0].path);
+          if (!existing.ok) throw Error(existing.error);
+          await window.aiosTerminal.open(existing.session);
+          await renameCompanion('Amandine temporaire');
+          if (!document.querySelector('#terminalTabs').textContent.includes('Amandine temporaire') || window.aiosTerminal.activeSession().id !== existing.session.id) throw Error('Renommage du terminal a perdu la session');
+          document.querySelector('#companionCog').click(); document.querySelector('#companionResetName').click();
+          await waitFor(() => !document.querySelector('#companionSettings').open && !document.querySelector('#companionCog').disabled, 'Retour au nom du dossier');
+          if (document.querySelector('#heading').textContent !== data.agents[0].folderName) throw Error('Nom du dossier non rétabli');
+          await renameCompanion('Amandine');
+          const replyKey = snapshot.agents[0].items.find(i => i.sourceId === '2').decisionKey;
+          const picker = document.querySelector('#terminalDecisionChoice');
+          if (picker.hidden) throw Error('Décisions absentes de la barre du terminal');
+          picker.value = replyKey; picker.dispatchEvent(new Event('change'));
+          await waitFor(() => !document.querySelector('#decisionReplyOption').hidden, 'Préparation de réponse');
+          const answerChoice = document.querySelector('#decisionReplyOption');
+          if (!answerChoice.querySelector('option[value="option:C"]')) throw Error('Troisième choix explicite absent');
+          answerChoice.value = 'option:B'; answerChoice.dispatchEvent(new Event('change'));
+          const answerText = document.querySelector('#decisionComposer textarea');
+          if (answerText.readOnly || !answerText.value.includes('option B : Appel')) throw Error('Réponse choisie non préparée');
+          answerText.value += ' Merci de détailler.'; answerText.dispatchEvent(new Event('input'));
+          const editedReply = answerText.value;
+          window.aiosTerminal.setDecisions(snapshot.agents);
+          if (answerText.value !== editedReply) throw Error('Brouillon perdu à l’actualisation');
+          document.querySelector('.transmit-decision').click();
+          await waitFor(() => !document.querySelector('#decisionTransmit').disabled, 'Préparation de transmission');
+          if (!document.querySelector('#decisionMessage').value.includes('decisions-operateur-aios/')) throw Error('Aperçu du message absent');
+          document.querySelector('#decisionTransmit').click();
+          await waitFor(() => !document.querySelector('#decisionReview').open, 'Message pour session existante');
+          if (document.querySelector('#decisionComposer').hidden || !document.querySelector('#decisionCopyMessage')) throw Error('Message non préparé à côté du terminal');
+          const preparedPicker = document.querySelector('#decisionComposer select');
+          const replyEntry = [...preparedPicker.options].find(o => o.textContent === 'Quel canal de test ?');
+          if (!replyEntry) throw Error('Réponse perdue en préparant un accord');
+          preparedPicker.value = replyEntry.value; preparedPicker.dispatchEvent(new Event('change'));
+          if (document.querySelector('#decisionComposer textarea').value !== editedReply) throw Error('Modification du brouillon perdue');
+          const untouched = await window.aios.terminalState(existing.session.id);
+          if (untouched.output.includes('Un accord explicite vient')) throw Error('Message injecté dans la session existante');
+          await window.aios.terminalStop(existing.session.id);
+          document.querySelector('.transmit-decision').click();
+          await waitFor(() => !document.querySelector('#decisionTransmit').disabled, 'Ouverture de transmission');
+          document.querySelector('#decisionTransmit').click();
+          await waitFor(() => !document.querySelector('#decisionReview').open, 'Nouveau CLI');
+          const started = await window.aios.terminalState(window.aiosTerminal.activeSession().id);
+          if (started.id === existing.session.id || started.mode !== 'decision') throw Error('Nouvelle session d’accord absente');
+          await window.aios.terminalStop(started.id);
+          const outside = await window.aios.transmitDecision('C:/hors-perimetre', 'a'.repeat(64), 'b'.repeat(64));
+          if (outside.ok) throw Error('Transmission hors périmètre acceptée');
           await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
-          return { previewReadOnly: true, confirmed: true, persisted: true, outOfScopeDenied: true };
+          return { previewReadOnly: true, confirmed: true, persisted: true, outOfScopeDenied: true, existingSessionPrepared: true, newSessionStarted: true, companionRenamed: true, nameReset: true, liveTerminalRenamed: true, updateFromCompanionSettings: true, replyOptions: 3, editableReplyPreserved: true };
         })()`);
+        if (!lastDecisionPrompt?.includes('ai-memory/decisions-operateur-aios/')) throw Error('Message non transmis comme prompt initial');
         if (await readFile(path.join(approvalMemory, 'report.md'), 'utf8') !== approvalText) throw Error('Source modifiée par l’accord');
+        if (await readFile(path.join(approvalMemory, 'VERSION.md'), 'utf8') !== approvalVersion) throw Error('Le CLI simulé a modifié la version');
         console.log('AIOS_APPROVAL ' + JSON.stringify(approvalReport));
+        await writeFile(path.join(approvalMemory, 'VERSION.md'), approvalVersion.replace('0.40.0', '0.41.0'));
+        await window.webContents.executeJavaScript(`(async () => {
+          await window.aios.saveRoots([${JSON.stringify(smokeDirectory)}]); snapshot = await window.aios.snapshot(); go('desktop', snapshot.agents[0].path);
+          document.querySelector('#companionCog').click();
+          if (document.querySelector('#companionUpdateButton') || !document.querySelector('#companionUpdate').textContent.includes('À jour')) throw Error('Mise à jour proposée pour une version courante');
+          document.querySelector('#companionSettings').close();
+          await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
+        })()`);
+        console.log('AIOS_COMPANION_UPDATE ' + JSON.stringify({ settingsLaunch: true, hiddenWhenCurrent: true }));
+        if (!Object.values((await loadConfig(configFile, roots)).agentDisplayNames).includes('Amandine')) throw Error('Nom personnalisé absent du fichier de configuration');
+        const cleanupRoots = ['terminal-cleanup-A', 'terminal-cleanup-B'].map(name => path.join(smokeDirectory, name));
+        for (const root of cleanupRoots) { await mkdir(path.join(root, 'ai-memory'), { recursive: true }); await writeFile(path.join(root, 'ai-memory', 'operational-state.md'), '# Test de fermeture\n'); }
+        const cleanupReport = await window.webContents.executeJavaScript(`(async () => {
+          const waitFor = async (check, label) => { for (let i = 0; i < 150; i++) { if (check()) return; await new Promise(r => setTimeout(r, 30)); } throw Error(label); };
+          const saved = await window.aios.saveRoots(${JSON.stringify(cleanupRoots)}); if (!saved.ok) throw Error(saved.error);
+          snapshot = await window.aios.snapshot(); go('interventions');
+          if (document.querySelectorAll('#terminalTabs button').length) throw Error('Anciennes sessions terminées encore affichées');
+          const first = await window.aios.openClaude(snapshot.agents[0].path), second = await window.aios.openClaude(snapshot.agents[1].path);
+          if (!first.ok || !second.ok) throw Error('Ouverture des sessions de fermeture impossible');
+          await window.aiosTerminal.open(first.session); await window.aiosTerminal.open(second.session);
+          if (document.querySelectorAll('#terminalTabs button').length !== 2) throw Error('Deux onglets attendus');
+          document.querySelector('#terminalStop').click();
+          await waitFor(() => document.querySelectorAll('#terminalTabs button').length === 1, 'Onglet arrêté non retiré');
+          if (window.aiosTerminal.activeSession()?.id !== first.session.id || document.querySelector('#terminalDock').hidden) throw Error('Session restante non sélectionnée');
+          const replacement = await window.aios.openClaude(snapshot.agents[1].path); if (!replacement.ok) throw Error(replacement.error);
+          await window.aiosTerminal.open(replacement.session);
+          await window.aios.terminalInput(first.session.id, 'exit\\r');
+          await waitFor(() => document.querySelectorAll('#terminalTabs button').length === 1, 'Sortie naturelle non retirée');
+          if (window.aiosTerminal.activeSession()?.id !== replacement.session.id) throw Error('Fermeture en arrière-plan a changé la session active');
+          document.querySelector('#terminalExpand').click();
+          document.querySelector('#terminalStop').click();
+          await waitFor(() => document.querySelector('#terminalDock').hidden, 'Dernier terminal encore affiché');
+          if (!document.querySelector('#terminalReopen').hidden || document.querySelector('main').classList.contains('terminal-max') || window.aiosTerminal.activeSession() || document.querySelectorAll('#terminalTabs button').length) throw Error('État de terminal vide incomplet');
+          await new Promise(r => setTimeout(r, 100));
+          if (document.querySelectorAll('#terminalTabs button').length) throw Error('Onglet terminé réapparu');
+          await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
+          return { stoppedTabRemoved: true, remainingSelected: true, backgroundExitRemoved: true, lastSessionHidden: true, expandedReset: true };
+        })()`);
+        console.log('AIOS_TERMINAL_CLEANUP ' + JSON.stringify(cleanupReport));
         const screenshotDir = path.join(process.cwd(), '.local');
         await mkdir(screenshotDir, { recursive: true });
         window.showInactive();

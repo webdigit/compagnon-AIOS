@@ -6,9 +6,52 @@ Certaines sections décrivent encore le fonctionnement cible. Le prototype perme
 
 ## Navigation du bureau 0.2
 
+### Bilan de santé — premier docteur en lecture seule
+
+La rubrique **Docteur**, placée sous **Réglages**, examine les compagnons parcourus. Depuis une fiche, **Voir le bilan
+de santé** limite la vue à ce compagnon. **Actualiser** relance la lecture ; un filtre distingue
+les anomalies confirmées des points à examiner. Chaque constat cite un fichier, un repère de
+ligne, la raison et, quand il est disponible, un extrait. Les fichiers déjà consultables restent
+ouverts dans la visionneuse ; pour les autres, **Voir le constat** présente seulement le relevé,
+pas le fichier complet.
+
+Ce premier profil couvre les formats déclarés 0.41 et 0.42 : fichiers de base attendus, marqueurs
+finaux, identifiants répétés et recommandations non renseignées. Les rapports, paires et équipes
+restent facultatifs. Une attente ou une recommandation explicite « aucune… » ne compte pas comme
+recommandation manquante ; une ancienne version n'est pas déclarée non conforme aux règles d'une
+version nouvelle. Les liens non reconnus sont à examiner, car leur dossier peut être hors du
+périmètre d'AIOS. Des rôles de pilote contradictoires sont signalés comme déclarations opposées.
+
+Les constats partagés regroupent les compagnons distincts : ils suggèrent des sujets à étudier,
+pas une cause commune déjà prouvée. Un bilan sans écart ne certifie pas le comportement du modèle,
+le chargement des instructions ou la conformité générale. Ce docteur ne lance aucune IA, ne
+corrige aucun fichier et ne publie aucune donnée. Les corrections assistées et les remontées vers
+le gabarit restent à développer.
+
 Le Bureau affiche les compagnons et leurs points à suivre. Cliquer sur une carte ou un nom dans la barre latérale ouvre sa vue de consultation et renseigne l’inspecteur. Interventions rassemble la liste filtrable ; cliquer sur une ligne ouvre le texte original. Dossiers donne accès aux fichiers sources. Les modules marqués « À venir » présentent uniquement les fonctionnalités envisagées : ils ne modifient aucun fichier.
 
 ## Choisir les répertoires — bureau 0.3
+
+### Nom d’affichage d’un compagnon
+
+Ouvrir la fiche du compagnon, puis cliquer sur la roue dentée **Réglages du compagnon**, à côté
+de son nom. Saisir le nom souhaité, par exemple **Amandine**, puis **Enregistrer**. Le changement
+est conservé dans les réglages locaux d’AIOS au prochain démarrage. **Utiliser le nom du dossier**
+rétablit l’affichage d’origine.
+
+Ces réglages affichent aussi la version installée. Lorsqu’une version stable plus récente est
+confirmée, **Mettre à jour avec le CLI** ouvre le terminal intégré pour ce compagnon, avec le même
+parcours que le bouton du Bureau : analyse puis accord avant modification. Si le compagnon est
+à jour, aucun bouton de mise à jour n’est proposé. Une vérification indisponible ou une version
+inconnue sont signalées. Le changement de nom s’enregistre séparément.
+
+Le dossier reste indiqué sous le titre et sur sa carte lorsqu’il diffère du nom personnalisé.
+Les listes, le fil d’Ariane et les onglets du terminal utilisent le nom choisi. Une session en
+cours garde son dossier et son processus ; seul son libellé change. Les fichiers de l’agent,
+son identité interne et ses références de coordination ne sont pas modifiés. Le mode navigateur
+affiche les noms personnalisés enregistrés, mais leur modification se fait dans l’application
+de bureau. Les noms sont associés aux chemins locaux : déplacer un dossier demandera de définir
+à nouveau son nom dans AIOS.
 
 ### Apparence : clair ou sombre
 
@@ -26,7 +69,7 @@ Après enregistrement, la liste des compagnons est relue et les chemins sont con
 
 Dans l’application de bureau Windows, sélectionner un compagnon puis cliquer sur **Ouvrir avec Claude CLI** en haut de sa vue. AIOS ouvre désormais un terminal intégré dans le répertoire du compagnon et lance Claude CLI. Saisir directement ses réponses dans ce panneau, y compris les accords demandés par Claude. Aucun mode de contournement des permissions Claude ou de la sécurité PowerShell n’est activé.
 
-**Masquer** laisse la session tourner. **Terminal** dans la barre supérieure permet de la retrouver. **Agrandir** occupe tout l’espace central ; **Réduire** revient à la vue partagée. Les onglets permettent de passer entre les compagnons. **Arrêter la session** interrompt le processus et peut interrompre un travail en cours ; le transcript reste visible jusqu’à la fermeture de l’application. Une session déjà ouverte est réutilisée. Pour demander une mise à jour lorsqu’une session ordinaire est en cours sur le même agent, l’arrêter explicitement auparavant.
+**Masquer** laisse la session tourner. **Terminal** dans la barre supérieure permet de la retrouver. **Agrandir** occupe tout l’espace central ; **Réduire** revient à la vue partagée. Les onglets permettent de passer entre les compagnons. **Arrêter la session** interrompt le processus et peut interrompre un travail en cours. Une session arrêtée ou terminée ferme son onglet ; si c'était l'onglet actif, une autre session s'affiche. Quand la dernière session se termine, le panneau et le bouton **Terminal** se masquent, y compris en vue agrandie. Une session déjà ouverte est réutilisée. Pour demander une mise à jour lorsqu’une session ordinaire est en cours sur le même agent, l’arrêter explicitement auparavant.
 
 Fermer AIOS demande confirmation si des sessions sont encore en cours, puis les arrête si la fermeture est confirmée. Il n’y a pas de persistance des sessions après fermeture d’AIOS ni de reconnexion après rechargement de la page. Limite du prototype : huit sessions, une par compagnon en cours, derniers caractères du transcript conservés en mémoire dans la limite d’environ un million par session. Aucun transcript n’est enregistré par AIOS dans les dossiers des agents. Claude conserve ses propres traces selon sa configuration.
 
@@ -35,6 +78,19 @@ Claude Code doit être installé et disponible dans PATH, ou dans `.local/bin` d
 L’ouverture ne modifie aucun fichier de l’agent par AIOS. La session Claude est cependant une session de travail réelle, avec ses propres autorisations et demandes d’accord. La vue des fichiers reste en lecture seule ; l’état du terminal décrit son processus et ne garantit pas le résultat de la tâche. Le terminal intégré n’est pas disponible en mode navigateur.
 
 ## Version et demande de mise à jour depuis le Bureau
+
+### Préparer une réponse à une décision dans le terminal
+
+Depuis une décision, cliquer **Préparer une réponse au terminal**, ou choisir une décision dans
+**Préparer une réponse…** dans la barre du terminal. La recommandation prépare un brouillon
+modifiable. Quand le fichier fournit des options explicites structurées, un sélecteur permet de
+choisir l'une d'elles ; AIOS n'invente pas les possibilités manquantes. La lecture de la colonne
+optionnelle `Options` est décrite dans [DECISIONS.md](DECISIONS.md).
+
+Modifier le texte si nécessaire, puis **Copier le message**. Vérifier que le CLI attend votre
+réponse, coller et valider vous-même. La préparation et la copie n'enregistrent aucun accord et
+ne transmettent rien au terminal. Les questions visibles seulement dans le CLI ne sont pas encore
+détectées. Les messages d'accord déjà enregistrés restent distincts et non modifiables.
 
 Chaque fiche affiche la **version courante déclarée** dans `ai-memory/VERSION.md`. Cliquer sur ce libellé ouvre la source. Une version absente ou non reconnue est indiquée comme non renseignée ; AIOS ne la déduit pas de l’historique ni de la version de l’écran.
 
@@ -92,7 +148,7 @@ Ouvrir une demande donne accès au contexte, aux références et au texte source
 
 ## Enregistrer une décision
 
-Dans **Interventions** ou la fiche d'un compagnon, AIOS affiche les recommandations explicites des points chauds, des rapports et du registre des demandes/évaluations. Le bouton **Accepter la recommandation** ouvre un récapitulatif de la proposition, de sa source et de la portée de l'accord. Seule la confirmation **Accepter cette recommandation** écrit dans la mémoire.
+Dans **Interventions** ou la fiche d'un compagnon, AIOS affiche les recommandations explicites des points chauds, des rapports et du registre des demandes/évaluations. Le bouton **Accepter et transmettre au terminal** ouvre un récapitulatif de la proposition, de sa source et du message destiné au CLI. La confirmation permet soit **Accepter seulement**, soit **Accepter et transmettre au terminal** ; aucun accord n'est enregistré avant ce choix.
 
 L'écriture crée un reçu JSON dans `ai-memory/decisions-operateur-aios/`, avec date, compte Windows, texte accepté, référence et empreinte de la source. Les fichiers existants, le rapport, les grades et les capacités ne sont pas réécrits. Le statut affiché est **accord enregistré, à prendre en compte**, pas « exécuté » ou « décision close ». Le reçu est consultable et conservé ; confirmer deux fois le même point ne crée pas deux accords.
 
@@ -100,7 +156,15 @@ Une recommandation absente, déclarée non préparée ou associée à un identif
 
 La graine doit contenir `noyau/accords-operateur.md` et son déclencheur pour la lecture de ces reçus au rituel. AIOS avertit dans le récapitulatif si ces éléments ne sont pas présents : l'accord peut être conservé, mais sa prise en compte demandera une mise à jour de l'agent ou une lecture explicite du reçu dans sa session. Le prototype ne migre aucun agent de lui-même. Le changement de graine correspondant est préparé, pas encore publié dans une version stable.
 
-L'agent vérifie le reçu et son adéquation à la décision actuelle avant de journaliser l'accord et de mettre à jour la source. Une action externe exige toujours le périmètre et les autorisations adéquats. Le bouton ne lance pas automatiquement un terminal ou une action.
+L'agent vérifie le reçu et son adéquation à la décision actuelle avant de journaliser l'accord et de mettre à jour la source. Une action externe exige toujours le périmètre et les autorisations adéquats. Le bouton ne déclenche pas automatiquement l'action recommandée.
+
+Dans le récapitulatif, **Accepter seulement** conserve l'accord sans terminal. **Accepter et
+transmettre au terminal** ouvre le CLI choisi avec le message présenté, qui demande de vérifier
+et prendre en compte l'accord. Si une session existe déjà, AIOS prépare le message à côté de ce
+terminal sans y saisir de texte : vérifier que le CLI attend votre consigne, puis utiliser
+**Copier le message**, coller et envoyer vous-même. Ne pas coller ce texte dans une invite shell.
+Une ouverture échouée laisse l'accord enregistré ; **Transmettre l'accord au terminal** permet de
+réessayer depuis la décision. Un CLI ouvert n'est pas une prise en compte confirmée par le modèle.
 
 Cette première écriture se limite à la création des reçus. Le contrat est décrit dans [DECISIONS.md](DECISIONS.md).
 

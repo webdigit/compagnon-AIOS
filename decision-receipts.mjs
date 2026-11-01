@@ -29,7 +29,7 @@ export async function readReceipts(agent) {
   }
   return result;
 }
-export async function previewDecision(agent, key, revision) {
+export async function currentDecision(agent, key, revision) {
   const { parse } = await import('./lib.mjs');
   if (!/^[a-f0-9]{64}$/.test(key || '') || !/^[a-f0-9]{64}$/.test(revision || '')) throw Error('Référence de décision invalide.');
   const memory = await memoryPath(agent);
@@ -40,6 +40,10 @@ export async function previewDecision(agent, key, revision) {
   }
   const item = parse(texts).items.find(i => i.decisionKey === key);
   if (!item || item.revision !== revision) throw Error('La décision a changé ou disparu. Actualisez avant de décider.');
+  return item;
+}
+export async function previewDecision(agent, key, revision) {
+  const item = await currentDecision(agent, key, revision), memory = await memoryPath(agent);
   if (item.acceptanceReason || !item.recommendation) throw Error(item.acceptanceReason || 'Recommandation absente.');
   const receipts = await readReceipts(agent);
   let integrationReady = false;

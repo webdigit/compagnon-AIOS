@@ -3,6 +3,7 @@ import path from 'node:path';
 import { competencyDescription } from './competency-descriptions.mjs';
 import { decisionFields } from './decision-format.mjs';
 import { readReceipts } from './decision-receipts.mjs';
+import { buildHealthReport } from './health.mjs';
 
 export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md'];
 const clean = s => s.replace(/[*`]/g, '').trim();
@@ -37,7 +38,9 @@ export function parse(memory) {
     if (!/Points chauds/i.test(row.section)) continue;
     if (!row.values.Sujet || /<.*>/.test(row.values.Sujet)) continue;
     const type = row.values.Type;
-    items.push({ kind: type === 'attente' ? 'Attente' : type === 'décision' ? 'Décision' : 'Point à examiner', title: row.values.Sujet, detail: row.values.Attente || row.cells.join(' · '), date: row.values.Depuis || '', file: 'operational-state.md', line: row.line, ...(type === 'décision' ? decisionFields(memory['operational-state.md'], 'operational-state.md', row, stateRows) : {}) });
+    // The optional Recommandation column is resolved by name by decisionFields, as in report.md.
+    const decision = type === 'décision' ? decisionFields(memory['operational-state.md'], 'operational-state.md', row, stateRows) : {};
+    items.push({ kind: type === 'attente' ? 'Attente' : type === 'décision' ? 'Décision' : 'Point à examiner', title: row.values.Sujet, detail: row.values.Attente || row.cells.join(' · '), date: row.values.Depuis || '', file: 'operational-state.md', line: row.line, ...decision });
   }
   const reportRows = tables(memory['report.md'] || '');
   for (const row of reportRows) {
@@ -163,5 +166,7 @@ export async function discover(roots) {
   }
   for (const root of [...new Set(roots.map(r => path.resolve(r)))]) await visit(root, 0);
   const unique = [...new Map(agents.map(a => [a.path.toLowerCase(), a])).values()];
-  return { scannedAt: new Date().toISOString(), roots, warnings, coordination: coordinationGraph(unique), missions: missionsGraph(unique), agents: unique.sort((a, b) => a.name.localeCompare(b.name, 'fr')) };
+  const data = { scannedAt: new Date().toISOString(), roots, warnings, coordination: coordinationGraph(unique), missions: missionsGraph(unique), agents: unique.sort((a, b) => a.name.localeCompare(b.name, 'fr')) };
+  data.health = await buildHealthReport(data, tables);
+  return data;
 }

@@ -5,6 +5,40 @@ import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+test('décisions 0.42 : points chauds avec recommandation facultative et source repérable', () => {
+  const legacy = '## Points chauds\n| # | Sujet | Attente | Type | Depuis |\n|---|---|---|---|---|\n| 7 | Quelle option ? | Opérateur | décision | 01/11/2026 |';
+  const old = parse({ 'operational-state.md': legacy }).items[0];
+  assert.equal(old.kind, 'Décision'); assert.equal(old.recommendation, null); assert.ok(old.acceptanceReason);
+  assert.equal(old.sourceId, '7'); assert.equal(old.file, 'operational-state.md'); assert.equal(old.line, 4);
+  const current = '## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 7 | Quelle option ? | Opérateur | décision | 01/11/2026 | Choisir A : délai plus court. |';
+  const decision = parse({ 'operational-state.md': current }).items[0];
+  assert.equal(decision.recommendation, 'Choisir A : délai plus court.');
+  assert.equal(decision.acceptanceReason, ''); assert.equal(decision.agreementScope, null);
+  assert.equal(decision.sourceId, '7'); assert.equal(decision.line, 4);
+});
+
+test('décisions 0.42 : aucune et sans objet restent visibles mais non acceptables', () => {
+  for (const value of ['sans objet', 'SANS OBJET', 'aucune', 'AUCUNE', 'aucune, il me manque X', 'Aucune : cette décision n’appartient qu’à toi', 'aucune il me manque X', 'aucune—il me manque X']) {
+    const text = `## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 2 | Quel choix ? | Opérateur | décision | 01/11/2026 | ${value} |`;
+    const item = parse({ 'operational-state.md': text }).items[0];
+    assert.equal(item.recommendation, value); assert.ok(item.acceptanceReason, value);
+    const report = `## En attente d'une décision\n| # | Sujet | Recommandation |\n|---|---|---|\n| 2 | Quel choix ? | ${value} |`;
+    const reportItem = parse({ 'report.md': report }).items[0];
+    assert.equal(reportItem.recommendation, value); assert.ok(reportItem.acceptanceReason, value);
+  }
+  const waiting = parse({ 'operational-state.md': '## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 3 | Attendre le devis | Fournisseur | attente | 01/11/2026 | sans objet |' }).items[0];
+  assert.equal(waiting.kind, 'Attente'); assert.equal(waiting.decisionKey, undefined);
+});
+
+test('décisions 0.42 : lecture par nom de colonne et extension de portée facultative', () => {
+  const text = '## Points chauds\n| Recommandation | Depuis | Sujet | # | Type | Attente |\n|---|---|---|---|---|---|\n| Choisir B. | 01/11/2026 | Quel choix ? | 8 | décision | Opérateur |';
+  const item = parse({ 'operational-state.md': text }).items[0];
+  assert.equal(item.recommendation, 'Choisir B.'); assert.equal(item.sourceId, '8'); assert.equal(item.acceptanceReason, '');
+  const extended = text.replace('| Attente |', "| Attente | Portée de l'accord |").replace('|---|---|---|---|---|---|', '|---|---|---|---|---|---|---|').replace('| Opérateur |', '| Opérateur | Préparer le brouillon seulement. |');
+  assert.equal(parse({ 'operational-state.md': extended }).items[0].agreementScope, 'Préparer le brouillon seulement.');
+  assert.equal(parse({ 'operational-state.md': extended.replace('Préparer le brouillon seulement.', 'Aucune action externe autorisée.') }).items[0].agreementScope, 'Aucune action externe autorisée.');
+});
+
 test('coordination : membres déclarés, chemins Drive normalisés et liens non inventés', () => {
   const coord = { name: 'Vincent', path: 'C:/Mon\u00a0Drive/Claude/Vincent', ...parse({ 'equipe.md': '## Les membres\n| Membre | Projet | Rapport |\n|---|---|---|\n| Amandine | Triage, C:/Mon Drive/Claude/Triage | report.md |\n| Inconnu | Autre projet | |\n| <nom> | <projet> | |' }) };
   const agent = { name: 'Triage', path: 'C:/Mon\u00a0Drive/Claude/Triage', team: null };
