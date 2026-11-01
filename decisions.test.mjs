@@ -5,6 +5,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { parse, discover } from './lib.mjs';
 import { previewDecision, acceptDecision, readReceipts } from './decision-receipts.mjs';
+
+test('erreur : accord traçable, source intacte et recommandation modifiée refusée', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'aios-mistake-'));
+  const memory = path.join(root, 'ai-memory'); await mkdir(memory);
+  const text = '## M065 : Faux urgent\nStatut : ouverte\nRecommandation : Croiser les preuves avant de qualifier.\n';
+  await writeFile(path.join(memory, 'mistakes.md'), text);
+  const item = parse({ 'mistakes.md': text }).items[0];
+  const preview = await previewDecision(root, item.decisionKey, item.revision);
+  assert.equal(preview.sourceId, 'M065');
+  const receipt = await acceptDecision(root, item.decisionKey, item.revision);
+  assert.equal(receipt.source.file, 'mistakes.md'); assert.equal(receipt.source.sectionId, 'M065');
+  assert.equal((await readReceipts(root))[0].id, receipt.id);
+  assert.equal(await readFile(path.join(memory, 'mistakes.md'), 'utf8'), text);
+  await writeFile(path.join(memory, 'mistakes.md'), text.replace('Croiser les preuves', 'Lire les preuves'));
+  await assert.rejects(acceptDecision(root, item.decisionKey, item.revision), /changé|disparu/);
+});
 const report = '# Rapport\n## En attente d’une décision\n| # | Sujet | Ce qui manque pour trancher | Recommandation |\n|---|---|---|---|\n| 1 | Choisir la date ? | Votre accord | Retenir lundi, pour laisser le temps de préparer. |\n';
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'aios-decision-'));

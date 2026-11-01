@@ -24,7 +24,7 @@ export async function readReceipts(agent) {
   for (const name of entries.filter(n => /^[a-f0-9-]+\.json$/.test(n))) {
     const file = path.join(dir, name); if ((await regular(file)).size > 1000000) throw Error('Reçu de décision trop volumineux.');
     const data = JSON.parse(await readFile(file, 'utf8'));
-    if (data.schema !== schema || !/^[a-f0-9]{64}$/.test(data.decisionKey) || !data.id || typeof data.operator !== 'string' || !Number.isFinite(Date.parse(data.acceptedAt)) || typeof data.recommendation !== 'string' || !data.recommendation || data.status !== 'accepted' || data.execution !== 'not-started' || !['report.md', 'operational-state.md', 'capabilities.md'].includes(data.source?.file) || !/^[a-f0-9]{64}$/.test(data.source?.sha256 || '') || !data.source?.sectionId) throw Error('Un reçu de décision est illisible ou incompatible.');
+    if (data.schema !== schema || !/^[a-f0-9]{64}$/.test(data.decisionKey) || !data.id || typeof data.operator !== 'string' || !Number.isFinite(Date.parse(data.acceptedAt)) || typeof data.recommendation !== 'string' || !data.recommendation || data.status !== 'accepted' || data.execution !== 'not-started' || !['report.md', 'operational-state.md', 'capabilities.md', 'mistakes.md'].includes(data.source?.file) || !/^[a-f0-9]{64}$/.test(data.source?.sha256 || '') || !data.source?.sectionId) throw Error('Un reçu de décision est illisible ou incompatible.');
     result.push({ ...data, receiptFile: `${folder}/${name}` });
   }
   return result;
@@ -34,7 +34,7 @@ export async function currentDecision(agent, key, revision) {
   if (!/^[a-f0-9]{64}$/.test(key || '') || !/^[a-f0-9]{64}$/.test(revision || '')) throw Error('Référence de décision invalide.');
   const memory = await memoryPath(agent);
   const texts = {};
-  for (const file of ['operational-state.md', 'report.md', 'capabilities.md']) {
+  for (const file of ['operational-state.md', 'report.md', 'capabilities.md', 'mistakes.md']) {
     try { const p = path.join(memory, file); await regular(p); texts[file] = await readFile(p, 'utf8'); }
     catch (e) { if (e.code !== 'ENOENT') throw e; }
   }

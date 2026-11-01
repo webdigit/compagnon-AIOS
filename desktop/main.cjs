@@ -23,10 +23,12 @@ async function createWindow() {
   // Packaged builds keep machine-specific configuration outside the application.
   const configFile = smoke ? path.join(app.getPath('userData'), `config-test-${process.pid}-${Date.now()}.json`) : app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
-  let lastDecisionPrompt = null;
+  const { createDoctorCare } = await import('../doctor-care.mjs');
+  const doctor = createDoctorCare(smoke ? `${configFile}.doctor.json` : app.isPackaged ? path.join(app.getPath('userData'), 'doctor-state.json') : path.join(base, '.local', 'doctor-state.json'));
+  let lastDecisionPrompt = null, lastHealthPrompt = null;
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
-  }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
+  }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
   let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
@@ -97,6 +99,37 @@ async function createWindow() {
     if (!agent) throw Error('Agent hors du périmètre parcouru.'); return agent;
   };
   const { prepareDecisionReply, validateReplyText } = await import('../decision-replies.mjs');
+  const { prepareHealthRepair } = await import('../health-repair.mjs');
+  ipcMain.handle('aios:health-repair', async (event, action, directory, id, revision) => {
+    checkSender(event);
+    if (!['preview', 'start', 'copy'].includes(action)) return { ok: false, error: 'Action inconnue.' };
+    if (action === 'start' && openingClaude) return { ok: false, error: 'Une ouverture de terminal est en cours.' };
+    if (action === 'start') openingClaude = true;
+    try {
+      const agent = decisionAgent(directory);
+      if (action !== 'preview' && !/^[a-f0-9]{64}$/.test(revision || '')) throw Error('Prévisualisez le constat avant de continuer.');
+      const proposal = await prepareHealthRepair([...roots], agent.path, id, action === 'preview' ? undefined : revision);
+      if (action === 'preview') return { ok: true, proposal };
+      if (action === 'copy') { clipboard.writeText(proposal.message); return { ok: true }; }
+      let session = terminals.findRunning(agent.path);
+      if (session) {
+        await doctor.repairRequested(agent.path, proposal, true);
+        return { ok: true, proposal, session, prepared: true };
+      }
+      const tools = await checkTools(), provider = preferredTool || tools.find(t => t.available && t.supported)?.id;
+      if (!tools.some(t => t.id === provider && t.available && t.supported)) throw Error('Choisissez un CLI disponible dans Réglages.');
+      session = await terminals.start(agent, 'health', proposal.message, provider);
+      let careWarning = '';
+      try { await doctor.repairRequested(agent.path, proposal, !!session.reused); } catch (e) { careWarning = `Journal indisponible : ${e.message}`; }
+      return { ok: true, proposal, session, prepared: !!session.reused, careWarning };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { if (action === 'start') openingClaude = false; }
+  });
+  ipcMain.handle('aios:doctor-agreement', async (event, directory, text) => {
+    checkSender(event);
+    try { const agent = decisionAgent(directory); await doctor.noteAgreement(agent.path, text); return { ok: true }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('aios:prepare-decision-reply', async (event, directory, key, revision) => {
     checkSender(event);
     if (openingClaude) return { ok: false, error: 'Une ouverture de terminal est en cours.' };
@@ -148,6 +181,7 @@ async function createWindow() {
     checkSender(event);
     if (openingClaude) return { ok: false, error: 'Une ouverture est déjà en cours.' };
     openingClaude = true;
+    let updateRecorded = false;
     try {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
       if (!['session', 'update'].includes(mode)) throw Error('Action non reconnue.');
@@ -155,7 +189,9 @@ async function createWindow() {
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       if (mode === 'update') {
         const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
-        if (updateStatus(installed, await checkRelease()) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
+        const release = await checkRelease();
+        if (updateStatus(installed, release) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
+        if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
       const tools = await checkTools();
       const chosen = preferredTool || tools.find(t => t.available && t.supported)?.id;
@@ -163,7 +199,7 @@ async function createWindow() {
       const session = await terminals.start(agent, mode, mode === 'update' ? UPDATE_PROMPT : '', chosen);
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt: mode === 'update' ? UPDATE_PROMPT : '' };
       return { ok: true, session };
-    } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
+    } catch (e) { if (updateRecorded) await doctor.launchFailed(directory).catch(() => {}); return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
     finally { openingClaude = false; }
   });
   ipcMain.handle('aios:terminal-state', (event, id) => { checkSender(event); return terminals.state(id); });
@@ -194,11 +230,12 @@ async function createWindow() {
     checkSender(event);
     if (!pending) {
       const scannedRoots = roots;
-      const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(([data, release, tools]) => {
+      const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
         applyAgentDisplayNames(data, agentDisplayNames);
         data.release = release;
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
+        try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         if (roots === scannedRoots) knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a]));
         return data;
       });
@@ -241,6 +278,31 @@ async function createWindow() {
         console.log('AIOS_SMOKE ' + JSON.stringify(report));
         if (report.nodeInRenderer !== 'undefined' || report.bridge !== 'function') throw Error('Isolation invalide');
         if (report.cards !== report.agents || report.modules !== 10) throw Error('Interface incomplète');
+        const pendingReport = await window.webContents.executeJavaScript(`(() => {
+          const original = snapshot, oldKind = kind, oldQuery = query;
+          try {
+            const point = (type, title, extra = {}) => ({ kind: type, title, detail: '', date: '', file: 'operational-state.md', line: 1, ...extra });
+            snapshot = { ...original, agents: original.agents.slice(0, 2).map((agent, i) => ({ ...agent, items: i ? [point('Erreur ouverte', 'Deuxième erreur')] : [point('Décision', 'Décision en attente'), point('Autorisation / évaluation', 'Autorisation en attente'), point('Décision', 'Accord déjà donné', { acceptance: { acceptedAt: new Date().toISOString() } }), point('Erreur ouverte', 'Erreur en attente'), point('Prévention à prouver', 'Prévention en attente')] })) };
+            const cases = [['pending:decisions', 2], ['pending:errors', 2], ['pending:prevention', 1]];
+            for (const [category, count] of cases) {
+              go('desktop'); query = 'ancienne recherche restrictive'; document.querySelector('#search').value = query;
+              const card = document.querySelector('[data-pending-category="' + category + '"]');
+              if (Number(card.querySelector('strong').textContent) !== count || card.tagName !== 'BUTTON') throw Error('Compteur en attente incorrect');
+              card.click();
+              if (view !== 'interventions' || Number(document.querySelector('#itemCount').textContent) !== count || query || document.querySelector('#search').value || document.querySelector('#kind').value !== category) throw Error('Raccourci de compteur incorrect');
+              if (category === 'pending:decisions' && document.querySelector('#items').textContent.includes('Accord déjà donné')) throw Error('Décision déjà acceptée présentée en attente');
+            }
+            go('desktop', snapshot.agents[0].path); document.querySelector('[data-pending-category="pending:errors"]').click();
+            if (selected !== snapshot.agents[0].path || Number(document.querySelector('#itemCount').textContent) !== 1) throw Error('Périmètre du compagnon perdu');
+            snapshot = { ...snapshot, agents: snapshot.agents.map(a => ({ ...a, items: [] })) };
+            for (const [category] of cases) {
+              go('desktop'); document.querySelector('[data-pending-category="' + category + '"]').click();
+              if (Number(document.querySelector('#itemCount').textContent) !== 0 || !document.querySelector('#items .empty')) throw Error('Compteur vide mal filtré');
+            }
+            return { threeShortcuts: true, pendingOnly: true, clearsSearch: true, companionScope: true, zeroCount: true };
+          } finally { snapshot = original; kind = oldKind; query = oldQuery; document.querySelector('#search').value = query; document.querySelector('#kind').value = kind; go('desktop'); }
+        })()`);
+        console.log('AIOS_PENDING_SHORTCUTS ' + JSON.stringify(pendingReport));
         const healthReport = await window.webContents.executeJavaScript(`(() => {
           const original = snapshot;
           try {
@@ -263,10 +325,16 @@ async function createWindow() {
           const button = document.querySelector('.update-companion');
           if (!button) return { versions, skipped: true };
           button.click();
+          if (!document.querySelector('.agent-card .update-spinner')) throw Error('Indicateur absent pendant l’ouverture');
           while (document.querySelector('.update-companion').disabled) await new Promise(r => setTimeout(r, 50));
           if (!document.querySelector('.update-message[role="status"]')) throw Error('Retour de mise à jour absent');
+          if (!document.querySelector('.agent-card .update-spinner')) throw Error('Indicateur retiré avant la mise à jour de version');
+          const savedProgress = JSON.parse(localStorage.getItem('aios.update-progress.v1'));
+          if (!savedProgress.some(([p, v]) => p === window.aiosTerminal.runningSessions()[0].directory && v === snapshot.release.version)) throw Error('Cible de mise à jour non conservée');
+          go('interventions'); go('desktop');
+          if (!document.querySelector('.agent-card .update-spinner')) throw Error('Suivi perdu après navigation');
           if (document.querySelector('#heading').textContent !== 'Bureau des compagnons') throw Error('Le bouton de mise à jour a ouvert la fiche');
-          return { versions, simulatedLaunch: true };
+          return { versions, simulatedLaunch: true, progressUntilVersion: true, persistedTarget: true, survivesNavigation: true };
         })()`);
         if (!updateReport.skipped && (lastSmokeLaunch?.mode !== 'update' || lastSmokeLaunch?.prompt !== UPDATE_PROMPT)) throw Error('Demande de migration incorrecte');
         console.log('AIOS_UPDATE ' + JSON.stringify(updateReport));
@@ -504,7 +572,56 @@ async function createWindow() {
         if (await readFile(path.join(approvalMemory, 'report.md'), 'utf8') !== approvalText) throw Error('Source modifiée par l’accord');
         if (await readFile(path.join(approvalMemory, 'VERSION.md'), 'utf8') !== approvalVersion) throw Error('Le CLI simulé a modifié la version');
         console.log('AIOS_APPROVAL ' + JSON.stringify(approvalReport));
+        const mistakeText = '## M065 : Erreur simulée\nStatut : ouverte\nRecommandation : Vérifier les preuves avant de qualifier.\n\n## M066 : Sans recommandation\nStatut : ouverte\nRègle générée : R159.\n';
+        await writeFile(path.join(approvalMemory, 'mistakes.md'), mistakeText);
+        const mistakeReport = await window.webContents.executeJavaScript(`(async () => {
+          const waitFor = async (test, label) => { for (let n = 0; !test(); n++) { if (n > 150) throw Error(label); await new Promise(r => setTimeout(r, 30)); } };
+          await window.aios.saveRoots([${JSON.stringify(smokeDirectory)}]); snapshot = await window.aios.snapshot(); go('interventions');
+          let agent = snapshot.agents[0], item = agent.items.find(i => i.sourceId === 'M065');
+          source(agent, 'mistakes.md', item.line);
+          if (!document.querySelector('#source').open || !document.querySelector('#sourceRecommendation').textContent.includes(item.recommendation)) throw Error('Recommandation absente de la modale');
+          document.querySelector('#sourceAcceptRecommendation').click();
+          if (document.querySelector('#source').open) throw Error('Visionneuse encore superposée à l’accord');
+          await waitFor(() => !document.querySelector('#decisionTransmit').disabled, 'Prévisualisation de l’erreur absente');
+          document.querySelector('#decisionTransmit').click();
+          await waitFor(() => !document.querySelector('#decisionReview').open, 'Accord de l’erreur non transmis');
+          const session = await window.aios.terminalState(window.aiosTerminal.activeSession().id);
+          if (!session.running || session.mode !== 'decision') throw Error('CLI non ouvert pour la recommandation de l’erreur');
+          await window.aios.terminalStop(session.id);
+          snapshot = await window.aios.snapshot(); agent = snapshot.agents[0]; item = agent.items.find(i => i.sourceId === 'M065');
+          source(agent, 'mistakes.md', item.line);
+          if (!document.querySelector('#sourceAcceptRecommendation').textContent.includes('Transmettre l’accord')) throw Error('Accord existant non retrouvé');
+          document.querySelector('#source').close();
+          const absent = agent.items.find(i => i.title.startsWith('M066')); source(agent, 'mistakes.md', absent.line);
+          if (document.querySelector('#sourceAcceptRecommendation')) throw Error('Recommandation inventée ou bouton précédent conservé');
+          document.querySelector('#source').close();
+          await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
+          return { modalRecommendation: true, acceptedAndTransmitted: true, existingReceipt: true, noInventedRecommendation: true };
+        })()`);
+        if (await readFile(path.join(approvalMemory, 'mistakes.md'), 'utf8') !== mistakeText) throw Error('Fichier des erreurs modifié');
+        console.log('AIOS_MISTAKE_APPROVAL ' + JSON.stringify(mistakeReport));
         await writeFile(path.join(approvalMemory, 'VERSION.md'), approvalVersion.replace('0.40.0', '0.41.0'));
+        await window.webContents.executeJavaScript(`(async () => {
+          for (let n = 0; busy; n++) { if (n > 150) throw Error('Lecture précédente non terminée'); await new Promise(r => setTimeout(r, 30)); }
+          await window.aios.saveRoots([${JSON.stringify(smokeDirectory)}]);
+          await load(); go('desktop');
+          if (document.querySelector('.agent-card .update-spinner') || updateProgress.has(snapshot.agents[0].path)) throw Error('Indicateur conservé après relecture de la version cible');
+          if (JSON.parse(localStorage.getItem('aios.update-progress.v1')).some(([p]) => p === snapshot.agents[0].path)) throw Error('Suivi terminé non effacé du stockage');
+          const care = snapshot.doctor.find(a => a.agentPath === snapshot.agents[0].path);
+          if (!care?.events.some(e => e.type === 'post-update' && e.target === '0.41.0') || care.pendingUpdate) throw Error('Contrôle après mise à jour absent');
+          go('health', snapshot.agents[0].path);
+          const history = document.querySelector('.doctor-care');
+          if (!history?.textContent.includes('Contrôle après mise à jour')) throw Error('Dossier de soins non affiché');
+          history.open = true; document.querySelector('.doctor-note').click();
+          document.querySelector('#doctorAgreement textarea').value = 'Validation simulée : restaurer le README uniquement.';
+          document.querySelector('#doctorAgreement button:last-child').click();
+          for (let n = 0; document.querySelector('#doctorAgreement') || busy; n++) { if (n > 150) throw Error('Validation non enregistrée'); await new Promise(r => setTimeout(r, 30)); }
+          await load();
+          if (!snapshot.doctor.find(a => a.agentPath === snapshot.agents[0].path)?.events.some(e => e.type === 'operator-validation')) throw Error('Déclaration perdue');
+          const outside = await window.aios.recordDoctorAgreement('C:/hors-perimetre', 'Test'); if (outside.ok) throw Error('Validation hors périmètre acceptée');
+          go('desktop');
+        })()`);
+        console.log('AIOS_DOCTOR_CARE ' + JSON.stringify({ postUpdateCheck: true, careHistory: true, operatorDeclaration: true, outsideDenied: true }));
         await window.webContents.executeJavaScript(`(async () => {
           await window.aios.saveRoots([${JSON.stringify(smokeDirectory)}]); snapshot = await window.aios.snapshot(); go('desktop', snapshot.agents[0].path);
           document.querySelector('#companionCog').click();
@@ -513,35 +630,92 @@ async function createWindow() {
           await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
         })()`);
         console.log('AIOS_COMPANION_UPDATE ' + JSON.stringify({ settingsLaunch: true, hiddenWhenCurrent: true }));
+        const beforeDoctor = (await readdir(approvalMemory)).sort();
+        await window.webContents.executeJavaScript(`(async () => {
+          await window.aios.saveRoots([${JSON.stringify(smokeDirectory)}]); snapshot = await window.aios.snapshot(); go('health', snapshot.agents[0].path);
+          const action = [...document.querySelectorAll('.health-finding')].find(c => c.textContent.includes('README.md'))?.querySelector('.health-repair');
+          if (!action) throw Error('Action de correctif absente'); action.click();
+          for (let n = 0; document.querySelector('#healthRepairStart').disabled; n++) { if (n > 150) throw Error(document.querySelector('#healthRepairFeedback').textContent); await new Promise(r => setTimeout(r, 30)); }
+          if (window.aiosTerminal.activeSession()) throw Error('CLI ouvert avant confirmation');
+        })()`);
+        if (lastHealthPrompt) throw Error('Demande de correctif envoyée avant confirmation');
+        const doctorRepairReport = await window.webContents.executeJavaScript(`(async () => {
+          const waitFor = async (test, label) => { for (let n = 0; !test(); n++) { if (n > 150) throw Error(label); await new Promise(r => setTimeout(r, 30)); } };
+          document.querySelector('#healthRepairStart').click();
+          await waitFor(() => !document.querySelector('#healthRepair'), 'CLI Docteur non ouvert');
+          const first = await window.aios.terminalState(window.aiosTerminal.activeSession().id);
+          if (!first.running || first.mode !== 'health' || first.directory !== snapshot.agents[0].path) throw Error('Mauvais terminal de correctif');
+          const action = [...document.querySelectorAll('.health-finding')].find(c => c.textContent.includes('README.md')).querySelector('.health-repair');
+          action.click(); await waitFor(() => !document.querySelector('#healthRepairStart').disabled, 'Seconde prévisualisation absente');
+          document.querySelector('#healthRepairStart').click();
+          await waitFor(() => !document.querySelector('#healthRepairCopy').hidden, 'Session existante non réutilisée');
+          if (window.aiosTerminal.activeSession().id !== first.id || (await window.aios.terminalState(first.id)).output.includes('Examine cette anomalie')) throw Error('Injection dans le terminal existant');
+          document.querySelector('#healthRepair button').click();
+          const outside = await window.aios.previewHealthRepair('C:/hors-perimetre', 'test'); if (outside.ok) throw Error('Agent hors périmètre accepté');
+          await window.aios.terminalStop(first.id);
+          await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
+          return { previewBeforeLaunch: true, contextualCli: true, existingSessionPrepared: true, outsideDenied: true };
+        })()`);
+        if (!lastHealthPrompt?.includes('README.md') || !lastHealthPrompt.includes('accord explicite')) throw Error('Prompt de correctif incomplet');
+        if (JSON.stringify((await readdir(approvalMemory)).sort()) !== JSON.stringify(beforeDoctor)) throw Error('Docteur a écrit dans la mémoire');
+        console.log('AIOS_HEALTH_REPAIR ' + JSON.stringify(doctorRepairReport));
         if (!Object.values((await loadConfig(configFile, roots)).agentDisplayNames).includes('Amandine')) throw Error('Nom personnalisé absent du fichier de configuration');
         const cleanupRoots = ['terminal-cleanup-A', 'terminal-cleanup-B'].map(name => path.join(smokeDirectory, name));
         for (const root of cleanupRoots) { await mkdir(path.join(root, 'ai-memory'), { recursive: true }); await writeFile(path.join(root, 'ai-memory', 'operational-state.md'), '# Test de fermeture\n'); }
+        const closureInputs = [], normalWrite = terminals.write.bind(terminals);
+        terminals.write = (id, data) => {
+          if (data.startsWith('Clôture cette session selon les consignes')) { closureInputs.push({ id, data }); return; }
+          return normalWrite(id, data);
+        };
         const cleanupReport = await window.webContents.executeJavaScript(`(async () => {
+          const closeWithConfirmation = async id => {
+            document.querySelector('#terminalStop').click();
+            const send = document.querySelector('#terminalClosureSend'), finish = document.querySelector('#terminalClosureStop');
+            if (document.querySelector('#terminalClosure').hidden || !send.disabled || !(await window.aios.terminalState(id)).running) throw Error('Clôture sans contrôle préalable');
+            const ready = document.querySelector('#terminalClosureReady'); ready.checked = true; ready.dispatchEvent(new Event('change'));
+            send.click(); await waitFor(() => send.hidden, 'Demande de clôture non envoyée');
+            if (!finish.disabled || !(await window.aios.terminalState(id)).running) throw Error('Arrêt avant confirmation de la clôture');
+            send.click();
+            const finished = document.querySelector('#terminalClosureFinished'); finished.checked = true; finished.dispatchEvent(new Event('change'));
+            finish.click();
+          };
           const waitFor = async (check, label) => { for (let i = 0; i < 150; i++) { if (check()) return; await new Promise(r => setTimeout(r, 30)); } throw Error(label); };
           const saved = await window.aios.saveRoots(${JSON.stringify(cleanupRoots)}); if (!saved.ok) throw Error(saved.error);
           snapshot = await window.aios.snapshot(); go('interventions');
           if (document.querySelectorAll('#terminalTabs button').length) throw Error('Anciennes sessions terminées encore affichées');
-          const first = await window.aios.openClaude(snapshot.agents[0].path), second = await window.aios.openClaude(snapshot.agents[1].path);
+          await window.aios.saveTool('claude'); const first = await window.aios.openClaude(snapshot.agents[0].path);
+          await window.aios.saveTool('codex'); const second = await window.aios.openClaude(snapshot.agents[1].path);
           if (!first.ok || !second.ok) throw Error('Ouverture des sessions de fermeture impossible');
           await window.aiosTerminal.open(first.session); await window.aiosTerminal.open(second.session);
           if (document.querySelectorAll('#terminalTabs button').length !== 2) throw Error('Deux onglets attendus');
-          document.querySelector('#terminalStop').click();
+          const dots = () => [...document.querySelectorAll('.terminal-open-dot')];
+          if (dots().length !== 2 || !dots().some(d => d.title.includes('Claude CLI')) || !dots().some(d => d.title.includes('Codex CLI'))) throw Error('Pastilles Claude/Codex absentes');
+          document.querySelector('#terminalHide').click(); go('files');
+          if (dots().length !== 2 || !document.querySelector('#terminalDock').hidden) throw Error('Pastilles perdues avec un terminal masqué ou la navigation');
+          document.querySelector('#terminalReopen').click();
+          await closeWithConfirmation(second.session.id);
           await waitFor(() => document.querySelectorAll('#terminalTabs button').length === 1, 'Onglet arrêté non retiré');
           if (window.aiosTerminal.activeSession()?.id !== first.session.id || document.querySelector('#terminalDock').hidden) throw Error('Session restante non sélectionnée');
+          if (dots().length !== 1 || !dots()[0].title.includes('Claude CLI')) throw Error('Pastille de la session arrêtée encore affichée');
           const replacement = await window.aios.openClaude(snapshot.agents[1].path); if (!replacement.ok) throw Error(replacement.error);
           await window.aiosTerminal.open(replacement.session);
           await window.aios.terminalInput(first.session.id, 'exit\\r');
           await waitFor(() => document.querySelectorAll('#terminalTabs button').length === 1, 'Sortie naturelle non retirée');
           if (window.aiosTerminal.activeSession()?.id !== replacement.session.id) throw Error('Fermeture en arrière-plan a changé la session active');
+          if (dots().length !== 1 || !dots()[0].title.includes('Codex CLI')) throw Error('Pastille non retirée après sortie naturelle');
           document.querySelector('#terminalExpand').click();
-          document.querySelector('#terminalStop').click();
+          await closeWithConfirmation(replacement.session.id);
           await waitFor(() => document.querySelector('#terminalDock').hidden, 'Dernier terminal encore affiché');
           if (!document.querySelector('#terminalReopen').hidden || document.querySelector('main').classList.contains('terminal-max') || window.aiosTerminal.activeSession() || document.querySelectorAll('#terminalTabs button').length) throw Error('État de terminal vide incomplet');
           await new Promise(r => setTimeout(r, 100));
           if (document.querySelectorAll('#terminalTabs button').length) throw Error('Onglet terminé réapparu');
+          if (dots().length) throw Error('Pastille affichée sans terminal ouvert');
           await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
-          return { stoppedTabRemoved: true, remainingSelected: true, backgroundExitRemoved: true, lastSessionHidden: true, expandedReset: true };
+          return { stoppedTabRemoved: true, remainingSelected: true, backgroundExitRemoved: true, lastSessionHidden: true, expandedReset: true, sidebarIndicators: true, hiddenPanelIndicators: true, claudeAndCodex: true };
         })()`);
+        terminals.write = normalWrite;
+        if (closureInputs.length !== 2 || closureInputs.some(input => !input.data.endsWith('\r') || !input.data.includes('sauvegarde les informations utiles')) || closureInputs[0].id === closureInputs[1].id) throw Error('Demandes de clôture incorrectes ou dupliquées');
+        cleanupReport.closureBeforeStop = true;
         console.log('AIOS_TERMINAL_CLEANUP ' + JSON.stringify(cleanupReport));
         const screenshotDir = path.join(process.cwd(), '.local');
         await mkdir(screenshotDir, { recursive: true });

@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { competencyDescription } from './competency-descriptions.mjs';
-import { decisionFields } from './decision-format.mjs';
+import { decisionFields, fingerprint } from './decision-format.mjs';
 import { readReceipts } from './decision-receipts.mjs';
 import { buildHealthReport } from './health.mjs';
 
@@ -56,11 +56,24 @@ export function parse(memory) {
     items.push({ kind, title, detail: row.cells.join(' · '), date: row.values.Date || '', file: 'capabilities.md', line: row.line, ...(kind === 'Autorisation / évaluation' ? decisionFields(memory['capabilities.md'], 'capabilities.md', row, capabilityRows) : {}) });
   }
   const mistakes = memory['mistakes.md'] || '';
-  for (const match of mistakes.matchAll(/^## (M\d+\s*[:：].*)(?:\r?\n)([\s\S]*?)(?=^## |$(?![\s\S]))/gm)) {
+  const mistakeBlocks = [...mistakes.matchAll(/^## (M\d+\s*[:：].*)(?:\r?\n)([\s\S]*?)(?=^## |$(?![\s\S]))/gm)];
+  const mistakeRows = mistakeBlocks.map(match => ({ section: 'Erreurs', line: mistakes.slice(0, match.index).split('\n').length, values: { '#': match[1].match(/^M\d+/)[0] } }));
+  for (const [index, match] of mistakeBlocks.entries()) {
     if (/exemple fictif/i.test(match[1])) continue;
     const status = match[2].match(/^Statut\s*:\s*[*`]*(ouverte|corrigée|résolue)\b/im)?.[1];
     if (status !== 'ouverte' && status !== 'corrigée') continue;
-    items.push({ kind: status === 'ouverte' ? 'Erreur ouverte' : 'Prévention à prouver', title: clean(match[1]), detail: status === 'ouverte' ? 'Incident déclaré ouvert. Consulter le contexte avant intervention.' : 'Incident corrigé ; la prévention reste à prouver sur un cas comparable.', date: '', file: 'mistakes.md', line: mistakes.slice(0, match.index).split('\n').length });
+    let fence = false; const recommendations = [];
+    for (const line of match[2].split(/\r?\n/)) {
+      if (/^\s*(?:```|~~~)/.test(line)) { fence = !fence; continue; }
+      if (fence) continue;
+      const field = line.match(/^\s*(?:\*\*)?Recommandation(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i);
+      if (field) recommendations.push(clean(field[1]));
+    }
+    const row = mistakeRows[index]; row.values.Recommandation = recommendations.length === 1 ? recommendations[0] : '';
+    const decision = recommendations.length ? decisionFields(mistakes, 'mistakes.md', row, mistakeRows) : {};
+    if (recommendations.length > 1) decision.acceptanceReason = 'Plusieurs recommandations dans cette erreur : acceptation ambiguë.';
+    if (decision.decisionKey) decision.decisionKey = fingerprint(JSON.stringify([decision.decisionKey, match[0]]));
+    items.push({ kind: status === 'ouverte' ? 'Erreur ouverte' : 'Prévention à prouver', title: clean(match[1]), detail: status === 'ouverte' ? 'Incident déclaré ouvert. Consulter le contexte avant intervention.' : 'Incident corrigé ; la prévention reste à prouver sur un cas comparable.', date: '', file: 'mistakes.md', line: row.line, ...decision });
   }
   const gradeRows = tables(memory['capabilities.md'] || '').filter(r => /Grades actuels/i.test(r.section));
   const grades = gradeRows.map(r => r.values);

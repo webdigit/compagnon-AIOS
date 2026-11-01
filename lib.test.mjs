@@ -5,6 +5,21 @@ import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+test('erreurs : seules les recommandations explicites et uniques peuvent être acceptées', () => {
+  const make = recommendation => `## M065 : Faux urgent\nStatut : ouverte\nRègle générée : R159.\n${recommendation}\n`;
+  const read = text => parse({ 'mistakes.md': text }).items[0];
+  assert.equal(read(make('')).decisionKey, undefined);
+  const text = make('**Recommandation :** Vérifier les preuves avant de qualifier.');
+  const item = read(text);
+  assert.equal(item.sourceId, 'M065'); assert.equal(item.file, 'mistakes.md'); assert.equal(item.line, 1);
+  assert.equal(item.recommendation, 'Vérifier les preuves avant de qualifier.'); assert.equal(item.acceptanceReason, '');
+  assert.notEqual(read(text.replace('Vérifier les preuves', 'Croiser les preuves')).decisionKey, item.decisionKey);
+  for (const value of ['aucune, il manque le contexte', 'sans objet']) assert.ok(read(make(`Recommandation : ${value}`)).acceptanceReason);
+  assert.ok(read(text + text).acceptanceReason);
+  assert.ok(read(make('Recommandation : Choisir A\nRecommandation : Choisir B')).acceptanceReason);
+  assert.equal(read(make('```markdown\nRecommandation : Exemple seulement\n```')).decisionKey, undefined);
+});
+
 test('décisions 0.42 : points chauds avec recommandation facultative et source repérable', () => {
   const legacy = '## Points chauds\n| # | Sujet | Attente | Type | Depuis |\n|---|---|---|---|---|\n| 7 | Quelle option ? | Opérateur | décision | 01/11/2026 |';
   const old = parse({ 'operational-state.md': legacy }).items[0];

@@ -1,5 +1,70 @@
 # Guide utilisateur — Compagnon AIOS
 
+Sur le Bureau, les compteurs **Décisions explicites**, **Erreurs ouvertes** et **Suivis de
+prévention** ouvrent directement la liste filtrée dans Interventions. La recherche précédente
+est effacée pour montrer tous les éléments de la catégorie, dans le périmètre affiché. Les
+décisions ayant déjà un accord enregistré sont exclues du compteur et du raccourci « en attente » ;
+elles restent consultables avec les filtres ordinaires. Les décisions incluent les demandes
+d’autorisation et d’évaluation. Les compteurs à zéro ouvrent une liste vide.
+
+## Contrôle après mise à jour et dossier de soins
+
+Le lancement d’une mise à jour par AIOS conserve sa version cible et une empreinte du noyau
+local et des points d’entrée CLAUDE.md, AGENTS.md et GEMINI.md lisibles avant ouverture du CLI.
+Dès que la version cible ou une version supérieure est relue, un contrôle des fichiers et
+marqueurs s’ajoute automatiquement au **Dossier de soins**, dans Docteur, sous chaque compagnon.
+Il compare les constats avant/après et signale les fichiers personnels disparus, illisibles,
+inchangés ou modifiés. Une modification n’est pas une perte prouvée : son contenu reste à relire.
+Ce contrôle limité ne garantit ni la conservation de toutes les personnalisations ni une migration complète.
+
+Le dossier conserve jusqu’à 200 événements par compagnon : contrôles dont le résultat change,
+demandes de correctif, suivi des mises à jour et validations déclarées. **Consigner une validation
+donnée dans le CLI** permet de noter le correctif effectivement approuvé et ses limites. Ce bouton
+ne transmet aucun accord au CLI et ne déclare aucune application. Les propositions et accords
+échangés directement avec le CLI ne sont pas récupérés automatiquement. Les résultats suivants
+restent des observations des fichiers, sans attribuer leur changement à une action particulière.
+
+Ces données restent dans AIOS : `.local/doctor-state.json` en développement, et `doctor-state.json`
+dans les données utilisateur de l’application installée. Aucun fichier des compagnons n’est
+modifié par ce suivi. Un journal illisible est signalé et conservé sans réinitialisation automatique.
+Le suivi couvre les mises à jour lancées à partir de cette version d’AIOS, sans reconstituer le passé.
+
+Après un clic sur **Mettre à jour**, un indicateur tourne sur la fiche et dans les réglages du
+compagnon jusqu’à la relecture d’une version égale ou supérieure à la cible affichée. Ce suivi
+reste conservé après navigation ou redémarrage. Il représente l’attente de la version, y compris
+pendant la validation du plan ; il ne prouve pas que le CLI travaille. La version est relue toutes
+les 15 secondes ou avec **Actualiser**. Une ouverture de CLI échouée ne démarre pas ce suivi.
+
+## Demander un correctif au Docteur
+
+Sur une anomalie confirmée, **Proposer un correctif avec l’IA** revérifie le constat et affiche
+la demande avant transmission. **Demander le correctif au CLI** ouvre le CLI choisi dans le
+dossier du compagnon. L’IA doit examiner le problème et présenter les changements, sans écrire,
+puis attendre votre accord avant application. AIOS ne produit pas lui-même un correctif validé.
+Si une session existe déjà, copiez la demande puis envoyez-la quand le CLI attend un message.
+Après application et vérification par l’agent, actualisez le Docteur pour contrôler le résultat.
+Une anomalie disparue ou modifiée depuis la prévisualisation doit être examinée à nouveau.
+
+## Recommandation dans une erreur
+
+La modale d’une erreur affiche sa recommandation explicite et permet de l’accepter et de la
+transmettre au CLI avec le récapitulatif habituel. Le champ reconnu dans le bloc de l’erreur est
+une ligne `Recommandation : texte`, éventuellement avec le libellé en gras. Une règle générée
+n’est pas assimilée à une recommandation. Une recommandation absente, ambiguë, « aucune… » ou
+« sans objet » ne propose pas d’acceptation. AIOS conserve le reçu d’accord ; il ne réécrit pas
+l’erreur. Un nouveau CLI reçoit le message au démarrage ; dans une session existante, le message
+est préparé à côté du terminal pour être envoyé manuellement. L’exécution reste à vérifier.
+
+## Clôturer un terminal
+
+Le bouton **Clôturer la session** affiche une demande de sauvegarde et de bilan. Vérifiez que
+le CLI attend un message, sans saisie en cours, puis cliquez sur **Envoyer la demande de clôture**.
+Le terminal reste ouvert pendant le travail de l’agent. Après avoir vérifié son compte rendu
+et les éventuels échecs de sauvegarde, cochez la confirmation et cliquez sur
+**Arrêter le terminal après clôture**. AIOS ne déduit pas automatiquement que les sauvegardes
+sont terminées. **Revenir au terminal** permet de poursuivre les échanges sans arrêter le processus.
+Cette procédure concerne le bouton du terminal, pas la fermeture de l’application ou une panne.
+
 Le prototype actuel offre une consultation en lecture seule, en application de bureau Electron ou dans le navigateur. Son lancement est décrit dans le README. La version portable Windows se lance avec `Compagnon-AIOS.exe` et ne nécessite pas Node.js installé séparément. Sélectionner un agent à gauche, filtrer la file par type ou rechercher un terme ; « Consulter la source » affiche le fichier brut. Le bouton Actualiser et une relecture toutes les 15 secondes permettent de suivre les modifications locales.
 
 Certaines sections décrivent encore le fonctionnement cible. Le prototype permet de consulter les sources, ouvrir un CLI, préparer une mise à jour et enregistrer un accord explicite. L'installation de graines et l'exécution des actions restent à développer.
@@ -24,9 +89,10 @@ périmètre d'AIOS. Des rôles de pilote contradictoires sont signalés comme d�
 
 Les constats partagés regroupent les compagnons distincts : ils suggèrent des sujets à étudier,
 pas une cause commune déjà prouvée. Un bilan sans écart ne certifie pas le comportement du modèle,
-le chargement des instructions ou la conformité générale. Ce docteur ne lance aucune IA, ne
-corrige aucun fichier et ne publie aucune donnée. Les corrections assistées et les remontées vers
-le gabarit restent à développer.
+le chargement des instructions ou la conformité générale. Le diagnostic ne lance aucune IA et
+ne corrige aucun fichier. Une anomalie confirmée permet de demander une proposition au CLI,
+sur action explicite de l’opérateur ; son application se valide dans cette session. Les remontées
+vers le gabarit restent à développer et aucune donnée n’est publiée par le diagnostic.
 
 Le Bureau affiche les compagnons et leurs points à suivre. Cliquer sur une carte ou un nom dans la barre latérale ouvre sa vue de consultation et renseigne l’inspecteur. Interventions rassemble la liste filtrable ; cliquer sur une ligne ouvre le texte original. Dossiers donne accès aux fichiers sources. Les modules marqués « À venir » présentent uniquement les fonctionnalités envisagées : ils ne modifient aucun fichier.
 

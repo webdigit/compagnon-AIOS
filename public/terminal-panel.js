@@ -16,12 +16,52 @@
     const s = sessions.get(active); if (!s) return;
     try { s.fit.fit(); } catch { /* waiting for a visible layout */ }
   };
-  const stop = control('Arrêter la session', 'terminalStop', async () => {
+  const stop = control('Clôturer la session', 'terminalStop', () => {
     const s = sessions.get(active); if (!s?.running) return;
-    stop.disabled = true; s.running = false;
-    try { await window.aios.terminalStop(s.id); closeSession(s.id); }
-    catch { if (sessions.has(s.id)) { s.running = true; status.textContent = 'Impossible d’arrêter la session.'; stop.disabled = false; } }
+    closure.dataset.sessionId = s.id; closure.hidden = false;
+    ready.checked = false; finished.checked = false; closureStatus.textContent = '';
+    renderClosure(); fit();
   });
+  const closure = document.createElement('section'); closure.id = 'terminalClosure'; closure.className = 'decision-composer'; closure.hidden = true;
+  const closureText = document.createElement('p'); closureText.textContent = 'Envoyez la demande au CLI, attendez son compte rendu de clôture, puis confirmez la fin avant d’arrêter le terminal. AIOS ne peut pas vérifier que l’agent a terminé ses sauvegardes.';
+  const closurePrompt = document.createElement('textarea'); closurePrompt.readOnly = true; closurePrompt.rows = 3;
+  closurePrompt.setAttribute('aria-label', 'Demande de clôture à envoyer');
+  closurePrompt.value = 'Clôture cette session selon les consignes de ce compagnon : sauvegarde les informations utiles et l’état du travail dans les fichiers prévus, signale les tâches en suspens et les éventuels échecs de sauvegarde, puis confirme explicitement que la clôture est terminée. N’entreprends aucune nouvelle tâche et attends ma confirmation avant de quitter.';
+  const ready = document.createElement('input'); ready.type = 'checkbox'; ready.id = 'terminalClosureReady';
+  const readyLabel = document.createElement('label'); readyLabel.append(ready, ' Le CLI attend un message, sans saisie en cours (pas une invite PowerShell ou shell).');
+  const finished = document.createElement('input'); finished.type = 'checkbox'; finished.id = 'terminalClosureFinished';
+  const finishedLabel = document.createElement('label'); finishedLabel.append(finished, ' J’ai vérifié le compte rendu : la clôture et les sauvegardes sont terminées.');
+  const closureStatus = document.createElement('p'); closureStatus.setAttribute('role', 'status');
+  const sendClosure = control('Envoyer la demande de clôture', 'terminalClosureSend', async () => {
+    const s = sessions.get(closure.dataset.sessionId);
+    if (!s?.running || s.id !== active || !ready.checked || s.closureRequested || s.closureBusy) return;
+    s.closureBusy = true; renderClosure();
+    try {
+      await window.aios.terminalInput(s.id, closurePrompt.value + '\r');
+      s.closureRequested = true;
+      if (closure.dataset.sessionId === s.id) closureStatus.textContent = 'Demande envoyée. Attendez la réponse de l’agent et vérifiez les sauvegardes avant de confirmer.';
+    } catch { if (closure.dataset.sessionId === s.id) closureStatus.textContent = 'Envoi non confirmé. Vérifiez le terminal avant de réessayer.'; }
+    finally { s.closureBusy = false; renderClosure(); refresh(); fit(); }
+  });
+  const finishClosure = control('Arrêter le terminal après clôture', 'terminalClosureStop', async () => {
+    const s = sessions.get(closure.dataset.sessionId);
+    if (!s?.running || s.id !== active || !s.closureRequested || !finished.checked || s.closureBusy) return;
+    s.closureBusy = true; renderClosure();
+    try { await window.aios.terminalStop(s.id); closeSession(s.id); }
+    catch { if (closure.dataset.sessionId === s.id) closureStatus.textContent = 'Impossible d’arrêter le terminal. Vous pouvez réessayer.'; }
+    finally { s.closureBusy = false; renderClosure(); }
+  });
+  const hideClosure = control('Revenir au terminal', 'terminalClosureHide', () => { closure.hidden = true; fit(); sessions.get(active)?.term.focus(); });
+  ready.onchange = finished.onchange = () => renderClosure();
+  function renderClosure() {
+    const s = sessions.get(closure.dataset.sessionId);
+    if (!s?.running || s.id !== active) { closure.hidden = true; return; }
+    readyLabel.hidden = !!s.closureRequested; sendClosure.hidden = !!s.closureRequested;
+    finishedLabel.hidden = !s.closureRequested; finishClosure.hidden = !s.closureRequested;
+    sendClosure.disabled = !ready.checked || !!s.closureBusy;
+    finishClosure.disabled = !finished.checked || !!s.closureBusy;
+  }
+  closure.append(closureText, closurePrompt, readyLabel, sendClosure, finishedLabel, finishClosure, closureStatus, hideClosure);
   const expand = control('Agrandir', 'terminalExpand', () => { main.classList.toggle('terminal-max'); expand.textContent = main.classList.contains('terminal-max') ? 'Réduire' : 'Agrandir'; fit(); });
   const hide = control('Masquer', 'terminalHide', () => { dock.hidden = true; main.classList.remove('terminal-max'); expand.textContent = 'Agrandir'; });
   header.append(title, replyPicker, status, stop, expand, hide);
@@ -70,7 +110,7 @@
     catch (e) { status.textContent = e.message; }
     finally { replyPreparing = false; refreshReplyPicker(); }
   };
-  dock.append(header, tabs, composer, hosts); main.append(dock);
+  dock.append(header, tabs, closure, composer, hosts); main.append(dock);
   function renderComposer() {
     const entries = [...prepared.entries()].filter(([, d]) => d.session.id === active);
     composer.hidden = !entries.length;
@@ -116,8 +156,11 @@
     title.textContent = s ? `TERMINAL · ${s.toolName || 'CLI'}` : 'TERMINAL IA';
     status.textContent = s ? s.running ? 'Session en cours' : `Session terminée${s.exitCode == null ? '' : ` · code ${s.exitCode}`}` : '';
     stop.disabled = !s?.running;
+    stop.textContent = s?.closureRequested ? 'Finaliser la clôture' : 'Clôturer la session';
+    renderClosure();
     renderComposer();
     refreshReplyPicker();
+    window.dispatchEvent(new Event('aios-terminal-sessions-changed'));
   }
   function show(id) {
     if (!sessions.has(id)) return;
@@ -191,5 +234,6 @@
     for (const s of sessions.values()) if (s.directory === directory && s.name !== name) { s.name = name; changed = true; }
     if (changed) refresh();
   }
-  window.aiosTerminal = Object.freeze({ open, prepareDecision, prepareReply, setDecisions, renameAgent, activeSession: () => active ? { id: active } : null });
+  const runningSessions = () => [...sessions.values()].filter(s => s.running).map(s => ({ id: s.id, directory: s.directory, provider: s.provider, toolName: s.toolName }));
+  window.aiosTerminal = Object.freeze({ open, prepareDecision, prepareReply, setDecisions, renameAgent, runningSessions, activeSession: () => active ? { id: active } : null });
 })();
