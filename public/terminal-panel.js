@@ -75,11 +75,24 @@
         ? await window.aios.copyDecisionReply(delivery.directory, delivery.decisionKey, delivery.revision, delivery.message)
         : await window.aios.copyDecisionMessage(delivery.directory, delivery.decisionKey, delivery.revision);
       if (!result.ok) throw Error(result.error);
-      const text = (delivery.kind === 'reply' ? delivery.message : result.message).replace(/\s*\n\s*/g, ' ').trim();
-      await window.aios.terminalInput(delivery.session.id, text + '\r');
-      if (key === selectedPrepared) copyStatus.textContent = delivery.kind === 'reply' ? 'Réponse envoyée dans le terminal. Aucun accord enregistré.' : 'Message envoyé dans le terminal. L’accord était déjà enregistré.';
+      const text = delivery.kind === 'reply'
+        ? delivery.message.replace(/\s*\n\s*/g, ' ').trim() + '\r'
+        : `\x1b[200~${result.message.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim()}\x1b[201~\r`;
+      if (delivery.kind !== 'reply') {
+        prepared.delete(key);
+        if (selectedPrepared === key) selectedPrepared = null;
+        copyStatus.textContent = '';
+        renderComposer();
+        fit();
+        await new Promise(r => setTimeout(r, 150));
+      }
+      await window.aios.terminalInput(delivery.session.id, text);
       sessions.get(delivery.session.id)?.term.focus();
-    } catch (e) { if (key === selectedPrepared) copyStatus.textContent = e.message; }
+      if (delivery.kind === 'reply' && key === selectedPrepared) copyStatus.textContent = 'Réponse envoyée dans le terminal. Aucun accord enregistré.';
+    } catch (e) {
+      if (delivery.kind !== 'reply' && !prepared.has(key)) { prepared.set(key, delivery); selectedPrepared = key; renderComposer(); fit(); }
+      if (key === selectedPrepared) copyStatus.textContent = e.message;
+    }
     finally { if (prepared.get(key)) copy.disabled = !prepared.get(key).message?.trim(); }
   });
   const dismiss = control('Masquer ce message', 'decisionDismissMessage', () => { prepared.delete(selectedPrepared); selectedPrepared = null; renderComposer(); fit(); });

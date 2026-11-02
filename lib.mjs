@@ -73,7 +73,7 @@ export function parse(memory) {
     const decision = recommendations.length ? decisionFields(mistakes, 'mistakes.md', row, mistakeRows) : {};
     if (recommendations.length > 1) decision.acceptanceReason = 'Plusieurs recommandations dans cette erreur : acceptation ambiguë.';
     if (decision.decisionKey) decision.decisionKey = fingerprint(JSON.stringify([decision.decisionKey, match[0]]));
-    items.push({ kind: status === 'ouverte' ? 'Erreur ouverte' : 'Prévention à prouver', title: clean(match[1]), detail: status === 'ouverte' ? 'Incident déclaré ouvert. Consulter le contexte avant intervention.' : 'Incident corrigé ; la prévention reste à prouver sur un cas comparable.', date: '', file: 'mistakes.md', line: row.line, ...decision });
+    items.push({ kind: status === 'ouverte' ? 'Erreur ouverte' : 'Prévention à prouver', title: clean(match[1]), detail: status === 'ouverte' ? 'Incident déclaré ouvert. Consulter le contexte avant intervention.' : 'Incident corrigé ; la prévention reste à prouver sur un cas comparable.', date: '', file: 'mistakes.md', line: row.line, sourceId: row.values['#'], ...decision });
   }
   const gradeRows = tables(memory['capabilities.md'] || '').filter(r => /Grades actuels/i.test(r.section));
   const grades = gradeRows.map(r => r.values);

@@ -25,10 +25,10 @@ async function createWindow() {
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
   const { createDoctorCare } = await import('../doctor-care.mjs');
   const doctor = createDoctorCare(smoke ? `${configFile}.doctor.json` : app.isPackaged ? path.join(app.getPath('userData'), 'doctor-state.json') : path.join(base, '.local', 'doctor-state.json'));
-  let lastDecisionPrompt = null, lastHealthPrompt = null;
+  let lastDecisionPrompt = null, lastHealthPrompt = null, lastMistakePrompt = null;
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
-  }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
+  }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; if (mode === 'mistake') lastMistakePrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
   let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
@@ -100,6 +100,27 @@ async function createWindow() {
   };
   const { prepareDecisionReply, validateReplyText } = await import('../decision-replies.mjs');
   const { prepareHealthRepair } = await import('../health-repair.mjs');
+  const { prepareMistakeProposal } = await import('../mistake-proposal.mjs');
+  ipcMain.handle('aios:mistake-proposal', async (event, action, directory, sourceId, revision) => {
+    checkSender(event);
+    if (!['preview', 'start', 'copy'].includes(action)) return { ok: false, error: 'Action inconnue.' };
+    if (action === 'start' && openingClaude) return { ok: false, error: 'Une ouverture de terminal est en cours.' };
+    if (action === 'start') openingClaude = true;
+    try {
+      const agent = decisionAgent(directory);
+      if (action !== 'preview' && !/^[a-f0-9]{64}$/.test(revision || '')) throw Error('Prévisualisez l’erreur avant de continuer.');
+      const proposal = await prepareMistakeProposal([...roots], agent.path, sourceId, action === 'preview' ? undefined : revision);
+      if (action === 'preview') return { ok: true, proposal };
+      if (action === 'copy') { clipboard.writeText(proposal.message); return { ok: true }; }
+      let session = terminals.findRunning(agent.path);
+      if (session) return { ok: true, proposal, session, prepared: true };
+      const tools = await checkTools(), provider = preferredTool || tools.find(t => t.available && t.supported)?.id;
+      if (!tools.some(t => t.id === provider && t.available && t.supported)) throw Error('Choisissez un CLI disponible dans Réglages.');
+      session = await terminals.start(agent, 'mistake', proposal.message, provider);
+      return { ok: true, proposal, session, prepared: !!session.reused };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { if (action === 'start') openingClaude = false; }
+  });
   ipcMain.handle('aios:health-repair', async (event, action, directory, id, revision) => {
     checkSender(event);
     if (!['preview', 'start', 'copy'].includes(action)) return { ok: false, error: 'Action inconnue.' };
@@ -158,7 +179,7 @@ async function createWindow() {
     checkSender(event);
     try {
       const agent = decisionAgent(directory), decision = await previewDecision(agent.path, key, revision);
-      return { ok: true, decision: { ...decision, message: decisionMessage(decision.existing), terminalSession: terminals.findRunning(agent.path) } };
+      return { ok: true, decision: { ...decision, message: decisionMessage(decision.existing, decision), terminalSession: terminals.findRunning(agent.path) } };
     } catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('aios:transmit-decision', async (event, directory, key, revision) => {
@@ -485,6 +506,9 @@ async function createWindow() {
         })()`);
         const { readdir, readFile } = require('node:fs/promises');
         if ((await readdir(approvalMemory)).length !== 2) throw Error('La prévisualisation a écrit dans la mémoire');
+        const agreementWrites = [];
+        const writeBeforeAgreement = terminals.write.bind(terminals);
+        terminals.write = (id, data) => { if (typeof data === 'string' && data.includes('Reçu local :')) agreementWrites.push(data); return writeBeforeAgreement(id, data); };
         const approvalReport = await window.webContents.executeJavaScript(`(async () => {
           document.querySelector('#decisionConfirm').click();
           while (!document.querySelector('#decisionFeedback').textContent.includes('Accord enregistré')) {
@@ -565,16 +589,16 @@ async function createWindow() {
           preparedPicker.value = replyEntry.value; preparedPicker.dispatchEvent(new Event('change'));
           if (document.querySelector('#decisionComposer textarea').value !== editedReply) throw Error('Modification du brouillon perdue');
           const untouched = await window.aios.terminalState(existing.session.id);
-          if (untouched.output.includes('Un accord explicite vient')) throw Error('Message injecté dans la session existante');
+          if (untouched.output.includes('Reçu local :')) throw Error('Message injecté dans la session existante');
           const agreementEntry = [...preparedPicker.options].find(o => !o.value.includes(':reply:'));
           if (!agreementEntry) throw Error('Accord absent du panneau');
           preparedPicker.value = agreementEntry.value; preparedPicker.dispatchEvent(new Event('change'));
           const agreementText = document.querySelector('#decisionComposer textarea');
-          if (!agreementText.readOnly || !agreementText.value.includes('Un accord explicite vient') || document.querySelector('#decisionCopyMessage').textContent !== 'Envoyer dans le terminal') throw Error('Accord non prêt à être envoyé');
+          if (!agreementText.readOnly || !agreementText.value.includes('j’accepte la recommandation suivante') || !agreementText.value.includes('Reçu local :') || document.querySelector('#decisionCopyMessage').textContent !== 'Envoyer dans le terminal') throw Error('Accord non prêt à être envoyé');
           document.querySelector('#decisionCopyMessage').click();
-          let agreementSent = false;
-          for (let n = 0; n < 150; n++) { if ((await window.aios.terminalState(existing.session.id)).output.includes('Un accord explicite vient')) { agreementSent = true; break; } await new Promise(r => setTimeout(r, 30)); }
-          if (!agreementSent) throw Error('Accord non écrit dans le terminal');
+          for (let n = 0; n < 80 && [...preparedPicker.options].some(o => !o.value.includes(':reply:')); n++) await new Promise(r => setTimeout(r, 30));
+          await new Promise(r => setTimeout(r, 250));
+          if ([...preparedPicker.options].some(o => !o.value.includes(':reply:'))) throw Error('Accord encore affiché après envoi');
           await window.aios.terminalStop(existing.session.id);
           document.querySelector('.transmit-decision').click();
           await waitFor(() => !document.querySelector('#decisionTransmit').disabled, 'Ouverture de transmission');
@@ -588,6 +612,9 @@ async function createWindow() {
           await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
           return { previewReadOnly: true, confirmed: true, persisted: true, outOfScopeDenied: true, existingSessionPrepared: true, agreementSent: true, newSessionStarted: true, companionRenamed: true, nameReset: true, liveTerminalRenamed: true, updateFromCompanionSettings: true, replyOptions: 3, editableReplyPreserved: true };
         })()`);
+        terminals.write = writeBeforeAgreement;
+        const agreementPaste = agreementWrites[0] || '';
+        if (agreementWrites.length !== 1 || !agreementPaste.startsWith('\x1b[200~') || !agreementPaste.includes('j’accepte la recommandation suivante : Choisir lundi pour préparer.') || !agreementPaste.includes('Reçu local :') || !agreementPaste.endsWith('\x1b[201~\r')) throw Error('Accord non écrit dans le terminal');
         if (!lastDecisionPrompt?.includes('ai-memory/decisions-operateur-aios/')) throw Error('Message non transmis comme prompt initial');
         if (await readFile(path.join(approvalMemory, 'report.md'), 'utf8') !== approvalText) throw Error('Source modifiée par l’accord');
         if (await readFile(path.join(approvalMemory, 'VERSION.md'), 'utf8') !== approvalVersion) throw Error('Le CLI simulé a modifié la version');
@@ -615,9 +642,21 @@ async function createWindow() {
           const absent = agent.items.find(i => i.title.startsWith('M066')); source(agent, 'mistakes.md', absent.line);
           if (document.querySelector('#sourceAcceptRecommendation')) throw Error('Recommandation inventée ou bouton précédent conservé');
           document.querySelector('#source').close();
+          const plain = [...document.querySelectorAll('article.decision-item')].find(row => row.textContent.includes('M066'));
+          const covered = [...document.querySelectorAll('article.decision-item')].find(row => row.textContent.includes('M065'));
+          if (!plain?.querySelector('.mistake-analysis')) throw Error('Analyse absente pour une erreur sans recommandation');
+          if (covered?.querySelector('.mistake-analysis')) throw Error('Analyse proposée alors qu’une recommandation existe');
+          plain.querySelector('.mistake-analysis').click();
+          await waitFor(() => document.querySelector('#mistakeAnalysisPrompt')?.value.includes('M066') && document.querySelector('#mistakeAnalysisPrompt').value.includes('R159') && !document.querySelector('#mistakeAnalysisStart').disabled, 'Demande d’analyse absente');
+          document.querySelector('#mistakeAnalysisStart').click();
+          await waitFor(() => window.aiosTerminal.activeSession(), 'CLI d’analyse absent');
+          const analysis = await window.aios.terminalState(window.aiosTerminal.activeSession().id);
+          if (!analysis.running || analysis.mode !== 'mistake') throw Error('Session d’analyse absente');
+          await window.aios.terminalStop(analysis.id);
           await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
           return { modalRecommendation: true, acceptedAndTransmitted: true, existingReceipt: true, noInventedRecommendation: true };
         })()`);
+        if (!lastMistakePrompt?.includes('## M066') || !lastMistakePrompt.includes('R159') || !lastMistakePrompt.includes('Sans aucune écriture')) throw Error('Analyse non transmise comme prompt initial');
         if (await readFile(path.join(approvalMemory, 'mistakes.md'), 'utf8') !== mistakeText) throw Error('Fichier des erreurs modifié');
         console.log('AIOS_MISTAKE_APPROVAL ' + JSON.stringify(mistakeReport));
         await writeFile(path.join(approvalMemory, 'VERSION.md'), approvalVersion.replace('0.40.0', '0.41.0'));

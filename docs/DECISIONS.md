@@ -72,14 +72,16 @@ au terminal**, sans créer un second reçu. La source est revérifiée avant cha
 
 Sans session active pour cet agent, AIOS ouvre le CLI sélectionné dans son dossier et lui passe le
 message comme argument initial, par le même mécanisme de données que les mises à jour. Le message
-référence le reçu, demande de vérifier l'actualité de la décision et son intégration unique dans le
-journal, puis distingue prise en compte et exécution. Aucun mode de contournement des permissions
+commence par le point et la recommandation acceptée, référence le reçu, puis demande de vérifier
+l'actualité de la décision. S'il est déjà journalisé, l'agent répond à la recommandation au lieu de
+la reprendre. Il distingue prise en compte et exécution. Aucun mode de contournement des permissions
 n'est ajouté. Un échec d'ouverture ne supprime pas l'accord et permet une tentative ultérieure.
 
 Avec une session active, AIOS n'a aucune preuve qu'elle attend une consigne du CLI : le processus
 peut travailler ou afficher une invite shell. Ouvrir le panneau n'écrit donc rien dans la session.
 Le message s'affiche à côté du terminal. **Envoyer dans le terminal** revérifie la source, puis
-écrit le message dans cette session. L'opérateur vérifie d'abord que le CLI attend une consigne.
+écrit le message dans cette session et retire ce message du panneau, comme **Masquer ce message**.
+L'opérateur vérifie d'abord que le CLI attend une consigne.
 Plusieurs messages préparés pour la même session restent sélectionnables. Masquer le message
 n'efface pas le reçu.
 

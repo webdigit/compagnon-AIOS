@@ -56,6 +56,10 @@ n’est pas assimilée à une recommandation. Une recommandation absente, ambigu
 l’erreur. Un nouveau CLI reçoit le message au démarrage. Dans une session existante, le message
 est préparé à côté du terminal : **Envoyer dans le terminal** l’écrit dans cette session. L’exécution reste à vérifier.
 
+Lorsqu’aucune recommandation utilisable n’est écrite, **Analyser dans le CLI** demande à l’IA
+de proposer un traitement à partir du bloc de l’erreur. Cette demande n’écrit rien et ne vaut pas
+accord. Une recommandation déjà écrite reste le traitement : le bouton d’analyse ne s’affiche pas.
+
 ## Clôturer un terminal
 
 Le bouton **Clôturer la session** écrit directement dans le terminal la demande de sauvegarde
@@ -81,8 +85,9 @@ ligne, la raison et, quand il est disponible, un extrait. Les fichiers déjà co
 ouverts dans la visionneuse ; pour les autres, **Voir le constat** présente seulement le relevé,
 pas le fichier complet.
 
-Ce premier profil couvre les formats déclarés 0.41 et 0.42 : fichiers de base attendus, marqueurs
-finaux, identifiants répétés et recommandations non renseignées. Les rapports, paires et équipes
+Le Docteur lit la version déclarée dans `VERSION.md` et applique le profil de cette version.
+Les formats 0.41, 0.42 et 0.43 ont un profil : fichiers de base attendus, marqueurs
+finaux, identifiants répétés et recommandations non renseignées. La 0.43 attend aussi `noyau/recollage.md`. Un fichier présent à la racine du compagnon n’est pas signalé comme absent. Une version sans profil reste à examiner, sans reprendre les règles d'une autre version. Les rapports, paires et équipes
 restent facultatifs. Une attente ou une recommandation explicite « aucune… » ne compte pas comme
 recommandation manquante ; une ancienne version n'est pas déclarée non conforme aux règles d'une
 version nouvelle. Les liens non reconnus sont à examiner, car leur dossier peut être hors du
@@ -226,10 +231,11 @@ La graine doit contenir `noyau/accords-operateur.md` et son déclencheur pour la
 L'agent vérifie le reçu et son adéquation à la décision actuelle avant de journaliser l'accord et de mettre à jour la source. Une action externe exige toujours le périmètre et les autorisations adéquats. Le bouton ne déclenche pas automatiquement l'action recommandée.
 
 Dans le récapitulatif, **Accepter seulement** conserve l'accord sans terminal. **Accepter et
-transmettre au terminal** ouvre le CLI choisi avec le message présenté, qui demande de vérifier
-et prendre en compte l'accord. Si une session existe déjà, AIOS prépare le message à côté de ce
+transmettre au terminal** ouvre le CLI choisi avec le message présenté. Ce message cite le point
+et la recommandation acceptée, puis demande de vérifier et prendre en compte l'accord. Si une session existe déjà, AIOS prépare le message à côté de ce
 terminal sans l'envoyer tout seul. Vérifier que le CLI attend une consigne, puis cliquer sur
-**Envoyer dans le terminal**. Ne pas l'envoyer dans une invite shell.
+**Envoyer dans le terminal**. Le message part dans la session et le panneau de cet accord se ferme.
+Ne pas l'envoyer dans une invite shell.
 Une ouverture échouée laisse l'accord enregistré ; **Transmettre l'accord au terminal** permet de
 réessayer depuis la décision. Un CLI ouvert n'est pas une prise en compte confirmée par le modèle.
 

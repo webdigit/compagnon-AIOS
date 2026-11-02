@@ -275,6 +275,7 @@ const modules = [
   { id: 'health', icon: '✚', name: 'Docteur', description: 'Bilan de santé : contrôles factuels des fichiers et déclarations, sans correction automatique.' }
 ];
 function go(next, agent = '') { view = next; selected = agent; render(); document.querySelector('.content-scroll').scrollTop = 0; }
+const mistakeNeedsAnalysis = item => item?.file === 'mistakes.md' && /Erreur ouverte|Prévention/.test(item.kind) && !(item.recommendation && !item.acceptanceReason);
 const sourceRecommendation = el('section'); sourceRecommendation.id = 'sourceRecommendation'; $('sourceText').before(sourceRecommendation);
 function source(agent, file, line) {
   $('sourceTitle').textContent = `${agent.name} · ${file}${line ? ` · ligne ${line}` : ''}`;
@@ -291,7 +292,10 @@ function source(agent, file, line) {
       }, 'accept-recommendation');
       action.id = 'sourceAcceptRecommendation'; sourceRecommendation.append(action);
     } else if (item.acceptanceReason) sourceRecommendation.append(el('p', item.acceptanceReason, 'muted'));
-  } else if (file === 'mistakes.md' && item) sourceRecommendation.append(el('p', item.acceptanceReason || 'Aucune recommandation explicite à accepter pour cette erreur.', 'muted'));
+  } else if (file === 'mistakes.md' && item) {
+    sourceRecommendation.append(el('p', item.acceptanceReason || 'Aucune recommandation explicite à accepter pour cette erreur.', 'muted'));
+    if (mistakeNeedsAnalysis(item)) sourceRecommendation.append(button('Analyser dans le CLI', () => { $('source').close(); reviewMistakeProposal(item); }, 'mistake-analysis'));
+  }
   $('source').showModal(); $('sourceText').scrollTop = line ? Math.max(0, (line - 5) * 21) : 0;
 }
 function fileButtons(agent, parent) {
@@ -452,6 +456,55 @@ async function reviewHealthRepair(agent, finding) {
     context.textContent = `${agent.name} · ${proposal.finding.title} · ${proposal.finding.file}`;
     const canLaunch = !!activeTool() || window.aiosTerminal?.runningSessions?.().some(s => s.directory === agent.path);
     feedback.textContent = canLaunch ? 'Anomalie toujours confirmée. Vérifiez la demande avant de la transmettre.' : 'Choisissez un CLI disponible dans Réglages pour demander le correctif.'; start.disabled = !canLaunch;
+  } catch (e) { if (modal.open) feedback.textContent = e.message; }
+}
+async function reviewMistakeProposal(item) {
+  if (document.getElementById('mistakeAnalysis')) return;
+  const modal = el('dialog'); modal.id = 'mistakeAnalysis'; modal.setAttribute('aria-labelledby', 'mistakeAnalysisTitle');
+  const heading = el('h2', 'Analyser l’erreur dans le CLI'); heading.id = 'mistakeAnalysisTitle';
+  const context = el('p', `${item.agent.name} · ${item.title}`);
+  const prompt = el('textarea'); prompt.id = 'mistakeAnalysisPrompt'; prompt.readOnly = true; prompt.rows = 9; prompt.style.width = '100%'; prompt.setAttribute('aria-label', 'Demande d’analyse pour le CLI');
+  const feedback = el('p', 'Relecture de l’erreur sur le disque…'); feedback.setAttribute('role', 'status');
+  const close = button('Fermer', () => modal.close());
+  const start = button('Demander l’analyse au CLI', async () => {
+    if (working || !proposal) return;
+    working = true; start.disabled = true; close.disabled = true; feedback.textContent = 'Relecture et ouverture du CLI…';
+    try {
+      const result = await window.aios.startMistakeProposal(item.agent.path, item.sourceId, proposal.revision);
+      if (!result.ok) throw Error(result.error);
+      await window.aiosTerminal.open(result.session);
+      if (result.prepared) {
+        start.hidden = true; copy.hidden = false;
+        feedback.textContent = 'Une session existe déjà. Copiez la demande, puis envoyez-la quand le CLI attend votre message. Aucun texte n’a été envoyé automatiquement.';
+      } else modal.close();
+    } catch (e) { feedback.textContent = e.message; }
+    finally { working = false; start.disabled = false; close.disabled = false; }
+  });
+  start.id = 'mistakeAnalysisStart'; start.disabled = true;
+  const copy = button('Copier la demande et revenir au terminal', async () => {
+    if (working || !proposal) return;
+    working = true; copy.disabled = true; close.disabled = true;
+    try {
+      const result = await window.aios.copyMistakeProposal(item.agent.path, item.sourceId, proposal.revision);
+      if (!result.ok) throw Error(result.error);
+      modal.close();
+    } catch (e) { feedback.textContent = e.message; }
+    finally { working = false; copy.disabled = false; close.disabled = false; }
+  });
+  copy.hidden = true;
+  const actions = el('div', undefined, 'settings-actions'); actions.append(close, start, copy);
+  modal.append(heading, context, el('p', 'L’IA proposera un traitement dans le terminal. Vous pourrez l’écrire dans l’erreur après votre accord. Cette ouverture n’autorise aucune modification.', 'notice'), prompt, feedback, actions);
+  let proposal = null, working = false;
+  modal.addEventListener('cancel', event => { if (working) event.preventDefault(); });
+  modal.addEventListener('close', () => modal.remove()); document.body.append(modal); modal.showModal();
+  try {
+    const result = await window.aios.previewMistakeProposal(item.agent.path, item.sourceId);
+    if (!modal.open) return;
+    if (!result.ok) throw Error(result.error);
+    proposal = result.proposal; prompt.value = proposal.message;
+    const canLaunch = !!activeTool() || window.aiosTerminal?.runningSessions?.().some(s => s.directory === item.agent.path);
+    feedback.textContent = canLaunch ? 'Aucune recommandation écrite. Vérifiez la demande avant de la transmettre.' : 'Choisissez un CLI disponible dans Réglages pour demander l’analyse.';
+    start.disabled = !canLaunch;
   } catch (e) { if (modal.open) feedback.textContent = e.message; }
 }
 function renderDoctorCare(parent, agent) {
@@ -728,8 +781,13 @@ function render() {
       else if (item.recommendation && !item.acceptanceReason && window.aios?.acceptDecision) actions.append(button(window.aios.transmitDecision ? 'Accepter et transmettre au terminal' : 'Accepter la recommandation', () => reviewRecommendation(item), 'accept-recommendation'));
       else if (item.acceptanceReason) actions.append(el('p', item.acceptanceReason, 'muted'));
       else if (!window.aios?.acceptDecision) actions.append(el('p', 'Acceptation disponible dans l’application de bureau.', 'muted'));
+      if (mistakeNeedsAnalysis(item)) actions.append(button('Analyser dans le CLI', () => reviewMistakeProposal(item), 'mistake-analysis'));
       if (!item.acceptance && item.decisionIdentified && window.aios?.prepareDecisionReply) actions.append(button('Préparer une réponse au terminal', () => prepareDecisionResponse(item), 'prepare-decision-reply'));
       if (replyFeedback.has(item.decisionKey)) actions.append(el('p', replyFeedback.get(item.decisionKey), 'warning'));
+      wrapper.append(actions);
+    } else if (mistakeNeedsAnalysis(item) && window.aios?.previewMistakeProposal) {
+      const actions = el('div', undefined, 'recommendation');
+      actions.append(button('Analyser dans le CLI', () => reviewMistakeProposal(item), 'mistake-analysis'));
       wrapper.append(actions);
     }
     $('items').append(wrapper);

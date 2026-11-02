@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { auditAgent } from './health.mjs';
+import { auditAgent, buildHealthReport } from './health.mjs';
 import { tables, discover } from './lib.mjs';
 const files = ['README.md', 'NOYAU-instructions-projet.md', 'noyau-local.md', 'principles.md', 'learned-rules.md', 'examples.md', 'mistakes.md', 'operational-state.md', 'objectives.md', 'capabilities.md', 'VERSION.md'];
 const records = () => Object.fromEntries(files.map(file => [file, { text: `# Exemple\n[fin de ${file}]\n` }]));
@@ -31,6 +31,31 @@ test('santé : aucune et attentes ne sont pas des recommandations manquantes ; d
   assert.equal(findings.find(f => f.rule === 'DUPLICATE_ID').line, 7);
   data['operational-state.md'].text = '## Points chauds\n| # | Sujet | Type | Depuis |\n|---|---|---|---|\n| 1 | Choisir ? | décision | hier |\n[fin de operational-state.md]';
   assert.ok(!auditAgent({ ...agent, version: '0.41.0' }, data, tables).findings.some(f => f.rule === 'RECOMMENDATION_MISSING'));
+});
+test('santé : la version déclarée 0.43 a son profil, dont le recollage', () => {
+  const current = { ...agent, version: '0.43.0' };
+  const missing = auditAgent(current, records(), tables).findings;
+  assert.deepEqual(missing.map(f => [f.rule, f.file]), [['FILE_MISSING', 'noyau/recollage.md']]);
+  const data = records();
+  data['noyau/recollage.md'] = { text: '# Recollage\n[fin de recollage.md]\n' };
+  assert.deepEqual(auditAgent(current, data, tables).findings, []);
+  data['noyau/recollage.md'].text = '# Recollage\n[fin de noyau/recollage.md]\n';
+  assert.equal(auditAgent(current, data, tables).findings[0].rule, 'END_MARKER');
+  assert.equal(auditAgent(agent, records(), tables).findings.some(f => f.file === 'noyau/recollage.md'), false);
+});
+test('santé : un fichier à la racine du compagnon n’est pas une absence', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'aios-health-outside-'));
+  const agentDir = path.join(root, 'agent'), memory = path.join(agentDir, 'ai-memory');
+  await mkdir(path.join(memory, 'noyau'), { recursive: true });
+  for (const file of files) {
+    const text = file === 'VERSION.md' ? '| | |\n|---|---|\n| Version courante | 0.43.0 |\n[fin de VERSION.md]\n' : `# Exemple\n[fin de ${file}]\n`;
+    await writeFile(path.join(file === 'README.md' ? agentDir : memory, file), text);
+  }
+  await writeFile(path.join(memory, 'noyau', 'recollage.md'), '# Recollage\n[fin de recollage.md]\n');
+  const report = await buildHealthReport({ scannedAt: new Date().toISOString(), agents: [{ path: agentDir, version: '0.43.0', texts: {} }], coordination: { groups: [] }, missions: { groups: [], unresolved: [] } }, tables);
+  const findings = report.agents[0].findings;
+  assert.equal(findings.some(f => f.rule === 'FILE_MISSING'), false);
+  assert.deepEqual(findings.filter(f => f.file === 'README.md').map(f => [f.rule, f.severity]), [['FILE_OUTSIDE', 'review']]);
 });
 test('santé : récidences groupées par agent distinct et découverte sans écriture', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'aios-health-'));

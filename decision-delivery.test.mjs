@@ -27,7 +27,9 @@ test('accord terminal : nouvelle session ciblée avec prompt initial et pas de d
   const first = await t.delivery.transmit(t.agent, t.item.decisionKey, t.item.revision);
   assert.equal(first.status, 'started'); assert.equal(t.starts[0][0].path, t.directory);
   assert.equal(t.starts[0][1], 'decision'); assert.equal(t.starts[0][3], 'codex');
+  assert.match(t.starts[0][2], /j’accepte la recommandation suivante : Choisir A pour son délai/);
   assert.match(t.starts[0][2], /ai-memory\/decisions-operateur-aios\//);
+  assert.match(t.starts[0][2], /déjà pris en compte/);
   assert.match(t.starts[0][2], /une seule fois/);
   const second = await t.delivery.transmit(t.agent, t.item.decisionKey, t.item.revision);
   assert.equal(second.repeated, true); assert.equal(t.starts.length, 1);
@@ -37,7 +39,7 @@ test('accord terminal : session existante, message préparé, jamais injecté m�
   const t = await setup(); t.setRunning({ id: 'shell-or-cli', running: true, directory: t.directory });
   const result = await t.delivery.transmit(t.agent, t.item.decisionKey, t.item.revision);
   assert.equal(result.status, 'prepared'); assert.equal(result.session.id, 'shell-or-cli');
-  assert.equal(t.starts.length, 0); assert.match(result.message, /prise|Prends/);
+  assert.equal(t.starts.length, 0); assert.match(result.message, /pris en compte/);
 });
 test('accord terminal : changement de source et CLI absent ne perdent pas l’accord', async () => {
   const t = await setup();
