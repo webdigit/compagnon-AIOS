@@ -137,6 +137,24 @@ Dans Réglages, cliquer sur **Ajouter un dossier** pour choisir un ou plusieurs 
 
 Après enregistrement, la liste des compagnons est relue et les chemins sont conservés pour le prochain lancement. Il est possible de retirer tous les emplacements. Un dossier inaccessible ou absent déclenche un message et laisse la configuration précédente intacte. Les réglages sont propres à AIOS ; les agents restent intégralement en lecture seule. Le mode navigateur affiche les chemins sans sélecteur ni écriture de configuration.
 
+## Créer un compagnon
+
+Sur le Bureau de l’application de bureau, **Nouveau compagnon** ouvre le choix de l’emplacement. Chaque dossier déjà suivi est affiché avec son chemin et le nombre de compagnons qui y sont déjà trouvés. S’il n’y en a qu’un, il est proposé. S’il y en a plusieurs, aucun n’est choisi d’avance et **Créer** reste inactif tant que l’emplacement et le nom du dossier ne sont pas indiqués. Le compagnon est créé directement dans cet emplacement, au même niveau que les compagnons déjà lus.
+
+**Ajouter un emplacement** ouvre le même sélecteur que dans Réglages et enregistre le dossier avant la création. Sans cela, le compagnon resterait invisible au parcours.
+
+AIOS copie la version publiée confirmée du gabarit : `template/` devient `ai-memory/`, et `CLAUDE.md`, `AGENTS.md` et `GEMINI.md` sont posés à la racine. `equipe.md` et `paire.md` ne sont pas installés. L’identité, la mission et les règles locales ne sont pas remplies. Si la version publiée n’est pas confirmée, la création est refusée. Le mode navigateur ne propose pas cette action.
+
+Le nom affiché est facultatif et reste un réglage d’AIOS. **Commencer avec le CLI** ouvre ensuite la première session. Le message indique la version copiée et demande de définir l’identité. Rien n’est écrit dans le compagnon avant un accord donné dans cette session.
+
+## Tâches planifiées d’un compagnon
+
+Ouvrir un compagnon affiche, sous les boutons du CLI, les tâches planifiées lisibles sur ce PC. Pour chacune : le nom, Claude ou Codex, l’horaire, l’état, le dernier passage lorsqu’il est connu, et le dossier réellement visé.
+
+Une tâche Codex est rattachée au compagnon dans lequel sa conversation est ouverte. Une tâche Claude est rattachée si son dossier est celui du compagnon, ou si ce dossier porte exactement le même nom et qu’un seul compagnon porte ce nom. Le chemin affiché reste celui qui est visé, même lorsqu’il ne s’agit pas du dossier suivi par AIOS.
+
+Une tâche dont la copie locale est arrêtée après un envoi vers le cloud reste visible. La suite qui tourne encore là-bas n’est pas lisible depuis ce PC. AIOS ne crée, ne décale et ne lance aucune de ces tâches.
+
 ## Ouvrir Claude CLI depuis un compagnon
 
 Dans l’application de bureau Windows, sélectionner un compagnon puis cliquer sur **Ouvrir avec Claude CLI** en haut de sa vue. AIOS ouvre désormais un terminal intégré dans le répertoire du compagnon et lance Claude CLI. Saisir directement ses réponses dans ce panneau, y compris les accords demandés par Claude. Aucun mode de contournement des permissions Claude ou de la sécurité PowerShell n’est activé.
@@ -196,7 +214,7 @@ Le schéma décrit une déclaration, pas une activité en direct ni une vérific
 
 La rubrique **Missions** lit les lignes de « Mes paires » dans `ai-memory/paire.md`. Le rôle « pilote » ou « exécutant » décrit chaque paire ; aucun rôle global n’est attribué à l’agent. Les relations réciproques concordantes sont regroupées en une branche. Une déclaration présente d’un seul côté, des rôles contradictoires, une auto-relation ou un dossier non identifié sont signalés. Les sources de chaque groupe restent consultables.
 
-Le schéma ne signifie pas qu’une mission est en cours. Les chantiers « aucun » ne sont pas des missions actives. La création et le suivi des missions ne sont pas développés ; aucun fichier de paire n’est modifié.
+Le schéma ne signifie pas à lui seul qu’une mission est en cours. Les chantiers « aucun » ne sont pas des missions actives. Cliquer le pilote, ou un agent piloté, liste les missions encore présentes dans les dossiers `handoff` des deux côtés. Les fichiers rangés dans `_clos` ne comptent pas. Pour chaque mission, le dépôt le plus récent indique le sens de l’attente : elle est chez celui qui n’a pas écrit ce dépôt. AIOS n’ouvre, ne répond et ne range aucune mission.
 
 ## Choisir le CLI
 
