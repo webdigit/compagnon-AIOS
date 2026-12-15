@@ -97,7 +97,6 @@ async function createWindow() {
     const agent = knownAgents.get(path.resolve(directory).toLowerCase());
     if (!agent) throw Error('Agent hors du périmètre parcouru.'); return agent;
   };
-  const { prepareDecisionReply, validateReplyText } = await import('../decision-replies.mjs');
   const { prepareHealthRepair } = await import('../health-repair.mjs');
   const { prepareMistakeProposal } = await import('../mistake-proposal.mjs');
   for (const [channel, kind, prepareProposal, refName, previewFirst] of [['aios:mistake-proposal', 'mistake', prepareMistakeProposal, 'sourceId', 'Prévisualisez l’erreur avant de continuer.'], ['aios:health-repair', 'health', prepareHealthRepair, 'id', 'Prévisualisez le constat avant de continuer.']]) {
@@ -125,14 +124,6 @@ async function createWindow() {
     try { return { ok: true, reply: await transmissions.deliver({ agent: decisionAgent(directory), kind: 'reply', ref: { key, revision } }) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
-  ipcMain.handle('aios:copy-decision-reply', async (event, directory, key, revision, text) => {
-    checkSender(event);
-    try {
-      const value = validateReplyText(text);
-      await prepareDecisionReply(decisionAgent(directory), key, revision);
-      clipboard.writeText(value); return { ok: true };
-    } catch (e) { return { ok: false, error: e.message }; }
-  });
   ipcMain.handle('aios:preview-decision-transmission', async (event, directory, key, revision) => {
     checkSender(event);
     try {
@@ -144,15 +135,6 @@ async function createWindow() {
     checkSender(event);
     try { return { ok: true, delivery: await transmissions.deliver({ agent: decisionAgent(directory), kind: 'decision', ref: { key, revision } }) }; }
     catch (e) { return { ok: false, error: e.message }; }
-  });
-  ipcMain.handle('aios:copy-decision-message', async (event, directory, key, revision) => {
-    checkSender(event);
-    try {
-      const agent = decisionAgent(directory), decision = await previewDecision(agent.path, key, revision);
-      if (!decision.existing) throw Error('Enregistrez votre accord avant de le transmettre.');
-      const message = decisionMessage(decision.existing);
-      clipboard.writeText(message); return { ok: true, message };
-    } catch (e) { return { ok: false, error: e.message }; }
   });
   // "Envoyer dans le terminal" (agreement, prepared reply, closure request): the main process rebuilds
   // and writes the text itself. No clipboard involved.
