@@ -51,14 +51,15 @@ Compte développeur Store (entreprise, gratuit) créé le 1er novembre 2026 :
 - Nom d'éditeur public : WEBDIGIT SRL (« WEBDIGIT » seul était déjà pris).
 - D-U-N-S utilisé : 371117572 (Webdigit, Place de Moulbaix 10, 7812 Ath). Autres numéros D&B existants : 401081148 (même adresse) et 401083222 (ancienne adresse rue des Foudriers 2, à faire supprimer).
 - BCE : 0647781341. Site : https://www.webdigit.be.
-- État : e-mail vérifié ; vérification entreprise et emploi en attente (environ 5 jours ouvrables).
+- État au 1er novembre 2026 : e-mail et emploi vérifiés. La vérification automatique de l'entreprise par D-U-N-S a échoué ; extrait partiel BCE du 01/11/2026 envoyé (type « Government issued … registration or certificate », 1 recours utilisé sur 3), en cours d'évaluation (environ 5 jours ouvrables).
+- BCE : unité d'établissement 2.278.110.029 (rue des Foudriers 2, 7822 Ath) encore active, à clôturer dans My Enterprise si l'adresse n'est plus utilisée.
 
 Suite : une fois le compte validé, réserver le nom de l'application dans l'Espace partenaires, récupérer l'identité du paquet (Package/Identity/Name, Publisher CN, Publisher display name), produire un MSIX non signé avec ces valeurs (Windows SDK, MakeAppx) et le soumettre. Vérifier en particulier le terminal intégré (node-pty) dans le conteneur MSIX. Azure : abonnement « WEBDIGIT » éventuellement créé (paiement à l'utilisation, aucune ressource), aucun compte Artifact Signing créé.
 
 ## Vérifier un paquet
 
 ```powershell
-./scripts/check-windows-signatures.ps1 -Distribution ./dist/v0.3.0/Compagnon-AIOS-win32-x64
+./scripts/check-windows-signatures.ps1 -Distribution ./dist/v0.3.0-rebuild/Compagnon-AIOS-win32-x64
 ```
 
 La commande doit échouer pour les paquets non signés actuels. Cet échec est volontaire : le paquet reste un prototype, pas une livraison Windows validée.

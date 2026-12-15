@@ -4,6 +4,7 @@ import { competencyDescription } from './competency-descriptions.mjs';
 import { decisionFields, fingerprint } from './decision-format.mjs';
 import { readReceipts } from './decision-receipts.mjs';
 import { buildHealthReport } from './health.mjs';
+import { attachMissionExchanges } from './missions-exchange.mjs';
 
 export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md'];
 const clean = s => s.replace(/[*`]/g, '').trim();
@@ -179,7 +180,9 @@ export async function discover(roots) {
   }
   for (const root of [...new Set(roots.map(r => path.resolve(r)))]) await visit(root, 0);
   const unique = [...new Map(agents.map(a => [a.path.toLowerCase(), a])).values()];
-  const data = { scannedAt: new Date().toISOString(), roots, warnings, coordination: coordinationGraph(unique), missions: missionsGraph(unique), agents: unique.sort((a, b) => a.name.localeCompare(b.name, 'fr')) };
+  const missions = missionsGraph(unique);
+  await attachMissionExchanges(unique, missions);
+  const data = { scannedAt: new Date().toISOString(), roots, warnings, coordination: coordinationGraph(unique), missions, agents: unique.sort((a, b) => a.name.localeCompare(b.name, 'fr')) };
   data.health = await buildHealthReport(data, tables);
   return data;
 }

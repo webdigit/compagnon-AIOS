@@ -18,6 +18,8 @@ async function createWindow() {
   const checkTools = smoke ? async () => [{ id: 'claude', name: 'Claude CLI', supported: true, available: true, detected: true, version: 'Test' }, { id: 'codex', name: 'Codex CLI', supported: true, available: true, detected: true, version: 'Test' }] : createToolDetector();
   const { TerminalSessions } = await import('../pty-sessions.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
+  const { creationDestination, creationPrompt, installCompanion, installPublishedCompanion } = await import('../companion-create.mjs');
+  const { withSchedules } = await import('../schedules.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
   const checkRelease = smoke ? async () => ({ version: '0.41.0', checkedAt: new Date().toISOString(), error: null }) : createReleaseChecker();
   // Packaged builds keep machine-specific configuration outside the application.
@@ -25,16 +27,16 @@ async function createWindow() {
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
   const { createDoctorCare } = await import('../doctor-care.mjs');
   const doctor = createDoctorCare(smoke ? `${configFile}.doctor.json` : app.isPackaged ? path.join(app.getPath('userData'), 'doctor-state.json') : path.join(base, '.local', 'doctor-state.json'));
-  let lastDecisionPrompt = null, lastHealthPrompt = null, lastMistakePrompt = null;
+  let lastDecisionPrompt = null, lastHealthPrompt = null, lastMistakePrompt = null, lastCreatePrompt = null;
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
-  }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; if (mode === 'mistake') lastMistakePrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
+  }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; if (mode === 'mistake') lastMistakePrompt = prompt; if (mode === 'create') lastCreatePrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
   let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
   };
-  let saving = false;
+  let saving = false, creatingCompanion = false;
   ipcMain.handle('aios:save-tool', async (event, tool) => {
     checkSender(event);
     if (saving) return { ok: false, error: 'Un enregistrement est en cours.' };
@@ -198,14 +200,14 @@ async function createWindow() {
     } catch (e) { return { ok: false, error: e.message }; }
   });
   let lastSmokeLaunch = null;
-  ipcMain.handle('aios:open-claude', async (event, directory, mode = 'session') => {
+  ipcMain.handle('aios:open-claude', async (event, directory, mode = 'session', createdVersion = '') => {
     checkSender(event);
     if (openingClaude) return { ok: false, error: 'Une ouverture est déjà en cours.' };
     openingClaude = true;
     let updateRecorded = false;
     try {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-      if (!['session', 'update'].includes(mode)) throw Error('Action non reconnue.');
+      if (!['session', 'update', 'create'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       if (mode === 'update') {
@@ -217,8 +219,9 @@ async function createWindow() {
       const tools = await checkTools();
       const chosen = preferredTool || tools.find(t => t.available && t.supported)?.id;
       if (!tools.some(t => t.id === chosen && t.available && t.supported)) throw Error('Choisissez un CLI disponible dans Réglages.');
-      const session = await terminals.start(agent, mode, mode === 'update' ? UPDATE_PROMPT : '', chosen);
-      if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt: mode === 'update' ? UPDATE_PROMPT : '' };
+      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : '';
+      const session = await terminals.start(agent, mode, prompt, chosen);
+      if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
       return { ok: true, session };
     } catch (e) { if (updateRecorded) await doctor.launchFailed(directory).catch(() => {}); return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
     finally { openingClaude = false; }
@@ -232,6 +235,26 @@ async function createWindow() {
     if (smoke) return [smokeDirectory];
     const result = await dialog.showOpenDialog(window, { title: 'Choisir un répertoire à parcourir', properties: ['openDirectory', 'multiSelections'], buttonLabel: 'Choisir' });
     return result.canceled ? [] : result.filePaths;
+  });
+  ipcMain.handle('aios:create-companion', async (event, selectedRoot, folderName, displayName) => {
+    checkSender(event);
+    if (creatingCompanion) return { ok: false, error: 'Une création est déjà en cours.' };
+    creatingCompanion = true;
+    try {
+      const shown = typeof displayName === 'string' ? displayName.trim() : '';
+      if (shown.length > 80 || /[\u0000-\u001f\u007f-\u009f]/u.test(shown)) throw Error('Le nom doit tenir sur une ligne de 80 caractères maximum.');
+      const { destination, name } = creationDestination(roots, selectedRoot, folderName);
+      const release = smoke ? await checkRelease() : await checkRelease(true);
+      if (!release?.version) throw Error(release?.error || 'La version publiée du gabarit n’est pas confirmée.');
+      const version = smoke
+        ? await installCompanion(path.join(smokeDirectory, 'gabarit-source'), destination).then(() => release.version)
+        : await installPublishedCompanion(destination, release.version);
+      if (shown) agentDisplayNames = await saveAgentDisplayName(configFile, destination, shown, roots);
+      pending = null;
+      knownAgents.clear();
+      return { ok: true, path: destination, version, name, prompt: creationPrompt(version) };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { creatingCompanion = false; }
   });
   ipcMain.handle('aios:save-roots', async (event, nextRoots) => {
     checkSender(event);
@@ -257,6 +280,7 @@ async function createWindow() {
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
+        await withSchedules(data);
         if (roots === scannedRoots) knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a]));
         return data;
       });
@@ -418,10 +442,16 @@ async function createWindow() {
           const original = snapshot;
           try {
             const [pilot, member] = original.agents;
-            snapshot = { ...original, missions: { groups: [{ coordinatorPath: pilot.path, sourcePaths: [pilot.path, member.path], members: [{ name: 'Exécutant de test', targetPath: member.path, status: 'confirmed' }] }], unlinked: [], unresolved: [] } };
+            snapshot = { ...original, missions: { groups: [{ coordinatorPath: pilot.path, sourcePaths: [pilot.path, member.path], members: [{ name: 'Exécutant de test', targetPath: member.path, status: 'confirmed', exchanges: [{ id: '10', title: 'Lots de test', kindLabel: 'demande', authorSide: 'pilot', atLabel: '1 novembre 2026 à 17 h 25', waitingFor: 'executor', waitingNote: '', file: 'demande.md' }] }] }], unlinked: [], unresolved: [] } };
             go('missions');
             if (!document.querySelector('.coordinator-node').textContent.includes('PILOTE') || document.querySelectorAll('.coord-member').length !== 1) throw Error('Schéma Missions incomplet');
-            return { pilot: true, executor: true, sources: document.querySelectorAll('.skills-source').length };
+            document.querySelector('.coordinator-node').click();
+            const opened = document.querySelector('#missionExchanges');
+            if (view !== 'missions' || !opened || !opened.textContent.includes('Mission 10 · Lots de test') || !opened.textContent.includes('L’attente est chez ' + member.name)) throw Error('Missions du pilote non affichées');
+            document.querySelector('.coord-member .coord-node').click();
+            const pair = document.querySelector('#missionExchanges');
+            if (!pair || !pair.textContent.includes('Mission 10 · Lots de test') || pair.textContent.includes('Exécutant de test')) throw Error('Missions de la paire non affichées');
+            return { pilot: true, executor: true, sources: document.querySelectorAll('.skills-source').length, waitingShown: true };
           } finally { snapshot = original; go('desktop', original.agents[0].path); }
         })()`);
         console.log('AIOS_MISSIONS ' + JSON.stringify(missionsReport));
@@ -719,6 +749,79 @@ async function createWindow() {
         if (JSON.stringify((await readdir(approvalMemory)).sort()) !== JSON.stringify(beforeDoctor)) throw Error('Docteur a écrit dans la mémoire');
         console.log('AIOS_HEALTH_REPAIR ' + JSON.stringify(doctorRepairReport));
         if (!Object.values((await loadConfig(configFile, roots)).agentDisplayNames).includes('Amandine')) throw Error('Nom personnalisé absent du fichier de configuration');
+        const creationParc = path.join(smokeDirectory, 'parc-creation'), creationAutre = path.join(smokeDirectory, 'autre-creation'), creationSource = path.join(smokeDirectory, 'gabarit-source');
+        await mkdir(path.join(creationSource, 'template'), { recursive: true });
+        await mkdir(path.join(creationSource, 'entrees'), { recursive: true });
+        await mkdir(path.join(creationSource, '.git'), { recursive: true });
+        await writeFile(path.join(creationSource, 'template', 'VERSION.md'), '| Version courante | <à remplir> |\n\n[fin de VERSION.md]\n');
+        await writeFile(path.join(creationSource, 'template', 'NOYAU-instructions-projet.md'), 'noyau\n');
+        await writeFile(path.join(creationSource, 'template', 'equipe.md'), 'coordination\n');
+        await writeFile(path.join(creationSource, '.git', 'config'), 'secret\n');
+        for (const file of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', 'README.md']) await writeFile(path.join(creationSource, 'entrees', file), file);
+        await mkdir(creationParc); await mkdir(creationAutre);
+        const creationReport = await window.webContents.executeJavaScript(`(async () => {
+          const waitFor = async (test, label) => { for (let n = 0; !test(); n++) { if (n > 150) throw Error(label); await new Promise(r => setTimeout(r, 30)); } };
+          const parc = ${JSON.stringify(creationParc)}, autre = ${JSON.stringify(creationAutre)};
+          await window.aios.saveRoots([parc]); snapshot = await window.aios.snapshot(); go('desktop');
+          document.querySelector('#newCompanion').click();
+          const single = [...document.querySelectorAll('#companionCreate input[name="companionRoot"]')];
+          if (single.length !== 1 || !single[0].checked || !document.querySelector('#companionCreateConfirm').disabled) throw Error('Emplacement unique non proposé');
+          document.querySelector('#companionCreate').close();
+          await window.aios.saveRoots([parc, autre]); snapshot = await window.aios.snapshot(); go('desktop');
+          document.querySelector('#newCompanion').click();
+          const choice = [...document.querySelectorAll('#companionCreate input[name="companionRoot"]')];
+          if (choice.length !== 2 || choice.some(input => input.checked) || !document.querySelector('#companionCreateConfirm').disabled) throw Error('Emplacement précoché');
+          const target = choice.find(input => input.value.toLowerCase().endsWith('autre-creation'));
+          if (!target) throw Error('Second emplacement absent');
+          target.click();
+          const folder = document.querySelector('#companionFolderName');
+          folder.value = 'Neuf'; folder.dispatchEvent(new Event('input'));
+          document.querySelector('#newCompanionDisplayName').value = 'Camille';
+          const destination = document.querySelector('#companionDestination').textContent;
+          if (!destination.includes('Neuf') || !destination.toLowerCase().includes('autre-creation')) throw Error('Chemin de destination absent');
+          if (document.querySelector('#companionCreateConfirm').disabled) throw Error('Création inactive');
+          document.querySelector('#companionCreateConfirm').click();
+          for (let n = 0; !snapshot.agents.some(agent => agent.name === 'Camille'); n++) {
+            if (n > 150) throw Error(document.querySelector('#companionCreateFeedback').textContent || 'Compagnon non créé');
+            await new Promise(r => setTimeout(r, 30));
+          }
+          if (document.querySelector('#companionCreate').open || !document.querySelector('#startNewCompanion')) throw Error('Fiche du nouveau compagnon absente');
+          document.querySelector('#startNewCompanion').click();
+          await waitFor(() => window.aiosTerminal.activeSession(), 'CLI de création absent');
+          const created = await window.aios.terminalState(window.aiosTerminal.activeSession().id);
+          if (!created.running || created.mode !== 'create') throw Error('Session de création absente');
+          await window.aios.terminalStop(created.id);
+          await window.aios.saveRoots([]); snapshot = await window.aios.snapshot(); go('settings');
+          return { singleRootSelected: true, choiceRequired: true, created: true, started: true };
+        })()`);
+        await readFile(path.join(creationAutre, 'Neuf', 'CLAUDE.md'));
+        await readFile(path.join(creationAutre, 'Neuf', 'ai-memory', 'NOYAU-instructions-projet.md'));
+        if (await readFile(path.join(creationAutre, 'Neuf', 'ai-memory', 'equipe.md'), 'utf8').catch(e => e.code) !== 'ENOENT') throw Error('Équipe installée sur un compagnon neuf');
+        if (await readFile(path.join(creationAutre, 'Neuf', '.git', 'config'), 'utf8').catch(e => e.code) !== 'ENOENT') throw Error('Dépôt git copié dans le compagnon');
+        if (!lastCreatePrompt?.includes('0.41.0') || !lastCreatePrompt.includes('accord explicite')) throw Error('Première consigne absente');
+        if (!Object.values((await loadConfig(configFile, roots)).agentDisplayNames).includes('Camille')) throw Error('Nom affiché non enregistré');
+        console.log('AIOS_COMPANION_CREATE ' + JSON.stringify(creationReport));
+        const scheduleReport = await window.webContents.executeJavaScript(`(() => {
+          const original = snapshot;
+          const agent = { path: 'C:\\\\Compagnons\\\\Vincent', name: 'Vincent', folderName: 'Vincent', items: [], texts: {}, issues: [], competencies: [], metadata: {}, schedules: [], schedulesNote: '' };
+          try {
+            snapshot = { ...original, agents: [agent] };
+            go('desktop', agent.path);
+            const empty = document.querySelector('#agentSchedules');
+            if (!empty || empty.hidden || !empty.textContent.includes('Aucune tâche planifiée lisible sur ce PC')) throw Error('Absence de tâche non affichée');
+            if (empty.querySelector('button')) throw Error('Action proposée sur une tâche');
+            agent.schedules = [{ host: 'Codex', name: 'Suivi de test', schedule: 'Toutes les 5 minutes', state: 'Active', detail: '', lastRun: '', targets: [agent.path] }, { host: 'Claude', name: 'Revue du matin', schedule: 'Tous les jours à 8 h', state: 'Partie dans le cloud', detail: 'Copie locale arrêtée. La suite active n’est pas lisible depuis ce PC.', lastRun: '23 septembre 2026 à 09:28', targets: ['C:\\\\Ailleurs\\\\Revue'] }];
+            render();
+            const section = document.querySelector('#agentSchedules');
+            const text = section.textContent;
+            if (!text.includes('Suivi de test') || !text.includes('Toutes les 5 minutes') || !text.includes('Revue du matin') || !text.includes('Copie locale arrêtée') || !text.includes('C:\\\\Ailleurs\\\\Revue') || !text.includes('Dernier passage : 23 septembre 2026 à 09:28')) throw Error('Tâches non affichées');
+            if (section.querySelector('button')) throw Error('Action proposée sur une tâche');
+            go('desktop');
+            if (!document.querySelector('#agentSchedules').hidden) throw Error('Tâches affichées sans compagnon');
+            return { listed: true, readOnly: true };
+          } finally { snapshot = original; go('desktop'); }
+        })()`);
+        console.log('AIOS_SCHEDULES ' + JSON.stringify(scheduleReport));
         const cleanupRoots = ['terminal-cleanup-A', 'terminal-cleanup-B'].map(name => path.join(smokeDirectory, name));
         for (const root of cleanupRoots) { await mkdir(path.join(root, 'ai-memory'), { recursive: true }); await writeFile(path.join(root, 'ai-memory', 'operational-state.md'), '# Test de fermeture\n'); }
         const closureInputs = [], normalWrite = terminals.write.bind(terminals);
@@ -784,7 +887,7 @@ async function createWindow() {
         terminals.dispose(); await new Promise(resolve => setTimeout(resolve, 1200)); app.exit(0);
       } catch (e) { terminals.dispose(); console.error(e); app.exit(1); }
     });
-    setTimeout(() => { console.error('Smoke test expiré'); app.exit(1); }, 45000).unref();
+    setTimeout(() => { console.error('Smoke test expiré'); app.exit(1); }, 60000).unref();
   }
   await window.loadFile(path.join(base, 'public', 'index.html'));
 }

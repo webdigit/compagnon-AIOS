@@ -1,4 +1,4 @@
-let snapshot, selected = '', query = '', kind = '', busy = false, view = 'desktop';
+let snapshot, selected = '', query = '', kind = '', interventionAgent = '', missionSelection = '', busy = false, view = 'desktop';
 let draftRoots = null, settingsBusy = false, settingsMessage = '', settingsError = false;
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
@@ -10,7 +10,7 @@ const pendingCategories = [
 ];
 function matchesKind(item, value) { const category = pendingCategories.find(c => c[0] === value); return category ? category[2](item) : !value || item.kind === value; }
 function openPending(category) {
-  kind = category; query = ''; $('search').value = ''; $('kind').value = kind;
+  kind = category; query = ''; interventionAgent = selected; $('search').value = ''; $('kind').value = kind;
   go('interventions', selected);
 }
 let launchingAgent = '';
@@ -73,6 +73,85 @@ companionButtons.append(companionCancel, companionReset, companionSave);
 companionForm.append(companionTitle, companionLabel, companionName, companionFolder, el('p', 'Ce nom est propre à AIOS. Le dossier, les fichiers et les instructions du compagnon restent inchangés.', 'muted'), companionFeedback, companionButtons);
 const companionUpdate = el('section'); companionUpdate.id = 'companionUpdate';
 companionSettings.append(companionForm, companionUpdate); document.body.append(companionSettings);
+const freshCompanions = new Map();
+const companionCreate = el('dialog'); companionCreate.id = 'companionCreate'; companionCreate.setAttribute('aria-labelledby', 'companionCreateTitle');
+const companionCreateTitle = el('h2', 'Nouveau compagnon'); companionCreateTitle.id = 'companionCreateTitle';
+const companionLocations = el('fieldset'); companionLocations.id = 'companionLocations';
+const companionFolderName = el('input'); companionFolderName.id = 'companionFolderName'; companionFolderName.maxLength = 80; companionFolderName.autocomplete = 'off'; companionFolderName.setAttribute('aria-label', 'Nom du dossier');
+const companionCreateDisplay = el('input'); companionCreateDisplay.id = 'newCompanionDisplayName'; companionCreateDisplay.maxLength = 80; companionCreateDisplay.autocomplete = 'off'; companionCreateDisplay.setAttribute('aria-label', 'Nom affiché dans AIOS');
+const companionDestination = el('p', '', 'path'); companionDestination.id = 'companionDestination';
+const companionCreateFeedback = el('p'); companionCreateFeedback.id = 'companionCreateFeedback'; companionCreateFeedback.setAttribute('role', 'status');
+const companionCreateActions = el('div', undefined, 'settings-actions');
+const companionCreateCancel = button('Fermer', () => companionCreate.close()); companionCreateCancel.type = 'button';
+const companionAddRoot = button('Ajouter un emplacement', () => addCompanionRoot()); companionAddRoot.id = 'companionAddRoot'; companionAddRoot.type = 'button';
+const companionCreateConfirm = button('Créer', () => submitCompanionCreate()); companionCreateConfirm.id = 'companionCreateConfirm'; companionCreateConfirm.className = 'primary'; companionCreateConfirm.type = 'button';
+companionCreateActions.append(companionCreateCancel, companionAddRoot, companionCreateConfirm);
+companionCreate.append(companionCreateTitle, el('p', 'Le compagnon est créé directement dans un emplacement déjà suivi, à partir de la version publiée du gabarit. L’identité et la mission restent à définir avec le CLI.', 'muted'), companionLocations, el('label', 'Nom du dossier'), companionFolderName, el('label', 'Nom affiché dans AIOS, facultatif'), companionCreateDisplay, companionDestination, companionCreateFeedback, companionCreateActions);
+document.body.append(companionCreate);
+let companionCreateRoot = '', creatingCompanion = false;
+function companionInside(root, directory) {
+  const base = root.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+  const target = directory.replace(/\\/g, '/').toLowerCase();
+  return target === base || target.startsWith(`${base}/`);
+}
+function renderCompanionCreate() {
+  const roots = snapshot?.roots || [], version = snapshot?.release?.version;
+  companionLocations.replaceChildren(el('legend', 'Emplacement'));
+  if (!roots.length) companionLocations.append(el('p', 'Aucun emplacement suivi. Ajoutez le dossier dans lequel le compagnon doit être créé.', 'notice'));
+  if (roots.length === 1) companionCreateRoot = roots[0];
+  else if (!roots.some(root => root === companionCreateRoot)) companionCreateRoot = '';
+  for (const root of roots) {
+    const count = (snapshot.agents || []).filter(agent => companionInside(root, agent.path)).length;
+    const label = el('label');
+    const input = el('input'); input.type = 'radio'; input.name = 'companionRoot'; input.value = root; input.checked = root === companionCreateRoot;
+    input.onchange = () => { companionCreateRoot = root; renderCompanionCreate(); };
+    label.append(input, el('span', `${root} · ${count ? `${count} compagnon${count > 1 ? 's' : ''} déjà trouvé${count > 1 ? 's' : ''}` : 'Aucun compagnon'}`));
+    companionLocations.append(label);
+  }
+  const folder = companionFolderName.value.trim();
+  const separator = companionCreateRoot.includes('\\') ? '\\' : '/';
+  companionDestination.textContent = companionCreateRoot ? `${companionCreateRoot.replace(/[\\/]+$/, '')}${folder ? separator + folder : ''}` : 'Choisissez un emplacement.';
+  companionCreateConfirm.disabled = creatingCompanion || !version || !companionCreateRoot || !folder;
+  companionAddRoot.disabled = creatingCompanion;
+}
+function openCompanionCreate() {
+  if (!window.aios?.createCompanion) return;
+  companionCreateRoot = snapshot.roots.length === 1 ? snapshot.roots[0] : '';
+  companionFolderName.value = ''; companionCreateDisplay.value = ''; companionCreateFeedback.textContent = '';
+  renderCompanionCreate();
+  if (!snapshot.release?.version) companionCreateFeedback.textContent = snapshot.release?.error || 'La version publiée du gabarit n’est pas confirmée. Actualisez, puis réessayez.';
+  companionCreate.showModal(); companionFolderName.focus();
+}
+companionFolderName.oninput = () => renderCompanionCreate();
+async function addCompanionRoot() {
+  if (creatingCompanion) return;
+  const picked = await window.aios.chooseDirectory();
+  if (!picked?.length) return;
+  const before = new Set(snapshot.roots.map(root => root.replace(/\\/g, '/').toLowerCase()));
+  const saved = await window.aios.saveRoots([...snapshot.roots, ...picked]);
+  if (!saved.ok) { companionCreateFeedback.textContent = saved.error; return; }
+  snapshot = await window.aios.snapshot();
+  const added = saved.roots.filter(root => !before.has(root.replace(/\\/g, '/').toLowerCase()));
+  companionCreateRoot = added.length === 1 ? added[0] : snapshot.roots.length === 1 ? snapshot.roots[0] : '';
+  render(); renderCompanionCreate();
+}
+async function submitCompanionCreate() {
+  if (creatingCompanion || companionCreateConfirm.disabled) return;
+  creatingCompanion = true; companionCreateFeedback.textContent = 'Création du compagnon…'; renderCompanionCreate();
+  try {
+    const result = await window.aios.createCompanion(companionCreateRoot, companionFolderName.value, companionCreateDisplay.value);
+    if (!result.ok) throw Error(result.error);
+    companionCreate.close();
+    snapshot = await window.aios.snapshot();
+    window.aiosTerminal?.setDecisions?.(snapshot.agents);
+    const agent = snapshot.agents.find(item => item.path.replace(/\\/g, '/').toLowerCase() === result.path.replace(/\\/g, '/').toLowerCase());
+    if (!agent) throw Error('Le compagnon a été créé, mais la relecture ne le trouve pas.');
+    freshCompanions.set(agent.path, result.version);
+    launchMessages.set(agent.path, { error: false, text: `Compagnon ${result.version} créé. Commencer avec le CLI ouvre la première session : rien n’est écrit avant votre accord.` });
+    go('desktop', agent.path);
+  } catch (e) { companionCreateFeedback.textContent = e.message; }
+  finally { creatingCompanion = false; if (companionCreate.open) renderCompanionCreate(); }
+}
 let settingsCompanion = null, renamingCompanion = false;
 const companionCog = button('⚙', () => {
   if (renamingCompanion) return;
@@ -206,8 +285,27 @@ async function reviewRecommendation(item) {
 const agentActions = el('section', undefined, 'agent-actions');
 agentActions.id = 'agentActions';
 document.querySelector('.pagehead').after(agentActions);
+const agentSchedules = el('section', undefined, 'agent-schedules');
+agentSchedules.id = 'agentSchedules'; agentSchedules.hidden = true; agentActions.after(agentSchedules);
 const agentSkills = el('section', undefined, 'agent-skills');
-agentSkills.id = 'agentSkills'; agentActions.after(agentSkills);
+agentSkills.id = 'agentSkills'; agentSchedules.after(agentSkills);
+function renderSchedules(agent) {
+  agentSchedules.hidden = !agent; agentSchedules.replaceChildren(); if (!agent) return;
+  agentSchedules.append(el('h2', 'Tâches planifiées'), el('p', 'Lecture seule sur ce PC. AIOS ne crée, ne décale et ne lance aucune tâche.', 'muted'));
+  if (agent.schedulesNote) agentSchedules.append(el('p', agent.schedulesNote, 'warning'));
+  const tasks = Array.isArray(agent.schedules) ? agent.schedules : [];
+  if (!tasks.length) { agentSchedules.append(el('p', 'Aucune tâche planifiée lisible sur ce PC.', 'muted')); return; }
+  for (const task of tasks) {
+    const card = el('article', undefined, 'schedule-task');
+    card.append(el('h3', task.name || 'Tâche sans nom'), el('p', `${task.host || 'Hôte non indiqué'} · ${task.schedule || 'Horaire non lisible'}`));
+    const state = el('p', task.state || 'État non reconnu', task.state === 'Active' ? 'schedule-state active' : 'schedule-state');
+    card.append(state);
+    if (task.detail) card.append(el('p', task.detail, 'muted'));
+    if (task.lastRun) card.append(el('p', `Dernier passage : ${task.lastRun}`, 'muted'));
+    for (const target of Array.isArray(task.targets) ? task.targets : []) card.append(el('p', `Dossier visé : ${target}`, 'path'));
+    agentSchedules.append(card);
+  }
+}
 function skillsSummary(agent) {
   const skills = agent.competencies || [];
   if (!skills.length) return 'Compétences non renseignées';
@@ -243,20 +341,23 @@ function renderAgentActions(agent) {
     agentActions.append(el('p', 'L’ouverture d’un CLI est disponible dans l’application de bureau mise à jour.', 'muted')); return;
   }
   const tool = activeTool();
-  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : tool ? `Ouvrir avec ${tool.name} ↗` : 'Choisir un CLI dans Réglages', async () => {
+  const launchSession = async mode => {
     if (!tool) { go('settings'); return; }
     if (launchingAgent) return;
-    launchingAgent = agent.path; launchMessages.delete(agent.path); renderAgentActions(agent);
+    launchingAgent = agent.path; if (mode !== 'create') launchMessages.delete(agent.path); renderAgentActions(agent);
     try {
-      const result = await window.aios.openClaude(agent.path);
-      if (result.ok) await window.aiosTerminal.open(result.session);
+      const result = mode === 'create' ? await window.aios.startNewCompanion(agent.path, freshCompanions.get(agent.path)) : await window.aios.openClaude(agent.path);
+      if (result.ok) { await window.aiosTerminal.open(result.session); if (mode === 'create') freshCompanions.delete(agent.path); }
       launchMessages.set(agent.path, { error: !result.ok, text: result.ok ? 'Session disponible dans le terminal intégré ci-dessous.' : result.error });
     } catch { launchMessages.set(agent.path, { error: true, text: 'Impossible d’ouvrir le terminal. Relancez AIOS et réessayez.' }); }
-    finally {
-      launchingAgent = '';
-      renderAgentActions(snapshot?.agents.find(a => a.path === selected));
-    }
-  }, 'launch-claude');
+    finally { launchingAgent = ''; renderAgentActions(snapshot?.agents.find(a => a.path === selected)); }
+  };
+  if (freshCompanions.has(agent.path) && window.aios?.startNewCompanion) {
+    const start = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Commencer avec le CLI', () => launchSession('create'), 'launch-claude');
+    start.id = 'startNewCompanion'; start.disabled = !!launchingAgent;
+    agentActions.append(start);
+  }
+  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : tool ? `Ouvrir avec ${tool.name} ↗` : 'Choisir un CLI dans Réglages', () => launchSession('session'), 'launch-claude');
   launch.disabled = !!launchingAgent;
   agentActions.append(launch, el('p', 'Lance le CLI choisi dans le terminal intégré de ce dossier. Il conserve ses propres permissions ; AIOS n’écrit pas directement dans l’agent.', 'muted'));
   const message = launchMessages.get(agent.path);
@@ -274,7 +375,28 @@ const modules = [
   { id: 'settings', icon: '⚙', name: 'Réglages' },
   { id: 'health', icon: '✚', name: 'Docteur', description: 'Bilan de santé : contrôles factuels des fichiers et déclarations, sans correction automatique.' }
 ];
-function go(next, agent = '') { view = next; selected = agent; render(); document.querySelector('.content-scroll').scrollTop = 0; }
+function go(next, agent = '') {
+  view = next; selected = agent;
+  if (next === 'interventions' && agent) interventionAgent = agent;
+  render(); document.querySelector('.content-scroll').scrollTop = 0;
+}
+function syncInterventionAgentFilter(agents) {
+  if (view === 'interventions' && selected) interventionAgent = selected;
+  const select = $('companion');
+  if (!select) return;
+  if (interventionAgent && !agents.some(agent => agent.path === interventionAgent)) interventionAgent = '';
+  const nameCount = new Map();
+  for (const agent of agents) nameCount.set(agent.name, (nameCount.get(agent.name) || 0) + 1);
+  select.replaceChildren(new Option('Tous les compagnons', ''));
+  for (const agent of [...agents].sort((a, b) => a.name.localeCompare(b.name, 'fr'))) {
+    const label = nameCount.get(agent.name) > 1 && agent.folderName ? `${agent.name} · ${agent.folderName}` : agent.name;
+    const option = new Option(label, agent.path);
+    option.title = agent.path;
+    select.append(option);
+  }
+  select.value = interventionAgent;
+  select.hidden = view !== 'interventions';
+}
 const mistakeNeedsAnalysis = item => item?.file === 'mistakes.md' && /Erreur ouverte|Prévention/.test(item.kind) && !(item.recommendation && !item.acceptanceReason);
 const sourceRecommendation = el('section'); sourceRecommendation.id = 'sourceRecommendation'; $('sourceText').before(sourceRecommendation);
 function source(agent, file, line) {
@@ -600,18 +722,20 @@ function renderCoordination(isMissions = false) {
   const graph = snapshot[isMissions ? 'missions' : 'coordination'] || { groups: [], unlinked: snapshot.agents.map(a => a.path) };
   const sourceFile = isMissions ? 'paire.md' : 'equipe.md';
   const agentAt = path => snapshot.agents.find(a => a.path === path);
-  panel.append(el('p', isMissions ? 'Les traits montrent les relations de pilotage déclarées dans paire.md. Ils ne signifient pas qu’une mission est en cours. Chaque rôle appartient à une paire, pas à l’agent entier.' : 'Les traits représentent les membres déclarés dans equipe.md, pas une activité ou une délégation en temps réel. Cliquez sur un agent reconnu pour l’inspecter.', 'muted'));
+  panel.append(el('p', isMissions ? 'Les traits montrent les relations de pilotage déclarées dans paire.md. Cliquez sur le pilote ou un agent piloté pour voir les missions encore ouvertes dans leurs dossiers d’échange, et chez qui l’attente se trouve.' : 'Les traits représentent les membres déclarés dans equipe.md, pas une activité ou une délégation en temps réel. Cliquez sur un agent reconnu pour l’inspecter.', 'muted'));
   for (const group of graph.groups) {
     const coordinator = agentAt(group.coordinatorPath); if (!coordinator) continue;
     const section = el('section', undefined, 'coord-group');
     const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', `${isMissions ? 'Pilotage par' : 'Équipe de'} ${coordinator.name}`), el('span', `${group.members.length} ${isMissions ? 'agents pilotés' : 'membres déclarés'}`, 'muted')); section.append(title);
     const tree = el('div', undefined, 'coord-tree'); tree.setAttribute('aria-label', isMissions ? `${coordinator.name} pilote les agents suivants` : `${coordinator.name} coordonne les membres suivants`);
-    const parent = button('', () => go('desktop', coordinator.path), 'coord-node coordinator-node');
+    const parent = button('', () => { if (!isMissions) { go('desktop', coordinator.path); return; } missionSelection = missionSelection === coordinator.path ? '' : coordinator.path; render(); }, 'coord-node coordinator-node');
+    if (isMissions && missionSelection === coordinator.path) parent.classList.add('is-selected');
     parent.append(el('span', isMissions ? 'PILOTE' : 'COORDINATEUR', 'label'), el('strong', coordinator.name), el('small', isMissions ? 'Pilote →' : 'Coordonne →')); tree.append(parent);
     const children = el('ul', undefined, 'coord-members');
     for (const member of group.members) {
       const row = el('li', undefined, 'coord-member'); const target = agentAt(member.targetPath);
-      const node = target ? button('', () => go('desktop', target.path), 'coord-node') : el('div', undefined, 'coord-node unresolved-node');
+      const node = target ? button('', () => { if (!isMissions) { go('desktop', target.path); return; } missionSelection = missionSelection === target.path ? '' : target.path; render(); }, 'coord-node') : el('div', undefined, 'coord-node unresolved-node');
+      if (isMissions && target && missionSelection === target.path) node.classList.add('is-selected');
       if (isMissions) node.append(el('span', 'AGENT PILOTÉ', 'label'));
       node.append(el('strong', member.name), el('span', target ? target.name : member.project || 'Projet non renseigné', 'muted'));
       const labels = { unresolved: 'Dossier non identifié dans le périmètre', ambiguous: 'Association ambiguë · à vérifier', self: 'Auto-relation déclarée · à vérifier', 'coordinator-member': 'Membre également coordinateur · à vérifier', 'one-sided': 'Relation déclarée d’un seul côté · à vérifier', conflict: 'Rôles contradictoires entre les deux fichiers · à vérifier' };
@@ -621,6 +745,31 @@ function renderCoordination(isMissions = false) {
     }
     if (!group.members.length) children.append(el('li', isMissions ? 'Aucun agent piloté reconnu dans ce fichier.' : 'Aucun membre reconnu dans ce fichier.', 'muted'));
     tree.append(children); section.append(tree);
+    if (isMissions && (missionSelection === coordinator.path || group.members.some(member => member.targetPath === missionSelection))) {
+      const shown = missionSelection === coordinator.path ? group.members : group.members.filter(member => member.targetPath === missionSelection);
+      const detail = el('div', undefined, 'mission-exchanges'); detail.id = 'missionExchanges';
+      const focus = shown.length === 1 ? agentAt(shown[0].targetPath) : null;
+      detail.append(el('h3', focus ? `Missions en cours · ${coordinator.name} et ${focus.name}` : `Missions en cours · ${coordinator.name}`));
+      for (const member of shown) {
+        const target = agentAt(member.targetPath);
+        if (shown.length > 1) detail.append(el('h3', member.name));
+        const exchanges = Array.isArray(member.exchanges) ? member.exchanges : [];
+        if (member.exchangeNote) detail.append(el('p', member.exchangeNote, 'warning'));
+        if (!exchanges.length) detail.append(el('p', 'Aucune mission en cours. Les fichiers rangés dans _clos ne comptent pas.', 'muted'));
+        for (const exchange of exchanges) {
+          const card = el('article', undefined, 'mission-exchange');
+          const who = name => name === 'pilot' ? coordinator.name : (target?.name || member.name);
+          const heading = exchange.id ? `Mission ${exchange.id}` : 'Dépôt sans numéro';
+          card.append(el('h4', exchange.title ? `${heading} · ${exchange.title}` : heading));
+          card.append(el('p', `Dernier dépôt : ${who(exchange.authorSide)}, le ${exchange.atLabel}, ${exchange.kindLabel}.`));
+          card.append(el('p', exchange.waitingFor ? `L’attente est chez ${who(exchange.waitingFor)}.` : exchange.waitingNote, 'mission-waiting'));
+          detail.append(card);
+        }
+      }
+      const fiche = button('Voir la fiche', () => go('desktop', focus ? focus.path : coordinator.path), 'skills-source');
+      detail.append(fiche);
+      section.append(detail);
+    }
     for (const sourcePath of group.sourcePaths || [coordinator.path]) { const owner = agentAt(sourcePath); if (owner) section.append(button(`Consulter ${sourceFile} · ${owner.name} ↗`, () => source(owner, sourceFile), 'skills-source')); }
     panel.append(section);
   }
@@ -635,7 +784,7 @@ function renderCoordination(isMissions = false) {
     const list = el('div', undefined, 'coord-unlinked');
     graph.unlinked.forEach(path => { const a = agentAt(path); if (a) list.append(button(a.name, () => go('desktop', a.path))); }); panel.append(list);
   }
-  panel.append(el('p', isMissions ? 'À venir : ouverture et suivi des missions. Aucun fichier de paire n’est modifié depuis cet écran.' : 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
+  panel.append(el('p', isMissions ? 'AIOS lit les dossiers handoff. Il n’ouvre, ne répond et ne range aucune mission.' : 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
 }
 function render() {
   if (companionSettings.open) renderCompanionUpdate();
@@ -683,6 +832,7 @@ function render() {
   for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings']) $(id).hidden = true;
   renderInspector(selected ? visible[0] : null);
   renderAgentActions(selected ? visible[0] : null);
+  renderSchedules(selected ? visible[0] : null);
   renderSkills(selected ? visible[0] : null);
   $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
   if (view === 'coordination') { renderCoordination(); return; }
@@ -707,7 +857,9 @@ function render() {
     }
     if (!selected) {
       $('overview').hidden = false; $('overview').replaceChildren();
-      const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', 'Compagnons'), el('span', 'Dossiers locaux', 'muted')); $('overview').append(title);
+      const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', 'Compagnons'), el('span', 'Dossiers locaux', 'muted'));
+      if (window.aios?.createCompanion) { const create = button('Nouveau compagnon', openCompanionCreate, 'primary'); create.id = 'newCompanion'; title.append(create); }
+      $('overview').append(title);
       const grid = el('div', undefined, 'agent-grid');
       for (const a of agents) {
         const card = el('article', undefined, 'agent-card');
@@ -750,10 +902,11 @@ function render() {
     }
     if (view === 'files') return;
   }
+  syncInterventionAgentFilter(agents);
   $('listPanel').hidden = false;
   $('listTitle').textContent = view === 'desktop' && !selected ? 'Points à suivre' : 'Interventions et suivis';
   $('items').replaceChildren();
-  const filtered = entries.filter(i => matchesKind(i, kind) && `${i.agent.name} ${i.agent.folderName || ''} ${i.title} ${i.detail}`.toLocaleLowerCase('fr').includes(query));
+  const filtered = entries.filter(i => (view !== 'interventions' || !interventionAgent || i.agent.path === interventionAgent) && matchesKind(i, kind) && `${i.agent.name} ${i.agent.folderName || ''} ${i.title} ${i.detail}`.toLocaleLowerCase('fr').includes(query));
   filtered.sort((a, b) => Number(/Décision|Erreur ouverte|Autorisation/.test(b.kind)) - Number(/Décision|Erreur ouverte|Autorisation/.test(a.kind)));
   $('itemCount').textContent = filtered.length;
   for (const item of filtered) {
@@ -820,6 +973,11 @@ $('decisionReview').addEventListener('close', () => { decisionReviewId++; });
 $('decisionCancel').onclick = () => $('decisionReview').close();
 $('search').oninput = e => { query = e.target.value.toLocaleLowerCase('fr'); render(); };
 $('kind').onchange = e => { kind = e.target.value; render(); };
+$('companion').onchange = e => {
+  interventionAgent = e.target.value;
+  if (view === 'interventions' && selected && selected !== interventionAgent) go('interventions', interventionAgent);
+  else render();
+};
 if (window.aios?.acceptDecision) {
   document.querySelector('.readonly').textContent = '◉ Consultation · accords explicites';
   document.querySelector('.sidebar-bottom small').textContent = 'Accords sur confirmation uniquement';
