@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   copyDecisionMessage: (directory, key, revision) => ipcRenderer.invoke('aios:copy-decision-message', directory, key, revision),
   prepareDecisionReply: (directory, key, revision) => ipcRenderer.invoke('aios:prepare-decision-reply', directory, key, revision),
   copyDecisionReply: (directory, key, revision, text) => ipcRenderer.invoke('aios:copy-decision-reply', directory, key, revision, text),
+  sendTransmission: (kind, sessionId, directory, ref) => ipcRenderer.invoke('aios:send-transmission', kind, sessionId, directory, ref),
   terminalState: id => ipcRenderer.invoke('aios:terminal-state', id),
   previewHealthRepair: (directory, id) => ipcRenderer.invoke('aios:health-repair', 'preview', directory, id),
   recordDoctorAgreement: (directory, text) => ipcRenderer.invoke('aios:doctor-agreement', directory, text),

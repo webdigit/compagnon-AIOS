@@ -87,14 +87,11 @@ async function createWindow() {
       } catch (e) { return { ok: false, error: e.message }; }
     });
   }
-  let openingClaude = false;
-  const { createDecisionDelivery, decisionMessage } = await import('../decision-delivery.mjs');
-  const decisionDelivery = createDecisionDelivery({ terminals, getProvider: async () => {
-    const tools = await checkTools();
-    const chosen = preferredTool || tools.find(t => t.available && t.supported)?.id;
-    if (!tools.some(t => t.id === chosen && t.available && t.supported)) throw Error('Accord enregistré. Choisissez un CLI disponible dans Réglages avant de transmettre.');
-    return chosen;
-  } });
+  const { decisionMessage } = await import('../decision-delivery.mjs');
+  const { createTransmissions, createTerminalEngine } = await import('../transmissions.mjs');
+  // Single entry point for every message handed to an agent (see transmissions.mjs). The engine choice,
+  // the "session already open" check and the opening lock live there.
+  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor });
   const decisionAgent = directory => {
     if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Agent hors du périmètre parcouru.');
     const agent = knownAgents.get(path.resolve(directory).toLowerCase());
@@ -103,51 +100,21 @@ async function createWindow() {
   const { prepareDecisionReply, validateReplyText } = await import('../decision-replies.mjs');
   const { prepareHealthRepair } = await import('../health-repair.mjs');
   const { prepareMistakeProposal } = await import('../mistake-proposal.mjs');
-  ipcMain.handle('aios:mistake-proposal', async (event, action, directory, sourceId, revision) => {
-    checkSender(event);
-    if (!['preview', 'start', 'copy'].includes(action)) return { ok: false, error: 'Action inconnue.' };
-    if (action === 'start' && openingClaude) return { ok: false, error: 'Une ouverture de terminal est en cours.' };
-    if (action === 'start') openingClaude = true;
-    try {
-      const agent = decisionAgent(directory);
-      if (action !== 'preview' && !/^[a-f0-9]{64}$/.test(revision || '')) throw Error('Prévisualisez l’erreur avant de continuer.');
-      const proposal = await prepareMistakeProposal([...roots], agent.path, sourceId, action === 'preview' ? undefined : revision);
-      if (action === 'preview') return { ok: true, proposal };
-      if (action === 'copy') { clipboard.writeText(proposal.message); return { ok: true }; }
-      let session = terminals.findRunning(agent.path);
-      if (session) return { ok: true, proposal, session, prepared: true };
-      const tools = await checkTools(), provider = preferredTool || tools.find(t => t.available && t.supported)?.id;
-      if (!tools.some(t => t.id === provider && t.available && t.supported)) throw Error('Choisissez un CLI disponible dans Réglages.');
-      session = await terminals.start(agent, 'mistake', proposal.message, provider);
-      return { ok: true, proposal, session, prepared: !!session.reused };
-    } catch (e) { return { ok: false, error: e.message }; }
-    finally { if (action === 'start') openingClaude = false; }
-  });
-  ipcMain.handle('aios:health-repair', async (event, action, directory, id, revision) => {
-    checkSender(event);
-    if (!['preview', 'start', 'copy'].includes(action)) return { ok: false, error: 'Action inconnue.' };
-    if (action === 'start' && openingClaude) return { ok: false, error: 'Une ouverture de terminal est en cours.' };
-    if (action === 'start') openingClaude = true;
-    try {
-      const agent = decisionAgent(directory);
-      if (action !== 'preview' && !/^[a-f0-9]{64}$/.test(revision || '')) throw Error('Prévisualisez le constat avant de continuer.');
-      const proposal = await prepareHealthRepair([...roots], agent.path, id, action === 'preview' ? undefined : revision);
-      if (action === 'preview') return { ok: true, proposal };
-      if (action === 'copy') { clipboard.writeText(proposal.message); return { ok: true }; }
-      let session = terminals.findRunning(agent.path);
-      if (session) {
-        await doctor.repairRequested(agent.path, proposal, true);
-        return { ok: true, proposal, session, prepared: true };
-      }
-      const tools = await checkTools(), provider = preferredTool || tools.find(t => t.available && t.supported)?.id;
-      if (!tools.some(t => t.id === provider && t.available && t.supported)) throw Error('Choisissez un CLI disponible dans Réglages.');
-      session = await terminals.start(agent, 'health', proposal.message, provider);
-      let careWarning = '';
-      try { await doctor.repairRequested(agent.path, proposal, !!session.reused); } catch (e) { careWarning = `Journal indisponible : ${e.message}`; }
-      return { ok: true, proposal, session, prepared: !!session.reused, careWarning };
-    } catch (e) { return { ok: false, error: e.message }; }
-    finally { if (action === 'start') openingClaude = false; }
-  });
+  for (const [channel, kind, prepareProposal, refName, previewFirst] of [['aios:mistake-proposal', 'mistake', prepareMistakeProposal, 'sourceId', 'Prévisualisez l’erreur avant de continuer.'], ['aios:health-repair', 'health', prepareHealthRepair, 'id', 'Prévisualisez le constat avant de continuer.']]) {
+    ipcMain.handle(channel, async (event, action, directory, reference, revision) => {
+      checkSender(event);
+      if (!['preview', 'start', 'copy'].includes(action)) return { ok: false, error: 'Action inconnue.' };
+      try {
+        const agent = decisionAgent(directory);
+        if (action === 'start') return { ok: true, ...(await transmissions.deliver({ agent, kind, ref: { [refName]: reference, revision } })) };
+        if (action === 'copy' && !/^[a-f0-9]{64}$/.test(revision || '')) throw Error(previewFirst);
+        const proposal = await prepareProposal([...roots], agent.path, reference, action === 'preview' ? undefined : revision);
+        if (action === 'preview') return { ok: true, proposal };
+        // Explicit "Copier" button: the only path that writes to the clipboard.
+        clipboard.writeText(proposal.message); return { ok: true };
+      } catch (e) { return { ok: false, error: e.message }; }
+    });
+  }
   ipcMain.handle('aios:doctor-agreement', async (event, directory, text) => {
     checkSender(event);
     try { const agent = decisionAgent(directory); await doctor.noteAgreement(agent.path, text); return { ok: true }; }
@@ -155,19 +122,8 @@ async function createWindow() {
   });
   ipcMain.handle('aios:prepare-decision-reply', async (event, directory, key, revision) => {
     checkSender(event);
-    if (openingClaude) return { ok: false, error: 'Une ouverture de terminal est en cours.' };
-    openingClaude = true;
-    try {
-      const agent = decisionAgent(directory), reply = await prepareDecisionReply(agent, key, revision);
-      let session = terminals.findRunning(agent.path);
-      if (!session) {
-        const tools = await checkTools(), provider = preferredTool || tools.find(t => t.available && t.supported)?.id;
-        if (!tools.some(t => t.id === provider && t.available && t.supported)) throw Error('Choisissez un CLI disponible dans Réglages.');
-        session = await terminals.start(agent, 'session', '', provider);
-      }
-      return { ok: true, reply: { ...reply, session } };
-    } catch (e) { return { ok: false, error: e.message }; }
-    finally { openingClaude = false; }
+    try { return { ok: true, reply: await transmissions.deliver({ agent: decisionAgent(directory), kind: 'reply', ref: { key, revision } }) }; }
+    catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('aios:copy-decision-reply', async (event, directory, key, revision, text) => {
     checkSender(event);
@@ -186,26 +142,34 @@ async function createWindow() {
   });
   ipcMain.handle('aios:transmit-decision', async (event, directory, key, revision) => {
     checkSender(event);
-    if (openingClaude) return { ok: false, error: 'Une ouverture de terminal est déjà en cours. Votre accord reste enregistré.' };
-    openingClaude = true;
-    try { return { ok: true, delivery: await decisionDelivery.transmit(decisionAgent(directory), key, revision) }; }
+    try { return { ok: true, delivery: await transmissions.deliver({ agent: decisionAgent(directory), kind: 'decision', ref: { key, revision } }) }; }
     catch (e) { return { ok: false, error: e.message }; }
-    finally { openingClaude = false; }
   });
   ipcMain.handle('aios:copy-decision-message', async (event, directory, key, revision) => {
     checkSender(event);
     try {
-      const delivery = await decisionDelivery.prepare(decisionAgent(directory), key, revision);
-      clipboard.writeText(delivery.message); return { ok: true, message: delivery.message };
+      const agent = decisionAgent(directory), decision = await previewDecision(agent.path, key, revision);
+      if (!decision.existing) throw Error('Enregistrez votre accord avant de le transmettre.');
+      const message = decisionMessage(decision.existing);
+      clipboard.writeText(message); return { ok: true, message };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
+  // "Envoyer dans le terminal" (agreement, prepared reply, closure request): the main process rebuilds
+  // and writes the text itself. No clipboard involved.
+  ipcMain.handle('aios:send-transmission', async (event, kind, sessionId, directory, ref) => {
+    checkSender(event);
+    try {
+      const agent = kind === 'closure' ? null : decisionAgent(directory);
+      const result = await transmissions.send({ kind, sessionId, agent, ref: ref && typeof ref === 'object' ? ref : {} });
+      return { ok: true, status: result.status, message: result.message };
     } catch (e) { return { ok: false, error: e.message }; }
   });
   let lastSmokeLaunch = null;
   ipcMain.handle('aios:open-claude', async (event, directory, mode = 'session', createdVersion = '') => {
     checkSender(event);
-    if (openingClaude) return { ok: false, error: 'Une ouverture est déjà en cours.' };
-    openingClaude = true;
+    if (transmissions.opening) return { ok: false, error: 'Une ouverture est déjà en cours.' };
     let updateRecorded = false;
-    try {
+    try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
       if (!['session', 'update', 'create'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
@@ -216,15 +180,12 @@ async function createWindow() {
         if (updateStatus(installed, release) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
-      const tools = await checkTools();
-      const chosen = preferredTool || tools.find(t => t.available && t.supported)?.id;
-      if (!tools.some(t => t.id === chosen && t.available && t.supported)) throw Error('Choisissez un CLI disponible dans Réglages.');
+      const chosen = await transmissions.provider();
       const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : '';
       const session = await terminals.start(agent, mode, prompt, chosen);
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
       return { ok: true, session };
-    } catch (e) { if (updateRecorded) await doctor.launchFailed(directory).catch(() => {}); return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
-    finally { openingClaude = false; }
+    }); } catch (e) { if (updateRecorded) await doctor.launchFailed(directory).catch(() => {}); return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
   });
   ipcMain.handle('aios:terminal-state', (event, id) => { checkSender(event); return terminals.state(id); });
   ipcMain.handle('aios:terminal-input', (event, id, data) => { checkSender(event); terminals.write(id, data); });
@@ -537,6 +498,10 @@ async function createWindow() {
         const { readdir, readFile } = require('node:fs/promises');
         if ((await readdir(approvalMemory)).length !== 2) throw Error('La prévisualisation a écrit dans la mémoire');
         const agreementWrites = [];
+        // "Envoyer dans le terminal" must never write to the clipboard (explicit "Copier" buttons only).
+        const clipboardWrites = [], clipboardWriteText = clipboard.writeText;
+        clipboard.writeText = text => { clipboardWrites.push(text); };
+        clipboard.writeText('sonde'); if (clipboardWrites.pop() !== 'sonde') throw Error('Surveillance du presse-papiers inactive');
         const writeBeforeAgreement = terminals.write.bind(terminals);
         terminals.write = (id, data) => { if (typeof data === 'string' && data.includes('Reçu local :')) agreementWrites.push(data); return writeBeforeAgreement(id, data); };
         const approvalReport = await window.webContents.executeJavaScript(`(async () => {
@@ -878,6 +843,9 @@ async function createWindow() {
         if (closureInputs.length !== 2 || closureInputs.some(input => !input.data.endsWith('\r') || !input.data.includes('sauvegarde les informations utiles')) || closureInputs[0].id === closureInputs[1].id) throw Error('Demandes de clôture incorrectes ou dupliquées');
         cleanupReport.closureBeforeStop = true;
         console.log('AIOS_TERMINAL_CLEANUP ' + JSON.stringify(cleanupReport));
+        clipboard.writeText = clipboardWriteText;
+        if (clipboardWrites.length) throw Error('Presse-papiers modifié par un envoi dans le terminal');
+        console.log('AIOS_SEND_NO_CLIPBOARD ' + JSON.stringify({ agreementReplyClosure: true, clipboardWrites: 0 }));
         const screenshotDir = path.join(process.cwd(), '.local');
         await mkdir(screenshotDir, { recursive: true });
         window.showInactive();

@@ -16,7 +16,6 @@
     const s = sessions.get(active); if (!s) return;
     try { s.fit.fit(); } catch { /* waiting for a visible layout */ }
   };
-  const closurePrompt = 'Clôture cette session selon les consignes de ce compagnon : sauvegarde les informations utiles et l’état du travail dans les fichiers prévus, signale les tâches en suspens et les éventuels échecs de sauvegarde, puis confirme explicitement que la clôture est terminée. N’entreprends aucune nouvelle tâche et attends ma confirmation avant de quitter.';
   const stop = control('Clôturer la session', 'terminalStop', () => { void requestClosure(); });
   const closure = document.createElement('section'); closure.id = 'terminalClosure'; closure.className = 'decision-composer'; closure.hidden = true;
   const closureText = document.createElement('p'); closureText.textContent = 'La demande est déjà dans le terminal. Attendez le compte rendu, puis confirmez avant d’arrêter. AIOS ne peut pas vérifier que l’agent a terminé ses sauvegardes.';
@@ -32,7 +31,9 @@
     }
     s.closureBusy = true; stop.disabled = true;
     try {
-      await window.aios.terminalInput(s.id, closurePrompt + '\r');
+      // The closure text is built and written by the main process (transmissions.mjs).
+      const result = await window.aios.sendTransmission('closure', s.id);
+      if (!result.ok) throw Error(result.error);
       s.closureRequested = true;
       status.textContent = 'Demande de clôture envoyée dans le terminal.';
     } catch { status.textContent = 'Envoi non confirmé. Vérifiez le terminal avant de réessayer.'; }
@@ -71,14 +72,10 @@
     const key = selectedPrepared, delivery = prepared.get(key); if (!delivery) return;
     copy.disabled = true;
     try {
-      const result = delivery.kind === 'reply'
-        ? await window.aios.copyDecisionReply(delivery.directory, delivery.decisionKey, delivery.revision, delivery.message)
-        : await window.aios.copyDecisionMessage(delivery.directory, delivery.decisionKey, delivery.revision);
-      if (!result.ok) throw Error(result.error);
-      const text = delivery.kind === 'reply'
-        ? delivery.message.replace(/\s*\n\s*/g, ' ').trim() + '\r'
-        : `\x1b[200~${result.message.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim()}\x1b[201~\r`;
-      if (delivery.kind !== 'reply') {
+      // The main process checks the source again, rebuilds the text and writes it (no clipboard).
+      const kind = delivery.kind === 'reply' ? 'reply' : 'decision';
+      const ref = { key: delivery.decisionKey, revision: delivery.revision, ...(kind === 'reply' ? { text: delivery.message } : {}) };
+      if (kind === 'decision') {
         prepared.delete(key);
         if (selectedPrepared === key) selectedPrepared = null;
         copyStatus.textContent = '';
@@ -86,7 +83,8 @@
         fit();
         await new Promise(r => setTimeout(r, 150));
       }
-      await window.aios.terminalInput(delivery.session.id, text);
+      const result = await window.aios.sendTransmission(kind, delivery.session.id, delivery.directory, ref);
+      if (!result.ok) throw Error(result.error);
       sessions.get(delivery.session.id)?.term.focus();
       if (delivery.kind === 'reply' && key === selectedPrepared) copyStatus.textContent = 'Réponse envoyée dans le terminal. Aucun accord enregistré.';
     } catch (e) {

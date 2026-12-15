@@ -35,6 +35,9 @@ Le premier contrat d'écriture est [DECISIONS.md](DECISIONS.md) : création seul
 sans réécriture du registre ou de l'état. La prise en compte canonique reste à l'agent selon le
 module de graine. Les versions anciennes sont signalées au moment de confirmer.
 
+Les messages qu’AIOS remet à un agent (accord transmis, réponse préparée, demande de correctif du Docteur, analyse d’une erreur, demande de clôture) passent tous par `transmissions.mjs`, dans le processus principal. `deliver` relit la source, contrôle son empreinte, construit le message, choisit le CLI et le moteur, puis ouvre le CLI avec le message (`started`) ou le prépare à côté d’une session déjà ouverte (`prepared`). `send` écrit dans une session ouverte un texte reconstruit et revérifié dans le principal (`sent`) ; l’interface ne compose plus ce texte et l’envoi ne touche pas au presse-papiers, réservé aux boutons « Copier ».
+Le moteur est une interface courte (`start`, `send`, `findActive`, `session`) ; seul le moteur `terminal`, qui enveloppe `TerminalSessions`, existe, et un moteur `sdk` pourra s’y ajouter. Le verrou d’ouverture est partagé avec l’ouverture interactive d’un agent, qui reste hors du module comme la frappe au clavier.
+
 Lire directement les fichiers évite la dépendance au cliché `_ecran/etat.js`. L’interface doit toutefois signaler leur fraîcheur et ne peut déduire l’activité réelle d’une session IA.
 
 ## Contraintes de modification
