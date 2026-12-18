@@ -31,7 +31,14 @@
   // un rang des trois bancs avant le suivant, pour que les premiers arrivés ne s'entassent pas.
   const WAIT_X = [17.3, 18.8, 20.3], WAIT_Y = [1.0, 2.6, 4.2, 5.8, 7.4], WAIT_END = [21.8, 8.4];
   // Assez d'écart entre deux places pour que les étiquettes de nom ne se chevauchent pas.
-  const waitSpot = k => k < 15 ? [WAIT_X[k % 3] + 0.35, WAIT_Y[Math.floor(k / 3)]] : [16.6 + ((k - 15) % 4) * 1.4, 8.9 + Math.floor((k - 15) / 4) * 1.2];
+  // Au-delà de quinze, on attend debout dans l'allée et le long du mur, toujours derrière la cloison
+  // de l'infirmerie (gy < 8,4) : jamais chez les malades.
+  const WAIT_MORE = [[16.55, 4.9], [16.55, 6.3], [16.55, 7.7], [21.45, 1.6], [21.45, 3.0], [21.45, 4.4], [21.45, 5.8], [21.45, 7.2]];
+  const waitSpot = k => {
+    if (k < 15) return [WAIT_X[k % 3] + 0.35, WAIT_Y[Math.floor(k / 3)]];
+    const [gx, gy] = WAIT_MORE[(k - 15) % WAIT_MORE.length], round = Math.floor((k - 15) / WAIT_MORE.length);
+    return [gx, Math.min(8.0, gy + 0.5 * round)];
+  };
   // Le visiteur du pilote : debout à l'angle de son bureau, de dos, derrière la paroi vitrée.
   const VISIT = [12.0, 3.1];
   // Infirmerie, devant la salle d'attente du pilote : deux bancs de trois places, puis la salle de soins.
@@ -100,10 +107,6 @@
     // Le lit de soins au fond, contre la cloison, et le bureau du Docteur à l'avant.
     s += box(19.9, 9.0, 21.5, 10.7, 18, '#e4e8eb', '#AEB7C2', '#C9D1D9') + box(19.9, 9.0, 21.5, 9.5, 24, '#f1f3f5', '#C9D1D9', '#dfe3e7', 18);
     s += box(20.2, 13.3, 21.5, 14.1, 34, '#3b4149', '#24292f', '#2b3037') + box(20.5, 13.6, 20.7, 13.8, 42, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34);
-    // La croix, sur un panneau posé sur la cloison du fond, au-dessus de la porte de la salle de soins.
-    s += line(p(19.6, Y0, 40), p(19.6, Y0, 64), '#30363e', 2) + line(p(20.4, Y0, 40), p(20.4, Y0, 64), '#30363e', 2);
-    s += panelGy(Y0 + 0.02, 19.45, 20.55, 62, 104, '#2a2f36', 'stroke="#e07a6f" stroke-opacity=".7" stroke-width="1.5"');
-    s += panelGy(Y0 + 0.03, 19.92, 20.08, 68, 98, '#e07a6f') + panelGy(Y0 + 0.03, 19.72, 20.28, 79, 87, '#e07a6f');
     // La paroi vitrée de la salle de soins, une porte côté bancs.
     s += panelGx(19.2, Y0, 10.9, 0, 112, 'rgba(224,122,111,.05)', care) + panelGx(19.2, 12.1, Y1, 0, 112, 'rgba(224,122,111,.05)', care);
     s += line(p(19.2, 10.9, 112), p(19.2, 12.1, 112), '#e07a6f', 1.5, 'stroke-opacity=".6"');
@@ -135,8 +138,6 @@
     s += panelGx(16, 0, 1.6, 0, 112, 'rgba(223,189,128,.05)', glass) + panelGx(16, 2.8, 4, 0, 112, 'rgba(223,189,128,.05)', glass);
     // Côté plateau, une cloison basse ferme la salle jusqu'à l'avant.
     s += panelGx(16, 4, Y1, 0, 40, 'rgba(223,189,128,.05)', glass);
-    // Une cloison basse sépare la salle d'attente du pilote de l'infirmerie, une porte côté plateau.
-    s += panelGy(WAIT_END[1], 17.4, X1, 0, 40, 'rgba(223,189,128,.05)', glass);
     s += line(p(16, 1.6, 112), p(16, 2.8, 112), '#dfbd80', 1.5, 'stroke-opacity=".6"');
     return s;
   }
@@ -204,6 +205,17 @@
     for (let i = 0; i < count; i++) s += lampLight(i);
     return s;
   }
+  // Cloison entre la salle d'attente du pilote et l'infirmerie, avec le panneau à croix : au premier
+  // plan, pour masquer les compagnons qui attendent derrière. Ceux de l'infirmerie passent devant.
+  function infirmaryWall() {
+    const Y0 = WAIT_END[1];
+    let s = panelGy(Y0, 17.4, WAIT_END[0], 0, 40, 'rgba(31,36,43,.92)', 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"');
+    // La croix, sur un panneau posé sur la cloison du fond, au-dessus de la porte de la salle de soins.
+    s += line(p(19.6, Y0, 40), p(19.6, Y0, 64), '#30363e', 2) + line(p(20.4, Y0, 40), p(20.4, Y0, 64), '#30363e', 2);
+    s += panelGy(Y0 + 0.02, 19.45, 20.55, 62, 104, '#2a2f36', 'stroke="#e07a6f" stroke-opacity=".7" stroke-width="1.5"');
+    s += panelGy(Y0 + 0.03, 19.92, 20.08, 68, 98, '#e07a6f') + panelGy(Y0 + 0.03, 19.72, 20.28, 79, 87, '#e07a6f');
+    return s;
+  }
   function foreground() {
     const glass = 'stroke="#dfbd80" stroke-opacity=".7" stroke-width="1.5"';
     let s = box(12.4, 1.65, 14.9, 2.5, 34, '#4a4f58', '#33373e', '#3d424a') + box(12.5, 1.75, 13.3, 1.85, 64, '#30363e', '#24292f', '#2a2f36', 38);
@@ -255,11 +267,14 @@
     const pilotSvg = svg(60, 96, '0 0 60 96', 'office-body'); pilotSvg.innerHTML = PILOT;
     pilot.append(pilotTag, pilotSvg);
     const fg = svg(1420, 840, '-330 0 1420 840', 'office-fg'); fg.innerHTML = foreground();
+    // La cloison de l'infirmerie a son propre calque : au-dessus de la salle d'attente du pilote,
+    // sous les compagnons de l'infirmerie (voir place()).
+    const wall = svg(1420, 840, '-330 0 1420 840', 'office-fg'); wall.innerHTML = infirmaryWall(); wall.style.zIndex = 290;
     const doctor = node('button', 'office-figure office-doctor'); doctor.type = 'button';
     const doctorTags = node('span', 'office-tags'); doctorTags.append(node('span', 'office-tag office-tag-doctor', 'Docteur'));
     const doctorSvg = svg(60, 96, '0 0 60 96', 'office-body'); doctorSvg.innerHTML = DOCTOR_SVG;
     doctor.append(doctorTags, doctorSvg); people.append(doctor);
-    cam.append(bg, people, pilot, fg); stage.append(cam);
+    cam.append(bg, people, pilot, fg, wall); stage.append(cam);
     const legend = node('div', 'office-legend');
     for (const [cls, text] of [['work', 'Au travail : une session de terminal est ouverte'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour le soigner'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
     root.append(stage, legend);
@@ -358,6 +373,8 @@
       place(f.el, gx, gy);
       // Le visiteur est dans le bureau du pilote, derrière sa paroi vitrée.
       if (where === 'v') f.el.style.zIndex = 150;
+      // L'infirmerie est devant la cloison qui la sépare de la salle d'attente du pilote.
+      if (a.state === 'sick') f.el.style.zIndex = Math.round((gx + gy) * 10) + 100;
       // Le joueur du côté le plus proche nous tourne le dos : il regarde la table.
       const pose = scene.walking.has(a.key) ? 'walk' : gamers.includes(a.key) ? 'game' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? (a.key === patient ? 'lie' : 'sick') : a.state;
       if (pose + color !== f.pose) {
@@ -472,7 +489,7 @@
     const counts = { work: 0, rest: 0, dec: 0, sick: 0 };
     for (const a of everyone) counts[a.state]++;
     scene.bg.querySelector('.office-line1').textContent = `${counts.work} au travail · ${counts.rest} au repos`;
-    place(scene.doctor, ...DOCTOR);
+    place(scene.doctor, ...DOCTOR); scene.doctor.style.zIndex = Math.round((DOCTOR[0] + DOCTOR[1]) * 10) + 100;
     scene.doctor.onclick = () => model.onDoctor?.();
     scene.doctor.title = 'Docteur · ouvrir le bilan de santé'; scene.doctor.setAttribute('aria-label', 'Docteur. Ouvrir le bilan de santé');
     scene.bg.querySelector('.office-line2').textContent = `${counts.dec} ${counts.dec > 1 ? 'attendent' : 'attend'} ta décision`;
