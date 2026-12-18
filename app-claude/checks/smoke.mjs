@@ -12,6 +12,8 @@ await writeFile(path.join(memory, 'VERSION.md'), '# Version\nVersion courante : 
 await writeFile(path.join(memory, 'operational-state.md'), '# État\n## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 7 | Faut-il publier la note ? | Opérateur | décision | 01/12/2026 | Publier vendredi : relecture faite. |\n');
 for (const f of ['mistakes.md', 'objectives.md']) await writeFile(path.join(memory, f), `# ${f}\n`);
 await writeFile(path.join(memory, 'capabilities.md'), "# capabilities.md\n\n## Délégations : ce que <OPÉRATEUR> accorde d'avance\n\n| Délégation | Seuil | Ce que l'agent fait seul | État | Où en est |\n|---|---|---|---|---|\n| Intégration | 5 dépôts consécutifs intégrés sans correction | Ouvre la capacité | active | 3 sur 5 · 18/12/2026 |\n| Tri de volume | Un fichier de mémoire à +100 % de son plafond | Trie jusqu'à repasser sous le plafond | active |\n\n[fin de capabilities.md]\n");
+await writeFile(path.join(memory, 'NOYAU-instructions-projet.md'), "# NOYAU : Mode d'emploi exécutoire de Alice\n\nRègles.\n\n[fin de NOYAU-instructions-projet.md]\n");
+await writeFile(path.join(memory, 'noyau-local.md'), '# Spécificités de cette instance\n\nRien.\n');
 await mkdir(path.join(memory, '_a-integrer'), { recursive: true }); await writeFile(path.join(memory, '_a-integrer', 'depot-2026-12-18.md'), '# Dépôt\n');
 await writeFile(path.join(memory, 'learned-rules.md'), '# learned-rules.md\n' + 'r'.repeat(52000) + '\n');
 process.env.PATH = `${bin}:${process.env.PATH}`;
@@ -53,6 +55,26 @@ await step('délégations dans les réglages du compagnon, demande envoyée au t
   if (!session) throw Error('aucun terminal ouvert');
   await page.evaluate(id => window.aios.terminalStop(id), session.id);
   for (let i = 0; i < 50 && (await page.evaluate(() => window.aiosTerminal.runningSessions().length)); i++) await page.waitForTimeout(100);
+});
+await step('instructions du projet : pointeur copié, copie complète refusée sans marqueur', async () => {
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: text => { window.__copied = text; return Promise.resolve(); } } }));
+  await page.locator('#companionCog').click();
+  await page.waitForSelector('#copyInstructionsPointer');
+  await page.locator('#copyInstructionsPointer').click();
+  await page.waitForFunction(() => /Pointeur copié/.test(document.querySelector('#companionInstructions').textContent), null, { timeout: 10000 });
+  const copied = await page.evaluate(() => window.__copied);
+  if (!copied?.startsWith('# Alice\n') || !copied.includes(agent) || !copied.includes('ai-memory/noyau-local.md')) throw Error('pointeur inattendu : ' + copied);
+  await page.evaluate(() => { window.__copied = null; });
+  await page.locator('#copyInstructionsFull').click();
+  await page.waitForFunction(() => /noyau-local\.md ne finit pas/.test(document.querySelector('#companionInstructions').textContent), null, { timeout: 10000 });
+  if (await page.evaluate(() => window.__copied)) throw Error('copie faite malgré le marqueur manquant');
+  await writeFile(path.join(memory, 'noyau-local.md'), '# Spécificités de cette instance\n\nRien.\n\n[fin de noyau-local.md]\n');
+  await page.locator('#copyInstructionsFull').click();
+  await page.waitForFunction(() => /marqueurs contrôlés/.test(document.querySelector('#companionInstructions').textContent), null, { timeout: 10000 });
+  const full = await page.evaluate(() => window.__copied);
+  if (!full?.includes('[fin de NOYAU-instructions-projet.md]') || !full.endsWith('[fin de noyau-local.md]\n')) throw Error('copie complète inattendue');
+  if (process.env.INSTR_SHOT) await page.locator('#companionSettings').screenshot({ path: process.env.INSTR_SHOT });
+  await page.locator('#companionSettingsClose').click();
 });
 await step('CLI Claude détecté', async () => { const tools = await page.evaluate(async () => (await window.aios.snapshot()).tools); if (!tools.find(t => t.id === 'claude')?.available) throw Error(JSON.stringify(tools)); });
 await step('accord enregistré (reçu JSON écrit)', async () => {

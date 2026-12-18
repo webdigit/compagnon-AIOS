@@ -6512,6 +6512,81 @@ function createTransmissions({
 
 // src/backend.mjs
 init_delegations();
+
+// ../instructions.mjs
+init_globals();
+init_fs_promises();
+init_path();
+var NOYAU = "NOYAU-instructions-projet.md";
+var LOCAL = "noyau-local.md";
+var marker = (file) => `[fin de ${file}]`;
+var lastLine = (text) => text.replace(/\s+$/, "").split(/\r?\n/).pop().trim();
+var POINTER = `# <NOM DE L'AGENT>
+
+Ces Instructions ne portent aucune consigne propre : elles désignent ta mémoire, qui vit dans ce
+dossier :
+
+\`<CHEMIN COMPLET DU DOSSIER DE L'INSTANCE>\`
+
+**Avant toute action, lis ces fichiers en entier, dans cet ordre**, depuis ce dossier :
+
+1. \`ai-memory/README.md\`
+2. \`ai-memory/NOYAU-instructions-projet.md\`
+3. \`ai-memory/noyau-local.md\`
+4. \`ai-memory/hotes/claude.md\`
+
+Hôte : **Claude**, projet claude.ai. Ta fiche d'hôte est \`ai-memory/hotes/claude.md\`.
+
+Le NOYAU et \`noyau-local.md\` lus dans le dossier tiennent lieu de copie collée : il n'y a rien à
+recoller ici. Contrôle leur dernière ligne : \`[fin de NOYAU-instructions-projet.md]\` et
+\`[fin de noyau-local.md]\`.
+
+**Si tu ne peux pas lire ces fichiers en entier** (dossier non connecté, chemin introuvable, un
+marqueur manquant) : ne travaille pas. Dis-le en une phrase, nomme ce qui manque, et demande à
+l'opérateur de connecter le dossier, ou de coller les Instructions complètes à la place de
+celles-ci. Pas de réponse de mémoire, pas de proposition.
+
+Le cerveau courant du projet est \`ai-memory/\`, et c'est la seule source normative. \`_archive/\` est
+la trace scellée de ce qui a été fait : on la lit, on ne la modifie jamais.
+`;
+async function readMemory(agentDir, file) {
+  try {
+    return await readFile(path_default.join(agentDir, "ai-memory", file), "utf8");
+  } catch (e) {
+    if (e.code === "ENOENT") throw Error(`ai-memory/${file} est introuvable.`);
+    throw e;
+  }
+}
+function noyauName(noyau) {
+  const match = noyau.match(/^#\s*NOYAU\s*:.*?exécutoire de\s+(.+?)\s*$/m);
+  return match && !/^<.*>$/.test(match[1]) ? match[1] : null;
+}
+async function fullInstructions(agentDir) {
+  const [noyau, local] = await Promise.all([readMemory(agentDir, NOYAU), readMemory(agentDir, LOCAL)]);
+  if (!noyauName(noyau)) throw Error("Le NOYAU porte encore <NOM DE L’AGENT> : c’est le gabarit, pas la copie remplie. Rien n’est copié.");
+  if (lastLine(noyau) !== marker(NOYAU)) throw Error(`Le NOYAU ne finit pas par ${marker(NOYAU)} : fichier coupé ou modifié. Rien n’est copié.`);
+  if (lastLine(local) !== marker(LOCAL)) throw Error(`noyau-local.md ne finit pas par ${marker(LOCAL)} : fichier coupé ou modifié. Rien n’est copié.`);
+  return `${noyau.replace(/\s+$/, "")}
+
+${local.replace(/\s+$/, "")}
+`;
+}
+async function pointerInstructions(agentDir, fallbackName) {
+  let name = null;
+  try {
+    name = noyauName(await readMemory(agentDir, NOYAU));
+  } catch {
+  }
+  name = name || fallbackName || path_default.basename(agentDir);
+  return POINTER.replace("<NOM DE L'AGENT>", name).replace("<CHEMIN COMPLET DU DOSSIER DE L'INSTANCE>", path_default.resolve(agentDir));
+}
+async function instructionsText(agentDir, kind, fallbackName) {
+  if (kind === "pointer") return pointerInstructions(agentDir, fallbackName);
+  if (kind === "full") return fullInstructions(agentDir);
+  throw Error("Copie non reconnue.");
+}
+
+// src/backend.mjs
 init_host();
 
 // src/network.js
@@ -6797,6 +6872,12 @@ async function createBackend({ copyText }) {
     startNewCompanion: (directory, version) => openClaude(directory, "create", version),
     updateCompanion: (directory) => openClaude(directory, "update"),
     changeDelegation: (directory, change) => openClaude(directory, "delegation", change),
+    // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.
+    copyInstructions: (directory, kind) => result(async () => {
+      const agent = agentFor(directory), text = await instructionsText(agent.path, kind, agent.name);
+      await copyText(text);
+      return { length: text.length };
+    }),
     createCompanion: async (selectedRoot, folderName, displayName2) => {
       if (creatingCompanion) return { ok: false, error: "Une création est déjà en cours." };
       creatingCompanion = true;
