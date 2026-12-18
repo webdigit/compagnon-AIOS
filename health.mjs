@@ -6,18 +6,34 @@ const optional = ['report.md', 'equipe.md', 'paire.md'];
 const titles = { FILE_MISSING: 'Fichier attendu absent', FILE_OUTSIDE: 'Fichier trouvé hors du dossier mémoire', FILE_UNREADABLE: 'Lecture impossible à vérifier', END_MARKER: 'Marqueur final absent ou différent', VERSION_PROFILE: 'Version hors des profils contrôlés', DUPLICATE_ID: 'Identifiant de point répété', RECOMMENDATION_MISSING: 'Décision sans recommandation écrite', RELATION_REVIEW: 'Relation à examiner', PAIR_CONFLICT: 'Rôles de paire contradictoires' };
 
 export function healthProfile(version) {
-  const match = /^0\.(41|42|43)\.\d+$/.exec(version || '');
+  // 0.44 et 0.45 gardent les fichiers et marqueurs de la 0.43 (CHANGELOG du gabarit compagnon).
+  const match = /^0\.(41|42|43|44|45)\.\d+$/.exec(version || '');
   if (!match) return null;
   const files = [...required];
-  if (match[1] === '43') files.push('noyau/recollage.md');
+  if (Number(match[1]) >= 43) files.push('noyau/recollage.md');
   return { required: files, optional, hotPointRecommendation: match[1] !== '41' };
 }
+// Ce que l'opérateur fait d'un constat, dit en clair sous chaque carte du Docteur.
+const actions = {
+  FILE_MISSING: 'Cliquez sur « Proposer un correctif avec l’IA » : l’agent prépare le fichier manquant depuis le gabarit, et rien n’est écrit sans votre accord.',
+  FILE_OUTSIDE: 'Ne recréez pas le fichier. Déplacez-le dans le dossier ai-memory du compagnon, ou demandez-le à l’agent à sa prochaine session.',
+  FILE_UNREADABLE: 'Vérifiez que le fichier est bien présent sur ce poste (pour Google Drive ou OneDrive : disponible hors connexion), puis cliquez sur Actualiser.',
+  END_MARKER: 'Ouvrez la source pour vérifier que le fichier n’a pas été coupé, puis cliquez sur « Proposer un correctif avec l’IA » pour remettre la dernière ligne attendue.',
+  VERSION_PROFILE: 'Rien à faire dans le compagnon. AIOS ne connaît pas encore les règles de cette version du gabarit : ses fichiers ne sont simplement pas contrôlés en détail. Mettez AIOS à jour quand une nouvelle version sort.',
+  DUPLICATE_ID: 'Demandez à l’agent, à sa prochaine session, de renuméroter le point en double.',
+  RECOMMENDATION_MISSING: 'Cliquez sur « Demander sa recommandation à l’agent » : il la prépare dans le terminal et ne l’écrit qu’après votre accord.',
+  RELATION_REVIEW: 'Rien d’urgent. Si ce compagnon fait bien partie de l’équipe, ajoutez son dossier aux dossiers parcourus dans Réglages ; sinon, corrigez la déclaration avec l’agent.',
+  PAIR_CONFLICT: 'Décidez lequel des deux compagnons pilote la paire, puis demandez à l’autre de corriger sa déclaration dans paire.md.'
+};
+// Constats qu'une demande à l'agent peut traiter, en plus des anomalies confirmées.
+const repairableRules = new Set(['RECOMMENDATION_MISSING']);
+export const isRepairable = finding => finding.severity === 'confirmed' || repairableRules.has(finding.rule);
 const watched = [...new Set([...required, 'noyau/recollage.md', ...optional])];
 
 export function auditAgent(agent, records, parseTables) {
   const findings = []; let checks = 0;
   const profile = healthProfile(agent.version);
-  const add = (rule, severity, file, line, detail, evidence = '') => findings.push({ id: `${agent.path}|${rule}|${file}|${line}`, agentPath: agent.path, rule, severity, title: titles[rule], file, line, detail, evidence: evidence.length > 280 ? evidence.slice(0, 277) + '…' : evidence });
+  const add = (rule, severity, file, line, detail, evidence = '') => findings.push({ id: `${agent.path}|${rule}|${file}|${line}`, agentPath: agent.path, rule, severity, title: titles[rule], action: actions[rule], file, line, detail, evidence: evidence.length > 280 ? evidence.slice(0, 277) + '…' : evidence });
   checks++;
   if (!profile) add('VERSION_PROFILE', 'review', 'VERSION.md', 1, `Version déclarée : ${agent.version || 'non reconnue'}. Les obligations de fichiers et de marqueurs ne sont pas déduites pour cette version.`);
   for (const file of profile ? [...profile.required, ...profile.optional] : [...required, ...optional]) {
@@ -86,7 +102,7 @@ export async function buildHealthReport(data, parseTables) {
   function relation(agentPath, file, line, severity, rule, detail) {
     const result = byAgent.get(agentPath); if (!result) return;
     result.checks++;
-    result.findings.push({ id: `${agentPath}|${rule}|${file}|${line}`, agentPath, rule, severity, title: titles[rule], file, line: line || 1, detail, evidence: '' });
+    result.findings.push({ id: `${agentPath}|${rule}|${file}|${line}`, agentPath, rule, severity, title: titles[rule], action: actions[rule], file, line: line || 1, detail, evidence: '' });
   }
   for (const group of data.coordination?.groups || []) for (const member of group.members) if (!['resolved'].includes(member.status)) relation(group.coordinatorPath, 'equipe.md', member.line, 'review', 'RELATION_REVIEW', `Déclaration « ${member.name} » : ${member.status}. Un dossier hors du périmètre choisi n’est pas forcément absent du poste.`);
   for (const group of data.missions?.groups || []) for (const member of group.members) {
@@ -100,5 +116,5 @@ export async function buildHealthReport(data, parseTables) {
     const group = grouped.get(f.rule) || { rule: f.rule, title: f.title, agents: new Set(), occurrences: 0 };
     group.agents.add(a.agentPath); group.occurrences++; grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter(g => g.agents.size >= 2).map(g => ({ ...g, agents: [...g.agents] })), scope: 'Contrôles déterministes selon la version déclarée pour les formats 0.41, 0.42 et 0.43, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.' };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter(g => g.agents.size >= 2).map(g => ({ ...g, agents: [...g.agents] })), scope: 'Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.45, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.' };
 }

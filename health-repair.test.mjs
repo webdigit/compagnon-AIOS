@@ -45,3 +45,12 @@ test('docteur : ni agent hors scan ni point à examiner ne peuvent servir de cor
   const data = await discover([directory]); const review = data.health.agents[0].findings.find(f => f.severity === 'review');
   await assert.rejects(prepareHealthRepair([directory], directory, review.id), /plus confirmée/);
 });
+test('docteur : une décision sans recommandation peut être confiée à l’agent', async () => {
+  const { directory, memory } = await fixture();
+  await writeFile(path.join(memory, 'report.md'), '## En attente d’une décision\n| # | Sujet | Recommandation |\n|---|---|---|\n| 01 | Garder le plugin ? | |\n[fin de report.md]\n');
+  const data = await discover([directory]);
+  const missing = data.health.agents[0].findings.find(f => f.rule === 'RECOMMENDATION_MISSING');
+  assert.ok(missing, 'constat attendu');
+  const preview = await prepareHealthRepair([directory], directory, missing.id);
+  assert.match(preview.message, /colonne Recommandation/); assert.match(preview.message, /Attends mon accord explicite/);
+});
