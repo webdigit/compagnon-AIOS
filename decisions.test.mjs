@@ -82,3 +82,23 @@ test('accord : évaluation recommandée enregistrée sans changer de grade ni de
   assert.equal(receipt.source.file, 'capabilities.md');
   assert.equal(await readFile(path.join(memory, 'capabilities.md'), 'utf8'), caps);
 });
+test('accord : un point chaud retouché sans changer la recommandation reste accepté', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'aios-retouche-')), memory = path.join(root, 'ai-memory');
+  await mkdir(memory);
+  const state = (attente, depuis) => `# État\n## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 43 | Publier la note ? | ${attente} | décision | ${depuis} | Publier vendredi. |\n`;
+  for (const f of ['capabilities.md', 'mistakes.md', 'learned-rules.md', 'objectives.md', 'VERSION.md']) await writeFile(path.join(memory, f), `# ${f}\n`);
+  await writeFile(path.join(memory, 'operational-state.md'), state('Opérateur', '12/12/2026'));
+  let item = (await discover([root])).agents[0].items.find(i => i.sourceId === '43');
+  const receipt = await acceptDecision(root, item.decisionKey, item.revision);
+  // L'agent note le suivi dans sa ligne : la clé change, mais l'accord donné vaut toujours.
+  await writeFile(path.join(memory, 'operational-state.md'), state('Opérateur (accord AIOS reçu)', '18/12/2026'));
+  item = (await discover([root])).agents[0].items.find(i => i.sourceId === '43');
+  assert.equal(item.acceptance?.id, receipt.id);
+  assert.equal((await previewDecision(root, item.decisionKey, item.revision)).existing.id, receipt.id);
+  assert.equal((await acceptDecision(root, item.decisionKey, item.revision)).id, receipt.id);
+  assert.equal((await readReceipts(root)).length, 1);
+  // Une recommandation réécrite demande un nouvel accord.
+  await writeFile(path.join(memory, 'operational-state.md'), state('Opérateur', '18/12/2026').replace('Publier vendredi.', 'Publier lundi.'));
+  item = (await discover([root])).agents[0].items.find(i => i.sourceId === '43');
+  assert.equal(item.acceptance, null);
+});
