@@ -39,3 +39,4 @@
 .view-office .shell{grid-template-columns:224px minmax(0,1fr)}.view-office .inspector{display:none}.office-side-item .recommendation-source{text-align:left}
 .office-play{animation:office-play .35s ease-in-out infinite alternate}.office-ball{animation:office-ball 1.1s ease-in-out infinite alternate}@keyframes office-play{to{transform:translateX(2px)}}@keyframes office-ball{to{transform:translate(29px,14.5px)}}@media(prefers-reduced-motion:reduce){.office-play,.office-ball{animation:none}}
 .update-stalled{color:var(--amber)}.resume-update{margin-top:6px}.forget-update{margin-top:4px;font-size:10px}
+.coord-grade{font-size:10px;color:var(--accent)}.coord-unlinked button{display:flex;flex-direction:column;align-items:flex-start;gap:3px}

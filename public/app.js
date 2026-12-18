@@ -745,6 +745,7 @@ function renderCoordination(isMissions = false) {
   const graph = snapshot[isMissions ? 'missions' : 'coordination'] || { groups: [], unlinked: snapshot.agents.map(a => a.path) };
   const sourceFile = isMissions ? 'paire.md' : 'equipe.md';
   const agentAt = path => snapshot.agents.find(a => a.path === path);
+  panel.append(el('p', 'Sous chaque agent : ses compétences par grade, lues dans capabilities.md. Le grade est propre à chaque compétence, pas à l’agent.', 'muted'));
   panel.append(el('p', isMissions ? 'Les traits montrent les relations de pilotage déclarées dans paire.md. Cliquez sur le pilote ou un agent piloté pour voir les missions encore ouvertes dans leurs dossiers d’échange, et chez qui l’attente se trouve.' : 'Les traits représentent les membres déclarés dans equipe.md, pas une activité ou une délégation en temps réel. Cliquez sur un agent reconnu pour l’inspecter.', 'muted'));
   for (const group of graph.groups) {
     const coordinator = agentAt(group.coordinatorPath); if (!coordinator) continue;
@@ -753,7 +754,7 @@ function renderCoordination(isMissions = false) {
     const tree = el('div', undefined, 'coord-tree'); tree.setAttribute('aria-label', isMissions ? `${coordinator.name} pilote les agents suivants` : `${coordinator.name} coordonne les membres suivants`);
     const parent = button('', () => { if (!isMissions) { go('desktop', coordinator.path); return; } missionSelection = missionSelection === coordinator.path ? '' : coordinator.path; render(); }, 'coord-node coordinator-node');
     if (isMissions && missionSelection === coordinator.path) parent.classList.add('is-selected');
-    parent.append(el('span', isMissions ? 'PILOTE' : 'COORDINATEUR', 'label'), el('strong', coordinator.name), el('small', isMissions ? 'Pilote →' : 'Coordonne →')); tree.append(parent);
+    parent.append(el('span', isMissions ? 'PILOTE' : 'COORDINATEUR', 'label'), el('strong', coordinator.name), el('span', skillsSummary(coordinator), 'coord-grade'), el('small', isMissions ? 'Pilote →' : 'Coordonne →')); tree.append(parent);
     const children = el('ul', undefined, 'coord-members');
     for (const member of group.members) {
       const row = el('li', undefined, 'coord-member'); const target = agentAt(member.targetPath);
@@ -761,6 +762,7 @@ function renderCoordination(isMissions = false) {
       if (isMissions && target && missionSelection === target.path) node.classList.add('is-selected');
       if (isMissions) node.append(el('span', 'AGENT PILOTÉ', 'label'));
       node.append(el('strong', member.name), el('span', target ? target.name : member.project || 'Projet non renseigné', 'muted'));
+      if (target) node.append(el('span', skillsSummary(target), 'coord-grade'));
       const labels = { unresolved: 'Dossier non identifié dans le périmètre', ambiguous: 'Association ambiguë · à vérifier', self: 'Auto-relation déclarée · à vérifier', 'coordinator-member': 'Membre également coordinateur · à vérifier', 'one-sided': 'Relation déclarée d’un seul côté · à vérifier', conflict: 'Rôles contradictoires entre les deux fichiers · à vérifier' };
       if (labels[member.status]) node.append(el('small', labels[member.status], 'warning'));
       else if (member.matchedBy === 'project-name') node.append(el('small', 'Associé par nom de projet', 'muted'));
@@ -805,7 +807,7 @@ function renderCoordination(isMissions = false) {
     panel.append(el('h2', 'Sans relation identifiée'));
     panel.append(el('p', isMissions ? 'Ces agents ne figurent dans aucune paire lue. Cela ne prouve pas qu’ils ne sont pas pilotés.' : 'Ces agents ne sont pas reliés par les équipes lues. Cela ne prouve pas qu’ils ne sont pas coordonnés.', 'muted'));
     const list = el('div', undefined, 'coord-unlinked');
-    graph.unlinked.forEach(path => { const a = agentAt(path); if (a) list.append(button(a.name, () => go('desktop', a.path))); }); panel.append(list);
+    graph.unlinked.forEach(path => { const a = agentAt(path); if (!a) return; const b = button('', () => go('desktop', a.path)); b.append(el('strong', a.name), el('span', skillsSummary(a), 'coord-grade')); list.append(b); }); panel.append(list);
   }
   panel.append(el('p', isMissions ? 'AIOS lit les dossiers handoff. Il n’ouvre, ne répond et ne range aucune mission.' : 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
 }
