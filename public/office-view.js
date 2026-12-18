@@ -27,6 +27,12 @@
   const depthFor = rows => Math.round((3.4 + 3.8 * rows) * 10) / 10;
   const deskOf = i => [COLUMNS[i % 3], 2.2 + 3.8 * Math.floor(i / 3)];
   const seatOf = i => { const [gx, gy] = deskOf(i); return [gx + 1.15, gy + 1.75]; };
+  // Salle d'attente, collée au bureau du pilote : trois bancs de cinq places, face à nous. On remplit
+  // un rang des trois bancs avant le suivant, pour que les premiers arrivés ne s'entassent pas.
+  const WAIT_X = [17.35, 18.75, 20.15], WAIT_Y = [0.95, 1.85, 2.75, 3.65, 4.55];
+  const waitSpot = k => k < 15 ? [WAIT_X[k % 3] + 0.35, WAIT_Y[Math.floor(k / 3)]] : [16.6 + ((k - 15) % 6) * 0.8, 5.85 + Math.floor((k - 15) / 6) * 0.7];
+  // Le visiteur du pilote : debout à l'angle de son bureau, de dos, derrière la paroi vitrée.
+  const VISIT = [12.0, 3.1];
   // Places 11 et 12 : de part et d'autre du baby-foot, côté poignées, réservées aux joueurs.
   const FOOS = [11, 12];
   const spotsFor = D => {
@@ -75,6 +81,32 @@
     const [fx, fy] = p(gx + 1.2, gy + 1.3), [dx, dy] = p(gx + 1.0, gy + 0.5, 33), [lx, ly] = p(gx + 0.13, gy + 0.17, 72);
     return `<g data-lamp="${i}"><ellipse cx="${fx}" cy="${fy}" rx="46" ry="20" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${dx}" cy="${dy}" rx="30" ry="13" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${lx}" cy="${ly + 8}" rx="9" ry="3" fill="#e9c98a" class="office-bulb"/></g>`;
   }
+  // Salle d'attente : une annexe du plateau, à droite du bureau du pilote, séparée par une vitre.
+  function waitingRoom() {
+    const X1 = 21.5, Y1 = 5.5;
+    let s = poly([p(16, Y1), p(X1, Y1), p(X1, Y1, -14), p(16, Y1, -14)], '#0A0E13') + poly([p(X1, 0), p(X1, Y1), p(X1, Y1, -14), p(X1, 0, -14)], '#080B10');
+    s += poly([p(16, 0), p(X1, 0), p(X1, Y1), p(16, Y1)], '#201e1c');
+    let grid = '';
+    for (let i = 17; i < X1; i++) { const a = p(i, 0), b = p(i, Y1); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
+    for (let j = 1; j < Y1; j++) { const a = p(16, j), b = p(X1, j); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
+    s += `<path d="${grid}" stroke="#29262a" fill="none"/>`;
+    s += `<path d="M${p(16, Y1)}L${p(X1, Y1)}L${p(X1, 0)}" stroke="#dfbd80" stroke-opacity=".35" stroke-width="1.5" fill="none"/>`.replace(/(\d),(\d)/g, '$1 $2');
+    s += poly([p(16, 0), p(X1, 0), p(X1, 0, WALL), p(16, 0, WALL)], '#1f242b') + poly([p(16, 0, WALL), p(X1, 0, WALL), p(X1, -0.25, WALL), p(16, -0.25, WALL)], '#30363e');
+    s += panelGx(X1, -0.25, 0, 0, WALL, '#262b31') + line(p(16, 0, 2), p(X1, 0, 2), '#30363e', 3);
+    s += textOn(p(16.4, 0, 120), 'SALLE D’ATTENTE', 12, '#dfbd80', 'office-title');
+    // Une affiche et une plante au fond, puis les bancs, du fond vers l'avant.
+    s += panelGy(0.01, 19.7, 21.2, 44, 88, '#2a2f36', 'stroke="#30363e" stroke-width="2"') + textOn(p(19.9, 0, 70), 'MERCI DE', 10, '#97a2ae', 'office-title') + textOn(p(19.9, 0, 56), 'PATIENTER', 10, '#97a2ae', 'office-title');
+    s += plant(16.6, 0.6, 1.05);
+    for (const g of WAIT_X) {
+      s += box(g - 0.2, 0.5, g - 0.08, 5.0, 34, '#3d4a5c', '#2e3846', '#354150');
+      s += box(g - 0.2, 0.5, g + 0.32, 5.0, 14, '#46546a', '#334052', '#3b4859');
+    }
+    // La vitre entre le bureau du pilote et la salle d'attente, ouverte d'une porte au milieu.
+    const glass = 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"';
+    s += panelGx(16, 0, 1.6, 0, 112, 'rgba(223,189,128,.05)', glass) + panelGx(16, 2.8, 4, 0, 112, 'rgba(223,189,128,.05)', glass);
+    s += line(p(16, 1.6, 112), p(16, 2.8, 112), '#dfbd80', 1.5, 'stroke-opacity=".6"');
+    return s;
+  }
   function background(count) {
     const D = depthFor(rowsFor(count)), L = D - 11;
     let s = poly([p(0, D), p(16, D), p(16, D, -14), p(0, D, -14)], '#0A0E13') + poly([p(16, 0), p(16, D), p(16, D, -14), p(16, 0, -14)], '#080B10') + poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#1c2026');
@@ -109,6 +141,7 @@
     for (let k = 0; k < 9; k++) { const g = 11.8 + k * 0.38; s += panelGy(0.36, g, g + 0.26, 84, 84 + 18 + (k * 5 % 7), BOOKS[(k * 3) % 8], 'opacity=".8"'); }
     s += panelGx(11, 0, 4, 0, 112, 'rgba(223,189,128,.06)', 'stroke="#dfbd80" stroke-opacity=".7" stroke-width="1.5"');
     s += textOn(p(12, 0, 132), 'DÉCISIONS', 11, '#dfbd80', 'office-title');
+    s += waitingRoom();
     // Machine à café, puis le salon, toujours à l'avant de la pièce.
     s += box(15.0, 4.6, 16.0, 6.0, 44, '#3b4149', '#24292f', '#2b3037') + box(15.25, 4.75, 15.75, 5.2, 74, '#121519', '#0D1117', '#1c2026', 44);
     const [lx, ly] = p(15.5, 5.2, 66); s += `<circle cx="${lx - 6}" cy="${ly}" r="2.5" fill="#c1d990" class="office-led"/>`;
@@ -124,7 +157,7 @@
     s += box(12, 9 + L, 14.4, 9.8 + L, 14, '#3b4149', '#24292f', '#2b3037') + box(12.6, 9.2 + L, 12.8, 9.4 + L, 20, '#e4e8eb', '#C9D1D9', '#AEB7C2', 14);
     const [bx, by] = p(11, 10 + L); s += `<ellipse cx="${bx}" cy="${by - 8}" rx="26" ry="15" fill="#3a4436"/>`;
     s += plant(10.2, 9 + L, 1.1) + textOn(p(11, 10.62 + L, 2), 'SALON', 12, '#c1d990', 'office-title');
-    s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
+    s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(21.5, 0), p(21.5, 5.5), p(16, 5.5)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(21.5, 0), p(21.5, 0, WALL), p(16, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
     for (let i = 0; i < count; i++) s += lampLight(i);
     return s;
   }
@@ -148,6 +181,7 @@
     desk: c => `<g class="office-bob"><ellipse cx="16" cy="60" rx="5" ry="8" fill="${c}"/><ellipse cx="44" cy="60" rx="5" ry="8" fill="${c}"/><rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><rect x="17" y="50" width="26" height="34" rx="12" fill="#0D1117" opacity=".18"/><circle cx="30" cy="37" r="13" fill="${c}"/><path d="M17 36a13 13 0 0 1 26 0z" fill="#0D1117" opacity=".22"/></g>`,
     arm: c => `<path d="M41 56L51 28" stroke="${c}" stroke-width="7" stroke-linecap="round"/><circle cx="51.5" cy="25" r="5" fill="${c}"/>`,
     rest: c => `<rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><path d="M23 36q2.5-2.5 5 0M32 36q2.5-2.5 5 0M25 42q5 4 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="36" y="60" width="10" height="11" rx="2" fill="#e4e8eb"/><path d="M39 56q-2-3 0-6M43 56q-2-3 0-6" class="office-steam" stroke="#97a2ae" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
+    wait: c => `<rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M26 43h8" stroke="#0D1117" stroke-width="2" stroke-linecap="round"/><ellipse cx="19" cy="74" rx="5" ry="4" fill="${c}"/><ellipse cx="41" cy="74" rx="5" ry="4" fill="${c}"/>`,
     walk: c => `<g class="office-hop"><rect class="office-leg-l" x="21" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect class="office-leg-r" x="32" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect x="17" y="48" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="35" r="13" fill="${c}"/><circle cx="25" cy="34" r="2" fill="#0D1117"/><circle cx="35" cy="34" r="2" fill="#0D1117"/></g>`
   };
   const PILOT = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#e4e8eb"/><path d="M25 50L30 60L35 50z" fill="#c1d990"/><circle cx="30" cy="37" r="13" fill="#e4e8eb"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M16 36a14 14 0 0 1 28 0" stroke="#c1d990" stroke-width="3" fill="none"/><rect x="13" y="33" width="5" height="9" rx="2" fill="#c1d990"/>';
@@ -155,13 +189,13 @@
   const svg = (w, h, vb, cls) => { const n = document.createElementNS(NS, 'svg'); n.setAttribute('width', w); n.setAttribute('height', h); n.setAttribute('viewBox', vb); n.setAttribute('aria-hidden', 'true'); n.setAttribute('class', cls); return n; };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
-  const scene = { root: null, count: -1, players: [], figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
+  const scene = { root: null, count: -1, players: [], visitor: '', seats: new Map(), figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
 
   function build(container) {
     const root = node('div', 'office-root');
     const stage = node('div', 'office-stage');
     const cam = node('div', 'office-cam');
-    const bg = svg(1270, 840, '-330 0 1270 840', 'office-bg');
+    const bg = svg(1420, 840, '-330 0 1420 840', 'office-bg');
     const people = node('div', 'office-people');
     const pilot = node('button', 'office-figure office-pilot');
     pilot.type = 'button';
@@ -169,10 +203,10 @@
     pilotTag.append(node('span', 'office-tag office-tag-pilot', 'Toi · pilote'), node('span', 'office-badge', ''));
     const pilotSvg = svg(60, 96, '0 0 60 96', 'office-body'); pilotSvg.innerHTML = PILOT;
     pilot.append(pilotTag, pilotSvg);
-    const fg = svg(1270, 840, '-330 0 1270 840', 'office-fg'); fg.innerHTML = foreground();
+    const fg = svg(1420, 840, '-330 0 1420 840', 'office-fg'); fg.innerHTML = foreground();
     cam.append(bg, people, pilot, fg); stage.append(cam);
     const legend = node('div', 'office-legend');
-    for (const [cls, text] of [['work', 'Au travail : une session de terminal est ouverte'], ['dec', 'Attend ta décision : une décision est en attente'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
+    for (const [cls, text] of [['work', 'Au travail : une session de terminal est ouverte'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
     root.append(stage, legend);
     container.replaceChildren(root);
     Object.assign(scene, { root, stage, cam, bg, people, pilot, count: -1, figures: new Map() });
@@ -183,7 +217,7 @@
   function frame() {
     if (!scene.root) return;
     const D = depthFor(rowsFor(scene.count));
-    const x0 = OX - 32 * D - 20, x1 = 950, y0 = 30, y1 = OY + (16 + D) * 16 + 30;
+    const x0 = OX - 32 * D - 20, x1 = 1110, y0 = 30, y1 = OY + (16 + D) * 16 + 30;
     const W = scene.stage.clientWidth || 1000, H = scene.stage.clientHeight || 660;
     const z = Math.min(W / (x1 - x0), H / (y1 - y0), 1.25);
     const tx = (W - (x1 - x0) * z) / 2 - x0 * z, ty = (H - (y1 - y0) * z) / 2 - y0 * z;
@@ -218,6 +252,17 @@
     for (const [key, spot] of scene.spots) if (FOOS.includes(spot) && !players.includes(key)) scene.spots.delete(key);
     players.forEach((k, n) => scene.spots.set(k, FOOS[n]));
     scene.players = players;
+    // Salle d'attente : chaque compagnon en attente garde sa place. Celui qu'on a cliqué entre chez le
+    // pilote ; s'il en remplace un autre, les deux échangent leur place.
+    const waiting = model.agents.filter(a => a.state === 'dec').map(a => a.key);
+    for (const key of [...scene.seats.keys()]) if (!waiting.includes(key)) scene.seats.delete(key);
+    for (const key of waiting) if (!scene.seats.has(key)) { const used = new Set(scene.seats.values()); let k = 0; while (used.has(k)) k++; scene.seats.set(key, k); }
+    const visitor = waiting.includes(model.selected) ? model.selected : '';
+    if (visitor && scene.visitor && scene.visitor !== visitor && waiting.includes(scene.visitor)) {
+      const a = scene.seats.get(scene.visitor), b = scene.seats.get(visitor);
+      scene.seats.set(scene.visitor, b); scene.seats.set(visitor, a);
+    }
+    scene.visitor = visitor;
     for (const [key, f] of scene.figures) if (!keep.has(key)) { f.el.remove(); scene.figures.delete(key); scene.spots.delete(key); }
     model.agents.forEach((a, i) => {
       let f = scene.figures.get(a.key);
@@ -238,23 +283,25 @@
       f.el.setAttribute('aria-label', `${a.name}, ${LABELS[a.state]}. Voir ce qu’il attend`);
       if (a.state === 'rest') { if (!scene.spots.has(a.key)) scene.spots.set(a.key, freeSpot(model, a.key)[0]); }
       else scene.spots.delete(a.key);
-      const where = a.state === 'rest' ? `s${scene.spots.get(a.key)}` : `d${i}`;
+      const where = a.state === 'rest' ? `s${scene.spots.get(a.key)}` : a.state === 'dec' ? (a.key === visitor ? 'v' : `w${scene.seats.get(a.key)}`) : `d${i}`;
       if (f.where && f.where !== where && !reduced()) walk(a.key);
       f.where = where;
-      const [gx, gy] = a.state === 'rest' ? spots[scene.spots.get(a.key)] : seatOf(i);
+      const [gx, gy] = a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : seatOf(i);
       place(f.el, gx, gy);
+      // Le visiteur est dans le bureau du pilote, derrière sa paroi vitrée.
+      if (where === 'v') f.el.style.zIndex = 150;
       // Le joueur du côté le plus proche nous tourne le dos : il regarde la table.
-      const pose = scene.walking.has(a.key) ? 'walk' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state;
+      const pose = scene.walking.has(a.key) ? 'walk' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state;
       if (pose + color !== f.pose) {
         f.pose = pose + color;
-        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'rest' ? FIGURES.rest(color) : FIGURES.desk(color) + (pose === 'dec' ? FIGURES.arm(color) : ''));
+        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'rest' ? FIGURES.rest(color) : pose === 'wait' ? FIGURES.wait(color) : FIGURES.desk(color));
       }
       f.el.classList.toggle('office-selected', model.selected === a.key);
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
       f.ask.hidden = a.state !== 'dec';
       f.talk.hidden = !(a.state === 'rest' && !players.includes(a.key) && scene.talking.has(a.key));
-      // Bureau vide (compagnon au repos, au salon ou au baby-foot) : lampe éteinte.
-      scene.bg.querySelector(`[data-lamp="${i}"]`)?.setAttribute('display', a.state === 'rest' ? 'none' : 'inline');
+      // Bureau vide (compagnon au salon, ou en salle d'attente) : lampe éteinte.
+      scene.bg.querySelector(`[data-lamp="${i}"]`)?.setAttribute('display', a.state === 'work' ? 'inline' : 'none');
       const deskNode = scene.bg.querySelector(`[data-desk="${i}"]`);
       if (deskNode) {
         deskNode.querySelector('.office-screen').setAttribute('fill', a.state === 'work' ? '#1d2418' : a.state === 'dec' ? '#2a2418' : '#101317');
