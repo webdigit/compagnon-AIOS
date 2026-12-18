@@ -364,7 +364,7 @@ function renderAgentActions(agent) {
   if (message) { const text = el('p', message.text, message.error ? 'warning' : 'muted'); text.setAttribute('role', message.error ? 'alert' : 'status'); agentActions.append(text); }
 }
 const modules = [
-  { id: 'office', icon: '◈', name: 'Plateau', description: 'Vos compagnons à leur poste quand une session tourne, au salon quand ils se reposent. Toi, au bureau du pilote.' },
+  { id: 'office', icon: '◈', name: 'Plateau', description: 'Vos compagnons à leur poste quand une session tourne, au salon quand ils se reposent. Le pilote désigné dans paire.md, ou toi, au bureau du pilote.' },
   { id: 'desktop', icon: '▦', name: 'Bureau' },
   { id: 'interventions', icon: '◷', name: 'Interventions' },
   { id: 'files', icon: '▤', name: 'Dossiers' },
@@ -808,19 +808,24 @@ function renderOffice() {
     layout.append(host, side); office.replaceChildren(layout);
   }
   const running = window.aiosTerminal?.runningSessions?.() || [];
-  const agents = snapshot.agents.map(a => ({ key: a.path, name: a.name, ...officeState(a, running) }));
-  if (officeFocus && !agents.some(a => a.key === officeFocus)) officeFocus = '';
-  if (!officeFocus) officeFocus = agents.find(a => a.state === 'dec')?.key || '';
+  const all = snapshot.agents.map(a => ({ key: a.path, name: a.name, ...officeState(a, running) }));
+  // Le pilote est le compagnon qui pilote le plus d'agents d'après paire.md.
+  const pilotGroup = (snapshot.missions?.groups || []).filter(g => all.some(a => a.key === g.coordinatorPath)).sort((x, y) => y.members.length - x.members.length)[0];
+  const pilot = pilotGroup ? all.find(a => a.key === pilotGroup.coordinatorPath) : null;
+  const agents = all.filter(a => a !== pilot);
+  if (officeFocus && !all.some(a => a.key === officeFocus)) officeFocus = '';
+  if (!officeFocus) officeFocus = all.find(a => a.state === 'dec')?.key || '';
   window.aiosOffice.render(host, {
     agents,
+    pilot,
     selected: officeFocus,
-    decisions: agents.filter(a => a.state === 'dec').length,
+    decisions: all.filter(a => a.state === 'dec').length,
     onOpen: path => { officeFocus = path; renderOffice(); },
     onPilot: () => openPending('pending:decisions')
   });
-  renderOfficeSide(side, agents);
+  renderOfficeSide(side, all, pilot);
 }
-function renderOfficeSide(side, agents) {
+function renderOfficeSide(side, agents, pilot) {
   side.replaceChildren();
   const agent = snapshot.agents.find(a => a.path === officeFocus), state = agents.find(a => a.key === officeFocus);
   if (!agent) {
@@ -828,7 +833,7 @@ function renderOfficeSide(side, agents) {
     return;
   }
   const head = el('div', undefined, 'office-side-head');
-  head.append(el('h2', agent.name), el('span', state?.state === 'dec' ? 'Attend ta décision' : state?.state === 'work' ? 'Au travail' : 'Au repos', `office-side-state ${state?.state || ''}`));
+  head.append(el('h2', pilot?.key === agent.path ? `${agent.name} · pilote` : agent.name), el('span', state?.state === 'dec' ? 'Attend ta décision' : state?.state === 'work' ? 'Au travail' : 'Au repos', `office-side-state ${state?.state || ''}`));
   side.append(head);
   if (state?.detail && state.state !== 'dec') side.append(el('p', state.detail, 'muted'));
   const pending = agent.items.filter(i => matchesKind(i, 'pending:decisions')).map(i => ({ agent, ...i }));

@@ -327,16 +327,25 @@
       frame();
     }
     draw(model);
+    const pilot = model.pilot || null, everyone = pilot ? [...model.agents, pilot] : model.agents;
     const counts = { work: 0, rest: 0, dec: 0 };
-    for (const a of model.agents) counts[a.state]++;
+    for (const a of everyone) counts[a.state]++;
     scene.bg.querySelector('.office-line1').textContent = `${counts.work} au travail · ${counts.rest} au repos`;
     scene.bg.querySelector('.office-line2').textContent = `${counts.dec} ${counts.dec > 1 ? 'attendent' : 'attend'} ta décision`;
-    scene.bg.querySelector('.office-line3').textContent = `${model.agents.length} compagnon${model.agents.length > 1 ? 's' : ''} dans l’instance`;
+    scene.bg.querySelector('.office-line3').textContent = `${everyone.length} compagnon${everyone.length > 1 ? 's' : ''} dans l’instance`;
     place(scene.pilot, 13.6, 0.95); scene.pilot.style.zIndex = 145;
-    scene.pilot.onclick = () => model.onPilot?.();
+    // Le compagnon désigné pilote (paire.md) s'assoit au bureau du pilote ; sinon c'est toi.
+    const who = pilot ? pilot.name : 'Toi';
+    scene.pilot.querySelector('.office-tag-pilot').textContent = `${who} · pilote`;
+    const pose = pilot?.state === 'dec' ? 'dec' : 'still';
+    if (scene.pilotPose !== pose) { scene.pilotPose = pose; scene.pilot.querySelector('.office-body').innerHTML = PILOT + (pose === 'dec' ? FIGURES.arm('#e4e8eb') : ''); }
+    scene.pilot.classList.toggle('office-selected', !!pilot && model.selected === pilot.key);
+    scene.pilot.onclick = () => pilot ? model.onOpen?.(pilot.key) : model.onPilot?.();
     const badge = scene.pilot.querySelector('.office-badge');
     badge.textContent = String(model.decisions || 0); badge.hidden = !model.decisions;
-    scene.pilot.setAttribute('aria-label', model.decisions ? `Toi, pilote. ${model.decisions} décision${model.decisions > 1 ? 's' : ''} en attente. Les afficher` : 'Toi, pilote. Aucune décision en attente');
+    const waiting = model.decisions ? `${model.decisions} décision${model.decisions > 1 ? 's' : ''} en attente au total` : 'Aucune décision en attente';
+    scene.pilot.title = pilot ? `${pilot.name} · pilote · ${LABELS[pilot.state]}${pilot.detail ? ` · ${pilot.detail}` : ''}` : `Toi, pilote · ${waiting}`;
+    scene.pilot.setAttribute('aria-label', pilot ? `${pilot.name}, pilote, ${LABELS[pilot.state]}. ${waiting}. Voir ce qu’il attend` : `Toi, pilote. ${waiting}. Les afficher`);
     tick();
     if (!scene.clock) scene.clock = setInterval(tick, 1000);
     if (!scene.amb) scene.amb = setInterval(ambient, 2400);
