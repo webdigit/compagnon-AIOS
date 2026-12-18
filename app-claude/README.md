@@ -20,7 +20,7 @@ Prérequis sur le poste : Claude CLI ou Codex CLI installé. Sous Windows, `curl
 
 ## Mettre à jour
 
-L'app vérifie au démarrage si une version plus récente d'AIOS est publiée sur GitHub (étiquettes `vX.Y.Z` du dépôt) et l'affiche en bas de l'écran. Elle ne télécharge ni n'exécute de code par elle-même. Pour mettre à jour, demandez à Claude, avec une copie à jour du dépôt :
+L'app vérifie au démarrage si une version plus récente d'AIOS est publiée sur GitHub (étiquettes `vX.Y.Z` du dépôt) et l'affiche en bas de l'écran. Le bouton **Mettre à jour** copie la demande exacte à coller dans une conversation Claude (Cowork ou Code), qui republie l'app. L'app ne télécharge ni n'exécute de code par elle-même. Ce contrôle demande que le dépôt soit public. Sans le bandeau, demandez à Claude, avec une copie à jour du dépôt :
 
 > Mets à jour mon artifact « Compagnon AIOS » avec les fichiers de `app-claude/artifact/`, en gardant le même artifact.
 
