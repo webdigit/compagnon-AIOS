@@ -27,9 +27,11 @@
   const depthFor = rows => Math.round((3.4 + 3.8 * rows) * 10) / 10;
   const deskOf = i => [COLUMNS[i % 3], 2.2 + 3.8 * Math.floor(i / 3)];
   const seatOf = i => { const [gx, gy] = deskOf(i); return [gx + 1.15, gy + 1.75]; };
+  // Places 11 et 12 : les deux bouts du baby-foot, réservées aux joueurs.
+  const FOOS = [11, 12];
   const spotsFor = D => {
     const L = D - 11;
-    const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.55, 5.5], [11.0, 10.0 + L], [15.4, 9.1 + L], [11.4, 8.8 + L], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [12.6, 5.6], [11.7, 5.3], [13.6, 5.2], [15.3, 6.6]];
+    const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.55, 5.5], [11.0, 10.0 + L], [15.4, 9.1 + L], [11.4, 8.8 + L], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [10.45, 5.25], [13.6, 5.25], [15.5, 7.6 + L], [15.3, 6.6]];
     // Au-delà de 15 compagnons au repos, ils se tiennent en grappe devant le salon.
     for (let k = 0; spots.length < 60; k++) spots.push([10.9 + (k % 5) * 1.0, 5.2 + Math.floor(k / 5) * 0.9 + (k % 2) * 0.3]);
     return spots;
@@ -110,6 +112,11 @@
     // Machine à café, puis le salon, toujours à l'avant de la pièce.
     s += box(15.0, 4.6, 16.0, 6.0, 44, '#3b4149', '#24292f', '#2b3037') + box(15.25, 4.75, 15.75, 5.2, 74, '#121519', '#0D1117', '#1c2026', 44);
     const [lx, ly] = p(15.5, 5.2, 66); s += `<circle cx="${lx - 6}" cy="${ly}" r="2.5" fill="#c1d990" class="office-led"/>`;
+    // Baby-foot, entre la machine à café et le salon. La balle ne roule que s'il y a deux joueurs.
+    for (const [g, y] of [[11.1, 4.85], [12.8, 4.85], [11.1, 5.55], [12.8, 5.55]]) s += box(g, y, g + 0.1, y + 0.1, 20, '#2b3037', '#1a1e23', '#202429');
+    s += box(11.0, 4.75, 13.0, 5.75, 32, '#4a5059', '#30363e', '#3a4048', 20) + box(11.12, 4.87, 12.88, 5.63, 33, '#4f7d55', '#3a5e3f', '#446c49', 32);
+    for (const g of [11.4, 11.8, 12.2, 12.6]) s += line(p(g, 4.55, 36), p(g, 5.95, 36), '#c9d1d9', 1.6);
+    { const [fx, fy] = p(11.5, 5.25, 34); s += `<circle cx="${fx}" cy="${fy}" r="2.6" fill="#e4e8eb" class="office-ball" display="none"/>`; }
     s += poly([p(10.6, 6.4 + L), p(15.8, 6.4 + L), p(15.8, 10.6 + L), p(10.6, 10.6 + L)], '#1d211b');
     s += poly([p(11, 6.8 + L), p(15.4, 6.8 + L), p(15.4, 10.2 + L), p(11, 10.2 + L)], 'none', 'stroke="#c1d990" stroke-opacity=".25" stroke-dasharray="6 6"');
     s += box(11.3, 6.75 + L, 15.1, 7.05 + L, 44, '#3d4a5c', '#2e3846', '#354150') + box(11.3, 7.05 + L, 15.1, 7.9 + L, 18, '#46546a', '#334052', '#3b4859');
@@ -134,6 +141,7 @@
 
   // Les silhouettes : au poste (de dos), main levée, au repos (de face, une tasse), en marche.
   const FIGURES = {
+    play: c => `<g class="office-play"><rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><ellipse cx="13" cy="64" rx="5" ry="5" fill="${c}"/><ellipse cx="47" cy="64" rx="5" ry="5" fill="${c}"/></g>`,
     desk: c => `<g class="office-bob"><ellipse cx="16" cy="60" rx="5" ry="8" fill="${c}"/><ellipse cx="44" cy="60" rx="5" ry="8" fill="${c}"/><rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><rect x="17" y="50" width="26" height="34" rx="12" fill="#0D1117" opacity=".18"/><circle cx="30" cy="37" r="13" fill="${c}"/><path d="M17 36a13 13 0 0 1 26 0z" fill="#0D1117" opacity=".22"/></g>`,
     arm: c => `<path d="M41 56L51 28" stroke="${c}" stroke-width="7" stroke-linecap="round"/><circle cx="51.5" cy="25" r="5" fill="${c}"/>`,
     rest: c => `<rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><path d="M23 36q2.5-2.5 5 0M32 36q2.5-2.5 5 0M25 42q5 4 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="36" y="60" width="10" height="11" rx="2" fill="#e4e8eb"/><path d="M39 56q-2-3 0-6M43 56q-2-3 0-6" class="office-steam" stroke="#97a2ae" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
@@ -144,7 +152,7 @@
   const svg = (w, h, vb, cls) => { const n = document.createElementNS(NS, 'svg'); n.setAttribute('width', w); n.setAttribute('height', h); n.setAttribute('viewBox', vb); n.setAttribute('aria-hidden', 'true'); n.setAttribute('class', cls); return n; };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
-  const scene = { root: null, count: -1, figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
+  const scene = { root: null, count: -1, players: [], figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
 
   function build(container) {
     const root = node('div', 'office-root');
@@ -186,7 +194,7 @@
 
   function freeSpot(model, except) {
     const used = new Set([...scene.spots].filter(([key]) => key !== except && model.agents.some(a => a.key === key && a.state === 'rest')).map(([, v]) => v));
-    const free = []; for (let k = 0; k < 60; k++) if (!used.has(k)) free.push(k);
+    const free = []; for (let k = 0; k < 60; k++) if (!used.has(k) && !FOOS.includes(k)) free.push(k);
     return free;
   }
 
@@ -199,6 +207,14 @@
   function draw(model) {
     const D = depthFor(rowsFor(model.agents.length)), spots = spotsFor(D);
     const keep = new Set(model.agents.map(a => a.key));
+    // Baby-foot : il faut deux compagnons au repos. On garde les mêmes joueurs tant qu'ils se reposent.
+    const resting = model.agents.filter(a => a.state === 'rest').map(a => a.key);
+    let players = (scene.players || []).filter(k => resting.includes(k));
+    for (const k of resting) if (players.length < 2 && !players.includes(k)) players.push(k);
+    if (players.length < 2) players = [];
+    for (const [key, spot] of scene.spots) if (FOOS.includes(spot) && !players.includes(key)) scene.spots.delete(key);
+    players.forEach((k, n) => scene.spots.set(k, FOOS[n]));
+    scene.players = players;
     for (const [key, f] of scene.figures) if (!keep.has(key)) { f.el.remove(); scene.figures.delete(key); scene.spots.delete(key); }
     model.agents.forEach((a, i) => {
       let f = scene.figures.get(a.key);
@@ -224,21 +240,23 @@
       f.where = where;
       const [gx, gy] = a.state === 'rest' ? spots[scene.spots.get(a.key)] : seatOf(i);
       place(f.el, gx, gy);
-      const pose = scene.walking.has(a.key) ? 'walk' : a.state;
+      const pose = scene.walking.has(a.key) ? 'walk' : players.includes(a.key) ? 'play' : a.state;
       if (pose + color !== f.pose) {
         f.pose = pose + color;
-        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'rest' ? FIGURES.rest(color) : FIGURES.desk(color) + (pose === 'dec' ? FIGURES.arm(color) : ''));
+        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'rest' ? FIGURES.rest(color) : FIGURES.desk(color) + (pose === 'dec' ? FIGURES.arm(color) : ''));
       }
       f.el.classList.toggle('office-selected', model.selected === a.key);
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
       f.ask.hidden = a.state !== 'dec';
-      f.talk.hidden = !(a.state === 'rest' && scene.talking.has(a.key));
+      f.talk.hidden = !(a.state === 'rest' && !players.includes(a.key) && scene.talking.has(a.key));
       const deskNode = scene.bg.querySelector(`[data-desk="${i}"]`);
       if (deskNode) {
         deskNode.querySelector('.office-screen').setAttribute('fill', a.state === 'work' ? '#1d2418' : a.state === 'dec' ? '#2a2418' : '#101317');
         for (const c of deskNode.querySelectorAll('.office-code')) { c.setAttribute('fill', a.state === 'dec' ? '#dfbd80' : '#c1d990'); c.setAttribute('opacity', '.9'); c.style.display = a.state === 'rest' ? 'none' : ''; }
       }
     });
+    const ball = scene.bg.querySelector('.office-ball');
+    if (ball) ball.setAttribute("display", players.length === 2 && !players.some(k => scene.walking.has(k)) ? "inline" : "none");
   }
 
   // Hauteur du soleil (formules NOAA). Faute de position connue, AIOS prend la Belgique.
@@ -303,7 +321,7 @@
   function ambient() {
     const model = scene.model;
     if (!model || reduced() || !scene.root?.isConnected || !scene.root.offsetParent) return;
-    const resting = model.agents.filter(a => a.state === 'rest' && !scene.walking.has(a.key));
+    const resting = model.agents.filter(a => a.state === 'rest' && !scene.walking.has(a.key) && !(scene.players || []).includes(a.key));
     if (!resting.length) return;
     const a = resting[Math.floor(Math.random() * resting.length)];
     if (Math.random() < 0.5) {
