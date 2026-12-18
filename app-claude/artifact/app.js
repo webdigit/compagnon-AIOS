@@ -231,6 +231,8 @@ function renderCompanionDelegations() {
     const head = el('div', undefined, 'delegation-head');
     const state = el('span', d.state === 'active' ? 'Active' : d.state === 'retirée' ? 'Retirée' : 'État non reconnu', `delegation-state ${d.state === 'active' ? 'is-active' : ''}`);
     head.append(el('strong', d.name), state); row.append(head, el('p', d.threshold || 'Seuil non renseigné', 'delegation-threshold'));
+    const progress = delegationProgressText(d, agent.delegationProgress);
+    if (progress) row.append(el('p', progress.text, progress.reached ? 'delegation-progress is-reached' : 'delegation-progress'));
     const actions = el('div', undefined, 'delegation-actions');
     const toggle = button(d.state === 'active' ? 'Retirer' : 'Activer', () => sendDelegation(agent, { name: d.name, action: d.state === 'active' ? 'retire' : 'activate' }));
     toggle.type = 'button'; toggle.disabled = !canSend || !['active', 'retirée'].includes(d.state); actions.append(toggle);
@@ -248,6 +250,23 @@ function renderCompanionDelegations() {
   else if (!activeTool()) companionDelegations.append(el('p', 'Choisissez un CLI disponible dans Réglages.', 'muted'));
   const message = delegationMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionDelegations.append(note); }
+}
+const ko = bytes => `${(bytes / 1000).toLocaleString('fr-BE', { maximumFractionDigits: 1 })} Ko`;
+function delegationProgressText(d, progress) {
+  if (!progress) return null;
+  if (/volume/i.test(d.name)) {
+    const top = progress.volumes[0]; if (!top) return null;
+    const where = `${top.file}, ${ko(top.size)} sur ${ko(top.ceiling)}`;
+    if (top.over <= 0) return { text: `Aujourd’hui : tous les fichiers sont sous leur plafond. Le plus chargé : ${where}.` };
+    const reached = d.value !== null && top.over >= d.value;
+    return { reached, text: `Aujourd’hui : ${where}, soit +${top.over} %.${reached ? ' Seuil atteint : tri au prochain démarrage.' : ''}` };
+  }
+  if (/int[ée]gration/i.test(d.name)) {
+    if (!progress.queueReadable) return { text: 'Dossier _a-integrer/ illisible.' };
+    const waiting = progress.queue === 0 ? 'aucun dépôt en attente d’intégration' : `${progress.queue} dépôt${progress.queue > 1 ? 's' : ''} en attente d’intégration`;
+    return { text: `Aujourd’hui : ${waiting}. La série sans correction n’est écrite dans aucun fichier : l’agent la recompte au démarrage.` };
+  }
+  return null;
 }
 async function sendDelegation(agent, change) {
   if (changingDelegation) return;

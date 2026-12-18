@@ -6,7 +6,7 @@ import { findReceipt, readReceipts } from './decision-receipts.mjs';
 import { isRealDirectory } from './directory-entries.mjs';
 import { buildHealthReport } from './health.mjs';
 import { attachMissionExchanges } from './missions-exchange.mjs';
-import { parseDelegations } from './delegations.mjs';
+import { parseDelegations, delegationProgress } from './delegations.mjs';
 
 export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md'];
 const clean = s => s.replace(/[*`]/g, '').trim();
@@ -177,6 +177,7 @@ export async function discover(roots) {
         issues.push(`Accords AIOS : ${e.message}`);
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = 'Lecture des accords impossible : vérifier les diagnostics.';
       }
+      if (parsed.delegations.length) parsed.delegationProgress = await delegationProgress(dir);
       agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;

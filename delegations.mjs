@@ -1,5 +1,7 @@
 // Délégations d'un compagnon (gabarit 0.46.0, capabilities.md, section « Délégations »).
 // AIOS les lit et prépare une demande pour l'agent. Il n'écrit jamais dans capabilities.md.
+import { readdir, stat } from 'node:fs/promises';
+import path from 'node:path';
 import { tables } from './lib.mjs';
 
 const clean = value => String(value || '').replace(/[*`]/g, '').trim();
@@ -44,4 +46,20 @@ export function delegationPrompt(delegations, change) {
     return `Je change ${where} : dans sa colonne « Seuil », remplace le nombre ${d.value} par ${value}, sans changer le reste du texte (actuellement : « ${d.threshold} »). ${common}`;
   }
   throw Error('Action de délégation non reconnue.');
+}
+
+// Plafonds du gabarit (NOYAU §5, « La lecture de run et son budget », 1 Ko = 1 000 octets).
+// noyau-local.md peut les abaisser : AIOS ne le lit pas et l'indique.
+export const CEILINGS = { 'operational-state.md': 16, 'learned-rules.md': 40, 'mistakes.md': 24, 'examples.md': 16, 'capabilities.md': 24, 'objectives.md': 12, 'procedures.md': 16, 'VERSION.md': 12, 'principles.md': 12, 'equipe.md': 12, 'paire.md': 12, 'report.md': 12 };
+
+export async function delegationProgress(agentDir) {
+  const memory = path.join(agentDir, 'ai-memory'), volumes = [];
+  for (const [file, ko] of Object.entries(CEILINGS)) {
+    try { const info = await stat(path.join(memory, file)); if (info.isFile()) volumes.push({ file, size: info.size, ceiling: ko * 1000, over: Math.round((info.size / (ko * 1000) - 1) * 100) }); } catch {}
+  }
+  volumes.sort((a, b) => b.size / b.ceiling - a.size / a.ceiling);
+  let queue = 0, queueReadable = true;
+  try { queue = (await readdir(path.join(memory, '_a-integrer'), { withFileTypes: true })).filter(e => e.isFile() && e.name.endsWith('.md')).length; }
+  catch (e) { if (e.code !== 'ENOENT') queueReadable = false; }
+  return { volumes, queue, queueReadable };
 }
