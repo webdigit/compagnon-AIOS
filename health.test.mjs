@@ -71,3 +71,12 @@ test('santé : récidences groupées par agent distinct et découverte sans écr
   assert.equal(await readFile(path.join(root, 'A/ai-memory/examples.md'), 'utf8'), before);
   assert.equal((await readdir(path.join(root, 'A/ai-memory'))).length, files.length);
 });
+test('santé : 0.44 et 0.45 gardent le profil 0.43 ; chaque constat dit quoi faire', () => {
+  for (const version of ['0.44.0', '0.45.0', '0.45.1']) {
+    const findings = auditAgent({ ...agent, version }, records(), tables).findings;
+    assert.deepEqual(findings.map(f => [f.rule, f.file]), [['FILE_MISSING', 'noyau/recollage.md']]);
+    assert.match(findings[0].action, /Proposer un correctif/);
+  }
+  const unknown = auditAgent({ ...agent, version: '0.46.0' }, records(), tables).findings;
+  assert.equal(unknown[0].rule, 'VERSION_PROFILE'); assert.match(unknown[0].action, /Rien à faire/);
+});

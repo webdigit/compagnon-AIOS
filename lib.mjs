@@ -3,6 +3,7 @@ import path from 'node:path';
 import { competencyDescription } from './competency-descriptions.mjs';
 import { decisionFields, fingerprint } from './decision-format.mjs';
 import { readReceipts } from './decision-receipts.mjs';
+import { isRealDirectory } from './directory-entries.mjs';
 import { buildHealthReport } from './health.mjs';
 import { attachMissionExchanges } from './missions-exchange.mjs';
 
@@ -153,7 +154,8 @@ export async function discover(roots) {
     let entries;
     try { entries = await readdir(dir, { withFileTypes: true }); }
     catch (e) { warnings.push(`${dir} : ${e.code}`); return; }
-    const memory = entries.find(e => e.name === 'ai-memory' && e.isDirectory() && !e.isSymbolicLink());
+    const memoryEntry = entries.find(e => e.name === 'ai-memory');
+    const memory = memoryEntry && await isRealDirectory(dir, memoryEntry);
     if (memory) {
       const texts = {}, metadata = {}, issues = [];
       for (const file of files) {
@@ -176,7 +178,7 @@ export async function discover(roots) {
       agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;
-    for (const entry of entries) if (entry.isDirectory() && !entry.isSymbolicLink() && !ignored.has(entry.name) && entry.name !== 'ai-memory') await visit(path.join(dir, entry.name), depth + 1);
+    for (const entry of entries) if (!ignored.has(entry.name) && entry.name !== 'ai-memory' && await isRealDirectory(dir, entry)) await visit(path.join(dir, entry.name), depth + 1);
   }
   for (const root of [...new Set(roots.map(r => path.resolve(r)))]) await visit(root, 0);
   const unique = [...new Map(agents.map(a => [a.path.toLowerCase(), a])).values()];
