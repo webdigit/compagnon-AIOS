@@ -545,6 +545,9 @@ async function createWindow() {
           let replySent = false;
           for (let n = 0; n < 150; n++) { if ((await window.aios.terminalState(existing.session.id)).output.includes('la recommandation suivante')) { replySent = true; break; } await new Promise(r => setTimeout(r, 30)); }
           if (!replySent) throw Error('Réponse non écrite dans le terminal');
+          await waitFor(() => document.querySelector('#decisionComposer').hidden, 'Réponse envoyée retirée du panneau');
+          picker.value = replyKey; picker.dispatchEvent(new Event('change'));
+          await waitFor(() => !document.querySelector('#decisionReplyOption').hidden, 'Nouvelle préparation de réponse');
           const answerChoice = document.querySelector('#decisionReplyOption');
           if (!answerChoice.querySelector('option[value="option:C"]')) throw Error('Troisième choix explicite absent');
           answerChoice.value = 'option:B'; answerChoice.dispatchEvent(new Event('change'));
