@@ -1,0 +1,343 @@
+// Vue « Plateau » : les compagnons dessinés en perspective isométrique.
+// Lecture seule : elle affiche l'état qu'AIOS connaît déjà (session de terminal ouverte,
+// décision en attente) et n'écrit nulle part. Les noms passent toujours par textContent.
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const OX = 400, OY = 196, WALL = 150, FG_Z = 165;
+  const COLUMNS = [1.2, 4.4, 7.6];
+  const PALETTE = ['#c1d990', '#dfbd80', '#8fc1bd', '#e0a98a', '#9db4d8', '#d6a0b6', '#e2cf8a', '#9fcfc4', '#a9c1e0', '#d9b3c6', '#b5c98f', '#e3b994', '#c2b2dc', '#9ccfd9', '#e3a8a3'];
+  const BOOKS = ['#c1d990', '#dfbd80', '#8fb3b0', '#c9a38a', '#8da2c0', '#c493a8', '#a9b98c', '#b8a6cf'];
+  const LABELS = { work: 'Au travail', rest: 'Au repos', dec: 'Attend ta décision' };
+  const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  // Géométrie isométrique : gx vers la droite-bas, gy vers la gauche-bas, h vers le haut.
+  const p = (gx, gy, h = 0) => [+(OX + (gx - gy) * 32).toFixed(1), +(OY + (gx + gy) * 16 - h).toFixed(1)];
+  const pts = list => list.map(q => q.join(',')).join(' ');
+  const poly = (list, fill, extra = '') => `<polygon points="${pts(list)}" fill="${fill}" ${extra}/>`;
+  const box = (g0, y0, g1, y1, h, top, left, right, base = 0, extra = '') =>
+    poly([p(g0, y1, base), p(g1, y1, base), p(g1, y1, h), p(g0, y1, h)], left, extra) +
+    poly([p(g1, y0, base), p(g1, y1, base), p(g1, y1, h), p(g1, y0, h)], right, extra) +
+    poly([p(g0, y0, h), p(g1, y0, h), p(g1, y1, h), p(g0, y1, h)], top, extra);
+  const panelGy = (gy, a, b, h0, h1, fill, extra = '') => poly([p(a, gy, h0), p(b, gy, h0), p(b, gy, h1), p(a, gy, h1)], fill, extra);
+  const panelGx = (gx, a, b, h0, h1, fill, extra = '') => poly([p(gx, a, h0), p(gx, b, h0), p(gx, b, h1), p(gx, a, h1)], fill, extra);
+  const line = (a, b, stroke, width = 1, extra = '') => `<path d="M${a[0]} ${a[1]}L${b[0]} ${b[1]}" stroke="${stroke}" stroke-width="${width}" fill="none" ${extra}/>`;
+  const textOn = (q, txt, size, fill, cls = '', slope = 0.447) => `<text transform="matrix(0.894 ${slope} 0 1 ${q[0]} ${q[1]})" font-size="${size}" fill="${fill}" class="${cls}">${txt}</text>`;
+
+  const rowsFor = count => Math.max(2, Math.ceil(count / 3));
+  const depthFor = rows => Math.round((3.4 + 3.8 * rows) * 10) / 10;
+  const deskOf = i => [COLUMNS[i % 3], 2.2 + 3.8 * Math.floor(i / 3)];
+  const seatOf = i => { const [gx, gy] = deskOf(i); return [gx + 1.15, gy + 1.75]; };
+  const spotsFor = D => {
+    const L = D - 11;
+    const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.55, 5.5], [11.0, 10.0 + L], [15.4, 9.1 + L], [11.4, 8.8 + L], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [12.6, 5.6], [11.7, 5.3], [13.6, 5.2], [15.3, 6.6]];
+    // Au-delà de 15 compagnons au repos, ils se tiennent en grappe devant le salon.
+    for (let k = 0; spots.length < 60; k++) spots.push([10.9 + (k % 5) * 1.0, 5.2 + Math.floor(k / 5) * 0.9 + (k % 2) * 0.3]);
+    return spots;
+  };
+
+  function plant(gx, gy, s = 1) {
+    const [x, y] = p(gx, gy, 22 * s);
+    return box(gx - 0.3, gy - 0.3, gx + 0.3, gy + 0.3, 22 * s, '#30363e', '#24292f', '#2a2f36') +
+      `<ellipse cx="${x}" cy="${y - 18 * s}" rx="${14 * s}" ry="${22 * s}" fill="#4f6b44"/><ellipse cx="${x - 9 * s}" cy="${y - 8 * s}" rx="${10 * s}" ry="${14 * s}" fill="#5d7d50"/><ellipse cx="${x + 9 * s}" cy="${y - 12 * s}" rx="${9 * s}" ry="${15 * s}" fill="#6b8c5c"/>`;
+  }
+  function windowAt(g0, g1) {
+    let s = panelGx(0.01, g0, g1, 50, 128, '#141a24', 'class="office-sky"') + panelGx(0.012, g0, g1, 50, 80, '#1b2130', 'class="office-horizon"');
+    // Soleil et lune : placés par tick() le long de la fenêtre, d'après l'heure.
+    s += `<g class="office-sun" data-g0="${g0}" data-g1="${g1}"><circle r="6" fill="#f1e3b0"/></g><g class="office-moon" data-g0="${g0}" data-g1="${g1}"><circle r="4.5" fill="#d9dde3"/><circle r="4" cx="2" cy="-1.2" class="office-moon-shade" fill="#141a24"/></g>`;
+    for (const [u, hh] of [[0.5, 118], [1.3, 112], [1.8, 121], [0.2, 106]]) { const [x, y] = p(0, g0 + u, hh); s += `<circle cx="${x}" cy="${y}" r="1.2" fill="#e4e8eb" class="office-star"/>`; }
+    [[0.3, 0.5], [0.7, 0.8], [1.1, 0.4], [1.5, 0.65], [1.9, 0.55]].forEach(([u, hh], k) => {
+      s += panelGx(0.02, g0 + u - 0.12, g0 + u + 0.12, 50, 50 + 60 * hh, '#222a36', 'class="office-city"');
+      for (let r = 0; r < 3; r++) if ((k + r) % 2 === 0) s += panelGx(0.021, g0 + u - 0.06, g0 + u - 0.01, 58 + r * 12, 63 + r * 12, '#e9c98a', 'class="office-citylight"');
+    });
+    return s + panelGx(0.03, g0 + 1.08, g0 + 1.12, 50, 128, '#30363e') + line(p(0.03, g0, 50), p(0.03, g1, 50), '#30363e', 5);
+  }
+  function desk(i) {
+    const [gx, gy] = deskOf(i), [sx, sy] = seatOf(i);
+    let s = box(sx - 0.32, sy - 0.32, sx + 0.32, sy + 0.32, 18, '#30363e', '#202429', '#262b31');
+    s += box(gx, gy, gx + 2, gy + 1, 30, '#3b4149', '#24292f', '#2b3037') + box(gx, gy, gx + 2, gy + 1, 33, '#454c55', '#32383f', '#3a4048', 30);
+    s += box(gx + 0.75, gy + 0.3, gx + 0.95, gy + 0.42, 46, '#1a1e23', '#15181d', '#1a1e23', 33);
+    s += box(gx + 0.25, gy + 0.22, gx + 1.45, gy + 0.32, 74, '#121519', '#0D1117', '#1c2026', 40);
+    s += panelGy(gy + 0.325, gx + 0.31, gx + 1.39, 44, 70, '#101317', 'class="office-screen"');
+    [[0.38, 1.05], [0.38, 1.25], [0.5, 0.95], [0.38, 1.15]].forEach(([u0, u1], k) => { s += panelGy(gy + 0.33, gx + u0, gx + u1, 64 - k * 5.5, 66 - k * 5.5, '#30363e', `class="office-code c${k}" opacity="0"`); });
+    s += box(gx + 0.95, gy + 0.55, gx + 1.6, gy + 0.78, 35, '#1a1e23', '#15181d', '#1a1e23', 33);
+    s += box(gx + 1.7, gy + 0.3, gx + 1.85, gy + 0.45, 44, '#e4e8eb', '#C9D1D9', '#AEB7C2', 33);
+    // Lampe de bureau, allumée par tick() une fois le soleil couché.
+    s += box(gx + 0.08, gy + 0.12, gx + 0.18, gy + 0.22, 70, '#3b4149', '#2b3037', '#32383f', 33);
+    const [lx, ly] = p(gx + 0.13, gy + 0.17, 72);
+    s += `<path d="M${lx - 9} ${ly + 8}L${lx - 4} ${ly - 4}L${lx + 4} ${ly - 4}L${lx + 9} ${ly + 8}Z" fill="#45494f"/>`;
+    return `<g data-desk="${i}">${s}</g>`;
+  }
+  // La lumière des lampes, posée au-dessus du voile de nuit.
+  function lampLight(i) {
+    const [gx, gy] = deskOf(i);
+    const [fx, fy] = p(gx + 1.2, gy + 1.3), [dx, dy] = p(gx + 1.0, gy + 0.5, 33), [lx, ly] = p(gx + 0.13, gy + 0.17, 72);
+    return `<ellipse cx="${fx}" cy="${fy}" rx="46" ry="20" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${dx}" cy="${dy}" rx="30" ry="13" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${lx}" cy="${ly + 8}" rx="9" ry="3" fill="#e9c98a" class="office-bulb"/>`;
+  }
+  function background(count) {
+    const D = depthFor(rowsFor(count)), L = D - 11;
+    let s = poly([p(0, D), p(16, D), p(16, D, -14), p(0, D, -14)], '#0A0E13') + poly([p(16, 0), p(16, D), p(16, D, -14), p(16, 0, -14)], '#080B10') + poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#1c2026');
+    let grid = '';
+    for (let i = 1; i < 16; i++) { const a = p(i, 0), b = p(i, D); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
+    for (let j = 1; j < D; j++) { const a = p(0, j), b = p(16, j); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
+    s += `<path d="${grid}" stroke="#252a31" fill="none"/>`;
+    s += `<path d="M${p(0, D)}L${p(16, D)}L${p(16, 0)}" stroke="#c1d990" stroke-opacity=".35" stroke-width="1.5" fill="none"/>`.replace(/(\d),(\d)/g, '$1 $2');
+    s += poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#191d22') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#1f242b');
+    s += poly([p(0, 0, WALL), p(0, D, WALL), p(-0.25, D, WALL), p(-0.25, 0, WALL)], '#30363e') + poly([p(0, 0, WALL), p(16, 0, WALL), p(16, -0.25, WALL), p(0, -0.25, WALL)], '#30363e');
+    s += line(p(0, D, 2), p(0, 0, 2), '#30363e', 3) + line(p(0, 0, 2), p(16, 0, 2), '#30363e', 3);
+    s += windowAt(1.0, 3.2) + windowAt(4.0, 6.2);
+    for (let w = 12; w + 2.2 < D - 0.5; w += 4) s += windowAt(w, w + 2.2);
+    // Les mémoires des compagnons, rangées contre le mur.
+    s += box(0, 7.2, 0.7, 10.4, 96, '#30363e', '#202429', '#262b31');
+    [12, 40, 68].forEach((hb, row) => { for (let k = 0; k < 8; k++) { const g = 7.45 + k * 0.36; s += panelGx(0.71, g, g + 0.26, hb, hb + 20 + (k * 7 % 6), BOOKS[(k + row) % 8], 'opacity=".85"'); } });
+    s += textOn(p(0.72, 10.2, 100), 'AI-MEMORY', 11, '#97a2ae', 'office-title', -0.447);
+    // Écran de coordination : les trois compteurs sont remplis par update().
+    s += panelGy(0.01, 2.0, 8.6, 38, 134, '#101317', 'stroke="#30363e" stroke-width="2"');
+    s += textOn(p(2.4, 0, 114), 'COORDINATION', 13, '#c1d990', 'office-title');
+    s += textOn(p(2.4, 0, 94), '', 14, '#e4e8eb', 'office-line1') + textOn(p(2.4, 0, 74), '', 14, '#dfbd80', 'office-line2') + textOn(p(2.4, 0, 54), '', 14, '#97a2ae', 'office-line3');
+    // Horloge posée contre le mur, à l'heure de l'ordinateur.
+    const [cx, cy] = p(9.7, 0.02, 100);
+    let ticks = '';
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; ticks += `<path d="M${(11 * Math.sin(a)).toFixed(2)} ${(-11 * Math.cos(a)).toFixed(2)}L${(13 * Math.sin(a)).toFixed(2)} ${(-13 * Math.cos(a)).toFixed(2)}" stroke="#0D1117" stroke-width="1.4"/>`; }
+    s += `<g transform="matrix(0.894 0.447 0 1 ${cx} ${cy})"><circle r="17" fill="#30363e"/><circle r="15" fill="#e4e8eb"/>${ticks}<path class="office-hand-h" d="M0 0L0 -7" stroke="#0D1117" stroke-width="2.6" stroke-linecap="round"/><path class="office-hand-m" d="M0 0L0 -11" stroke="#0D1117" stroke-width="1.6" stroke-linecap="round"/><path class="office-hand-s" d="M0 0L0 -12" stroke="#dfbd80" stroke-linecap="round"/><circle r="1.8" fill="#c1d990"/></g>`;
+    for (let i = 0; i < count; i++) s += desk(i);
+    s += plant(9.9, 0.7) + plant(0.7, 0.7, 1.15);
+    // Bureau du pilote : sol, étagère, paroi vitrée arrière.
+    s += poly([p(11, 0), p(16, 0), p(16, 4), p(11, 4)], '#211f1b') + box(11.6, 0, 15.6, 0.35, 84, '#30363e', '#24292f', '#2a2f36', 80);
+    for (let k = 0; k < 9; k++) { const g = 11.8 + k * 0.38; s += panelGy(0.36, g, g + 0.26, 84, 84 + 18 + (k * 5 % 7), BOOKS[(k * 3) % 8], 'opacity=".8"'); }
+    s += panelGx(11, 0, 4, 0, 112, 'rgba(223,189,128,.06)', 'stroke="#dfbd80" stroke-opacity=".7" stroke-width="1.5"');
+    s += textOn(p(12, 0, 132), 'DÉCISIONS', 11, '#dfbd80', 'office-title');
+    // Machine à café, puis le salon, toujours à l'avant de la pièce.
+    s += box(15.0, 4.6, 16.0, 6.0, 44, '#3b4149', '#24292f', '#2b3037') + box(15.25, 4.75, 15.75, 5.2, 74, '#121519', '#0D1117', '#1c2026', 44);
+    const [lx, ly] = p(15.5, 5.2, 66); s += `<circle cx="${lx - 6}" cy="${ly}" r="2.5" fill="#c1d990" class="office-led"/>`;
+    s += poly([p(10.6, 6.4 + L), p(15.8, 6.4 + L), p(15.8, 10.6 + L), p(10.6, 10.6 + L)], '#1d211b');
+    s += poly([p(11, 6.8 + L), p(15.4, 6.8 + L), p(15.4, 10.2 + L), p(11, 10.2 + L)], 'none', 'stroke="#c1d990" stroke-opacity=".25" stroke-dasharray="6 6"');
+    s += box(11.3, 6.75 + L, 15.1, 7.05 + L, 44, '#3d4a5c', '#2e3846', '#354150') + box(11.3, 7.05 + L, 15.1, 7.9 + L, 18, '#46546a', '#334052', '#3b4859');
+    s += box(11.3, 6.75 + L, 11.6, 7.9 + L, 28, '#46546a', '#334052', '#3b4859') + box(14.8, 6.75 + L, 15.1, 7.9 + L, 28, '#46546a', '#334052', '#3b4859');
+    s += box(12, 9 + L, 14.4, 9.8 + L, 14, '#3b4149', '#24292f', '#2b3037') + box(12.6, 9.2 + L, 12.8, 9.4 + L, 20, '#e4e8eb', '#C9D1D9', '#AEB7C2', 14);
+    const [bx, by] = p(11, 10 + L); s += `<ellipse cx="${bx}" cy="${by - 8}" rx="26" ry="15" fill="#3a4436"/>`;
+    s += plant(10.2, 9 + L, 1.1) + textOn(p(11, 10.62 + L, 2), 'SALON', 12, '#c1d990', 'office-title');
+    s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
+    for (let i = 0; i < count; i++) s += lampLight(i);
+    return s;
+  }
+  function foreground() {
+    const glass = 'stroke="#dfbd80" stroke-opacity=".7" stroke-width="1.5"';
+    let s = box(12.4, 1.65, 14.9, 2.5, 34, '#4a4f58', '#33373e', '#3d424a') + box(12.5, 1.75, 13.3, 1.85, 64, '#30363e', '#24292f', '#2a2f36', 38);
+    s += box(12.85, 1.85, 12.95, 2.0, 40, '#1a1e23', '#15181d', '#1a1e23', 34);
+    const [x, y] = p(12.9, 1.85, 52); s += `<circle cx="${x}" cy="${y}" r="3" fill="#c1d990"/>`;
+    s += box(14.2, 1.9, 14.7, 2.25, 36, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34) + textOn(p(12.75, 2.5, 14), 'PILOTE', 11, '#e4e8eb', 'office-title');
+    s += panelGy(4, 12.3, 16, 0, 112, 'rgba(223,189,128,.06)', glass);
+    for (const g of [13.5, 14.75]) s += line(p(g, 4), p(g, 4, 112), '#dfbd80', 1, 'stroke-opacity=".5"');
+    return s + textOn(p(12.6, 4, 92), 'BUREAU DU PILOTE', 12, '#dfbd80', 'office-title');
+  }
+
+  // Les silhouettes : au poste (de dos), main levée, au repos (de face, une tasse), en marche.
+  const FIGURES = {
+    desk: c => `<g class="office-bob"><ellipse cx="16" cy="60" rx="5" ry="8" fill="${c}"/><ellipse cx="44" cy="60" rx="5" ry="8" fill="${c}"/><rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><rect x="17" y="50" width="26" height="34" rx="12" fill="#0D1117" opacity=".18"/><circle cx="30" cy="37" r="13" fill="${c}"/><path d="M17 36a13 13 0 0 1 26 0z" fill="#0D1117" opacity=".22"/></g>`,
+    arm: c => `<path d="M41 56L51 28" stroke="${c}" stroke-width="7" stroke-linecap="round"/><circle cx="51.5" cy="25" r="5" fill="${c}"/>`,
+    rest: c => `<rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><path d="M23 36q2.5-2.5 5 0M32 36q2.5-2.5 5 0M25 42q5 4 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="36" y="60" width="10" height="11" rx="2" fill="#e4e8eb"/><path d="M39 56q-2-3 0-6M43 56q-2-3 0-6" class="office-steam" stroke="#97a2ae" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
+    walk: c => `<g class="office-hop"><rect class="office-leg-l" x="21" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect class="office-leg-r" x="32" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect x="17" y="48" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="35" r="13" fill="${c}"/><circle cx="25" cy="34" r="2" fill="#0D1117"/><circle cx="35" cy="34" r="2" fill="#0D1117"/></g>`
+  };
+  const PILOT = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#e4e8eb"/><path d="M25 50L30 60L35 50z" fill="#c1d990"/><circle cx="30" cy="37" r="13" fill="#e4e8eb"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M16 36a14 14 0 0 1 28 0" stroke="#c1d990" stroke-width="3" fill="none"/><rect x="13" y="33" width="5" height="9" rx="2" fill="#c1d990"/>';
+
+  const svg = (w, h, vb, cls) => { const n = document.createElementNS(NS, 'svg'); n.setAttribute('width', w); n.setAttribute('height', h); n.setAttribute('viewBox', vb); n.setAttribute('aria-hidden', 'true'); n.setAttribute('class', cls); return n; };
+  const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+
+  const scene = { root: null, count: -1, figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
+
+  function build(container) {
+    const root = node('div', 'office-root');
+    const stage = node('div', 'office-stage');
+    const cam = node('div', 'office-cam');
+    const bg = svg(1270, 840, '-330 0 1270 840', 'office-bg');
+    const people = node('div', 'office-people');
+    const pilot = node('button', 'office-figure office-pilot');
+    pilot.type = 'button';
+    const pilotTag = node('span', 'office-tags');
+    pilotTag.append(node('span', 'office-tag office-tag-pilot', 'Toi · pilote'), node('span', 'office-badge', ''));
+    const pilotSvg = svg(60, 96, '0 0 60 96', 'office-body'); pilotSvg.innerHTML = PILOT;
+    pilot.append(pilotTag, pilotSvg);
+    const fg = svg(1270, 840, '-330 0 1270 840', 'office-fg'); fg.innerHTML = foreground();
+    cam.append(bg, people, pilot, fg); stage.append(cam);
+    const legend = node('div', 'office-legend');
+    for (const [cls, text] of [['work', 'Au travail : une session de terminal est ouverte'], ['dec', 'Attend ta décision : une décision est en attente'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
+    root.append(stage, legend);
+    container.replaceChildren(root);
+    Object.assign(scene, { root, stage, cam, bg, people, pilot, count: -1, figures: new Map() });
+    new ResizeObserver(() => frame()).observe(stage);
+    return root;
+  }
+
+  function frame() {
+    if (!scene.root) return;
+    const D = depthFor(rowsFor(scene.count));
+    const x0 = OX - 32 * D - 20, x1 = 950, y0 = 30, y1 = OY + (16 + D) * 16 + 30;
+    const W = scene.stage.clientWidth || 1000, H = scene.stage.clientHeight || 660;
+    const z = Math.min(W / (x1 - x0), H / (y1 - y0), 1.25);
+    const tx = (W - (x1 - x0) * z) / 2 - x0 * z, ty = (H - (y1 - y0) * z) / 2 - y0 * z;
+    scene.cam.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${z.toFixed(3)})`;
+  }
+
+  function place(el, gx, gy) {
+    const [x, y] = p(gx, gy);
+    el.style.left = `${Math.round(x - 35)}px`; el.style.top = `${Math.round(y - 114)}px`; el.style.zIndex = Math.round((gx + gy) * 10);
+  }
+
+  function freeSpot(model, except) {
+    const used = new Set([...scene.spots].filter(([key]) => key !== except && model.agents.some(a => a.key === key && a.state === 'rest')).map(([, v]) => v));
+    const free = []; for (let k = 0; k < 60; k++) if (!used.has(k)) free.push(k);
+    return free;
+  }
+
+  function walk(key) {
+    scene.walking.set(key, true);
+    const t = setTimeout(() => { scene.walking.delete(key); draw(scene.model); }, reduced() ? 0 : 1900);
+    scene.timers.push(t);
+  }
+
+  function draw(model) {
+    const D = depthFor(rowsFor(model.agents.length)), spots = spotsFor(D);
+    const keep = new Set(model.agents.map(a => a.key));
+    for (const [key, f] of scene.figures) if (!keep.has(key)) { f.el.remove(); scene.figures.delete(key); scene.spots.delete(key); }
+    model.agents.forEach((a, i) => {
+      let f = scene.figures.get(a.key);
+      if (!f) {
+        const el = node('button', 'office-figure'); el.type = 'button';
+        const tags = node('span', 'office-tags'), tag = node('span', 'office-tag', a.name);
+        const talk = node('span', 'office-talk', '…'), ask = node('span', 'office-ask', '?');
+        tags.append(tag, talk, ask);
+        const body = svg(60, 96, '0 0 60 96', 'office-body');
+        el.append(tags, body); scene.people.append(el);
+        f = { el, tag, talk, ask, body, pose: '', where: '' };
+        scene.figures.set(a.key, f);
+      }
+      f.el.onclick = () => model.onOpen?.(a.key);
+      const color = PALETTE[i % PALETTE.length];
+      f.tag.textContent = a.name; f.tag.style.borderColor = color;
+      f.el.title = a.detail ? `${a.name} · ${LABELS[a.state]} · ${a.detail}` : `${a.name} · ${LABELS[a.state]}`;
+      f.el.setAttribute('aria-label', `${a.name}, ${LABELS[a.state]}. Ouvrir le compagnon`);
+      if (a.state === 'rest') { if (!scene.spots.has(a.key)) scene.spots.set(a.key, freeSpot(model, a.key)[0]); }
+      else scene.spots.delete(a.key);
+      const where = a.state === 'rest' ? `s${scene.spots.get(a.key)}` : `d${i}`;
+      if (f.where && f.where !== where && !reduced()) walk(a.key);
+      f.where = where;
+      const [gx, gy] = a.state === 'rest' ? spots[scene.spots.get(a.key)] : seatOf(i);
+      place(f.el, gx, gy);
+      const pose = scene.walking.has(a.key) ? 'walk' : a.state;
+      if (pose + color !== f.pose) {
+        f.pose = pose + color;
+        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'rest' ? FIGURES.rest(color) : FIGURES.desk(color) + (pose === 'dec' ? FIGURES.arm(color) : ''));
+      }
+      f.ask.hidden = a.state !== 'dec';
+      f.talk.hidden = !(a.state === 'rest' && scene.talking.has(a.key));
+      const deskNode = scene.bg.querySelector(`[data-desk="${i}"]`);
+      if (deskNode) {
+        deskNode.querySelector('.office-screen').setAttribute('fill', a.state === 'work' ? '#1d2418' : a.state === 'dec' ? '#2a2418' : '#101317');
+        for (const c of deskNode.querySelectorAll('.office-code')) { c.setAttribute('fill', a.state === 'dec' ? '#dfbd80' : '#c1d990'); c.setAttribute('opacity', a.state === 'rest' ? '0' : '.9'); }
+      }
+    });
+  }
+
+  // Hauteur du soleil (formules NOAA). Faute de position connue, AIOS prend la Belgique.
+  const PLACE = { lat: 50.85, lon: 4.35 };
+  function sun(date) {
+    const start = Date.UTC(date.getUTCFullYear(), 0, 1), day = Math.floor((date - start) / 864e5) + 1;
+    const hours = date.getUTCHours() + date.getUTCMinutes() / 60, g = 2 * Math.PI / 365 * (day - 1 + (hours - 12) / 24);
+    const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    const ha = ((hours * 60 + eq + 4 * PLACE.lon) / 4 - 180) * Math.PI / 180, lat = PLACE.lat * Math.PI / 180;
+    const elevation = 90 - Math.acos(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha)) * 180 / Math.PI;
+    return { elevation, hourAngle: ha * 180 / Math.PI };
+  }
+  const mix = (stops, v) => {
+    if (v <= stops[0][0]) return stops[0][1];
+    for (let k = 1; k < stops.length; k++) if (v <= stops[k][0]) {
+      const [a, ca] = stops[k - 1], [b, cb] = stops[k], t = (v - a) / (b - a);
+      const c = [1, 3, 5].map(o => Math.round(parseInt(ca.slice(o, o + 2), 16) * (1 - t) + parseInt(cb.slice(o, o + 2), 16) * t));
+      return '#' + c.map(n => n.toString(16).padStart(2, '0')).join('');
+    }
+    return stops[stops.length - 1][1];
+  };
+  const SKY = [[-18, '#10141c'], [-10, '#1a2032'], [-4, '#33354d'], [0, '#5d5a72'], [6, '#7f8ea4'], [20, '#7f9bb4'], [50, '#86a4bd']];
+  const HORIZON = [[-18, '#141a24'], [-10, '#242838'], [-4, '#5a4a56'], [0, '#b0846a'], [6, '#c4a27e'], [14, '#93aabb'], [50, '#9cb5c8']];
+  const CITY = [[-8, '#1e2531'], [0, '#3a4150'], [10, '#5c6676']];
+  let lastSky = '';
+  function sky(now) {
+    const { elevation: e, hourAngle } = sun(now), bg = scene.bg;
+    const stamp = `${Math.round(e * 2)}:${scene.count}`;
+    if (stamp === lastSky) return; lastSky = stamp;
+    const night = Math.min(1, Math.max(0, (-e - 1) / 9)); // 0 le jour, 1 la nuit noire
+    const fill = (sel, color) => bg.querySelectorAll(sel).forEach(n => n.setAttribute('fill', color));
+    fill('.office-sky', mix(SKY, e)); fill('.office-horizon', mix(HORIZON, e)); fill('.office-moon-shade', mix(SKY, e)); fill('.office-city', mix(CITY, e));
+    const show = (sel, v) => bg.querySelectorAll(sel).forEach(n => n.setAttribute('opacity', v.toFixed(2)));
+    show('.office-star', Math.min(1, Math.max(0, (-e - 6) / 6)) * 0.8);
+    show('.office-citylight', night * 0.85);
+    show('.office-veil', night * 0.32);
+    show('.office-pool', night * 0.11);
+    show('.office-bulb', 0.15 + night * 0.85);
+    // Le soleil traverse les fenêtres d'est en ouest et monte avec sa hauteur ; la lune prend la nuit.
+    const across = Math.min(1, Math.max(0, (hourAngle + 120) / 240));
+    for (const [cls, on, h] of [['.office-sun', e > -2, 58 + Math.min(1, Math.max(0, (e + 2) / 30)) * 64], ['.office-moon', e < -5, 112]]) {
+      bg.querySelectorAll(cls).forEach(n => {
+        const g0 = +n.dataset.g0, g1 = +n.dataset.g1, u = cls === '.office-sun' ? across : 1 - across;
+        const [x, y] = p(0.015, g0 + 0.35 + u * (g1 - g0 - 0.7), h);
+        n.setAttribute('transform', `translate(${x} ${y})`); n.setAttribute('opacity', on ? '1' : '0');
+      });
+    }
+  }
+  function tick() {
+    const now = new Date(), bg = scene.bg;
+    if (!bg?.isConnected) return;
+    const set = (cls, deg) => bg.querySelector(cls)?.setAttribute('transform', `rotate(${deg.toFixed(1)})`);
+    set('.office-hand-h', (now.getHours() % 12) * 30 + now.getMinutes() * 0.5);
+    set('.office-hand-m', now.getMinutes() * 6 + now.getSeconds() * 0.1);
+    set('.office-hand-s', now.getSeconds() * 6);
+    sky(now);
+  }
+
+  // Un peu de vie au salon : un compagnon change de place ou bavarde. Rien ne bouge
+  // quand le système demande moins d'animations, ni quand la vue n'est pas affichée.
+  function ambient() {
+    const model = scene.model;
+    if (!model || reduced() || !scene.root?.isConnected || !scene.root.offsetParent) return;
+    const resting = model.agents.filter(a => a.state === 'rest' && !scene.walking.has(a.key));
+    if (!resting.length) return;
+    const a = resting[Math.floor(Math.random() * resting.length)];
+    if (Math.random() < 0.5) {
+      const free = freeSpot(model, a.key).filter(k => k < 15);
+      if (!free.length) return;
+      scene.spots.set(a.key, free[Math.floor(Math.random() * free.length)]);
+    } else {
+      scene.talking.set(a.key, true);
+      scene.timers.push(setTimeout(() => { scene.talking.delete(a.key); draw(scene.model); }, 2600));
+    }
+    draw(model);
+  }
+
+  function render(container, model) {
+    if (!scene.root || !container.contains(scene.root)) build(container);
+    scene.model = model;
+    if (model.agents.length !== scene.count) {
+      scene.count = model.agents.length;
+      scene.bg.innerHTML = background(scene.count); lastSky = '';
+      for (const f of scene.figures.values()) f.where = '';
+      frame();
+    }
+    draw(model);
+    const counts = { work: 0, rest: 0, dec: 0 };
+    for (const a of model.agents) counts[a.state]++;
+    scene.bg.querySelector('.office-line1').textContent = `${counts.work} au travail · ${counts.rest} au repos`;
+    scene.bg.querySelector('.office-line2').textContent = `${counts.dec} ${counts.dec > 1 ? 'attendent' : 'attend'} ta décision`;
+    scene.bg.querySelector('.office-line3').textContent = `${model.agents.length} compagnon${model.agents.length > 1 ? 's' : ''} dans l’instance`;
+    place(scene.pilot, 13.6, 0.95); scene.pilot.style.zIndex = 145;
+    scene.pilot.onclick = () => model.onPilot?.();
+    const badge = scene.pilot.querySelector('.office-badge');
+    badge.textContent = String(model.decisions || 0); badge.hidden = !model.decisions;
+    scene.pilot.setAttribute('aria-label', model.decisions ? `Toi, pilote. ${model.decisions} décision${model.decisions > 1 ? 's' : ''} en attente. Les afficher` : 'Toi, pilote. Aucune décision en attente');
+    tick();
+    if (!scene.clock) scene.clock = setInterval(tick, 1000);
+    if (!scene.amb) scene.amb = setInterval(ambient, 2400);
+  }
+
+  window.aiosOffice = Object.freeze({ render });
+})();

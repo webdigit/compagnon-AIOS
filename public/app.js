@@ -365,6 +365,7 @@ function renderAgentActions(agent) {
 }
 const modules = [
   { id: 'desktop', icon: '▦', name: 'Bureau' },
+  { id: 'office', icon: '◈', name: 'Plateau', description: 'Vos compagnons à leur poste quand une session tourne, au salon quand ils se reposent. Toi, au bureau du pilote.' },
   { id: 'interventions', icon: '◷', name: 'Interventions' },
   { id: 'files', icon: '▤', name: 'Dossiers' },
   { id: 'missions', icon: '⚑', name: 'Missions', description: 'Le pilote et les agents qu’il pilote, d’après les fichiers paire.md.' },
@@ -786,6 +787,26 @@ function renderCoordination(isMissions = false) {
   }
   panel.append(el('p', isMissions ? 'AIOS lit les dossiers handoff. Il n’ouvre, ne répond et ne range aucune mission.' : 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
 }
+function officeState(agent, running) {
+  const key = value => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
+  const decisions = agent.items.filter(item => matchesKind(item, 'pending:decisions'));
+  if (decisions.length) return { state: 'dec', detail: decisions[0].title };
+  const sessions = running.filter(s => key(s.directory) === key(agent.path));
+  if (sessions.length) return { state: 'work', detail: `Terminal ouvert : ${[...new Set(sessions.map(s => s.toolName || 'CLI'))].join(', ')}` };
+  return { state: 'rest', detail: '' };
+}
+function renderOffice() {
+  if (!window.aiosOffice) return;
+  $('office').hidden = false;
+  const running = window.aiosTerminal?.runningSessions?.() || [];
+  const agents = snapshot.agents.map(a => ({ key: a.path, name: a.name, ...officeState(a, running) }));
+  window.aiosOffice.render($('office'), {
+    agents,
+    decisions: agents.filter(a => a.state === 'dec').length,
+    onOpen: path => go('desktop', path),
+    onPilot: () => openPending('pending:decisions')
+  });
+}
 function render() {
   if (companionSettings.open) renderCompanionUpdate();
   if (!snapshot) return;
@@ -829,12 +850,13 @@ function render() {
   $('subtitle').textContent = module.description || ({ desktop: 'Vos compagnons et les points à suivre, réunis dans un même espace.', interventions: 'Examiner les points déclarés, retrouver le contexte et les preuves.', files: 'Consulter les fichiers originaux, sans les modifier.', settings: 'Le périmètre et les limites de la lecture actuelle.' })[view];
   if (selected && visible[0]?.folderName) $('subtitle').textContent = `Dossier : ${visible[0].folderName}`;
   $('pageBadge').textContent = module.future ? 'À venir · non disponible' : ['desktop', 'interventions'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
-  for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings']) $(id).hidden = true;
+  for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings', 'office']) $(id).hidden = true;
   renderInspector(selected ? visible[0] : null);
   renderAgentActions(selected ? visible[0] : null);
   renderSchedules(selected ? visible[0] : null);
   renderSkills(selected ? visible[0] : null);
   $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
+  if (view === 'office' && !selected) { renderOffice(); return; }
   if (view === 'coordination') { renderCoordination(); return; }
   if (view === 'missions') { renderCoordination(true); return; }
   if (view === 'health') { renderHealth(); return; }
@@ -983,4 +1005,5 @@ if (window.aios?.acceptDecision) {
   document.querySelector('.sidebar-bottom small').textContent = 'Accords sur confirmation uniquement';
 }
 window.addEventListener('aios-terminal-sessions-changed', updateTerminalIndicators);
+window.addEventListener('aios-terminal-sessions-changed', () => { if (view === 'office' && !selected && snapshot) renderOffice(); });
 load(); setInterval(load, 15000);

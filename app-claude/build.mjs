@@ -34,7 +34,7 @@ await build({
 });
 
 // Interface d'AIOS inchangée (public/), avec xterm.
-for (const file of ['app.js', 'terminal-panel.js', 'theme.js', 'style.css']) await copyFile(new URL(`public/${file}`, root), new URL(file, out));
+for (const file of ['app.js', 'terminal-panel.js', 'theme.js', 'office-view.js', 'style.css']) await copyFile(new URL(`public/${file}`, root), new URL(file, out));
 for (const [from, to] of [['@xterm/xterm/lib/xterm.js', 'xterm.js'], ['@xterm/xterm/css/xterm.css', 'xterm.css'], ['@xterm/addon-fit/lib/addon-fit.js', 'addon-fit.js'], ['@xterm/xterm/LICENSE', 'LICENSE-xterm.txt'], ['@xterm/addon-fit/LICENSE', 'LICENSE-addon-fit.txt']])
   await copyFile(new URL(`node_modules/${from}`, here), new URL(`vendor/${to}`, out));
 await copyFile(new URL('src/app-claude.css', here), new URL('app-claude.css', out));
