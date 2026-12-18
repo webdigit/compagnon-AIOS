@@ -80,3 +80,21 @@ test('santé : 0.44 et 0.45 gardent le profil 0.43 ; chaque constat dit quoi fai
   const unknown = auditAgent({ ...agent, version: '0.46.0' }, records(), tables).findings;
   assert.equal(unknown[0].rule, 'VERSION_PROFILE'); assert.match(unknown[0].action, /Rien à faire/);
 });
+test('santé : un fichier renommé par un écart assumé de VERSION.md est lu sous son nom', async () => {
+  const { declaredRenames } = await import('./health.mjs');
+  const version = '# Version\n\n## Historique\n\noperational-state.md s’appelle x.md (hors section : ignoré)\n\n## Écarts assumés par rapport au gabarit\n\n- **E1** : `operational-state.md` s\'appelle `business-state.md`, et l\'écran le reçoit sous le nom operational-state.md.\n- E2 : `README.md` devient `../hors.md`.\n\n## Rotations\n\n_Aucune._\n[fin de VERSION.md]\n';
+  assert.deepEqual(declaredRenames(version), { 'operational-state.md': 'business-state.md' });
+  assert.deepEqual(declaredRenames('# Version\n\n## Écarts assumés par rapport au gabarit\n\nAucun à ce jour.\n'), {});
+  const root = await mkdtemp(path.join(os.tmpdir(), 'aios-ecart-')), memory = path.join(root, 'ai-memory');
+  await mkdir(path.join(memory, 'noyau'), { recursive: true });
+  for (const file of files.filter(f => f !== 'operational-state.md' && f !== 'VERSION.md')) await writeFile(path.join(memory, file), `# x\n[fin de ${file}]\n`);
+  await writeFile(path.join(memory, 'noyau', 'recollage.md'), '# x\n[fin de recollage.md]\n');
+  await writeFile(path.join(memory, 'business-state.md'), '# État\n[fin de business-state.md]\n');
+  const texts = { 'VERSION.md': version };
+  await writeFile(path.join(memory, 'VERSION.md'), version);
+  const report = await buildHealthReport({ agents: [{ path: root, version: '0.45.1', texts }] }, tables);
+  assert.deepEqual(report.agents[0].findings, []);
+  await writeFile(path.join(memory, 'business-state.md'), '# État\n[fin de operational-state.md]\n');
+  const cut = (await buildHealthReport({ agents: [{ path: root, version: '0.45.1', texts }] }, tables)).agents[0].findings;
+  assert.deepEqual(cut.map(f => [f.rule, f.file]), [['END_MARKER', 'business-state.md']]);
+});

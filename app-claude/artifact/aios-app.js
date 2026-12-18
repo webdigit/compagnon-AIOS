@@ -4603,6 +4603,18 @@ var init_directory_entries = __esm({
 });
 
 // ../health.mjs
+function declaredRenames(text = "") {
+  const lines = text.split(/\r?\n/), start2 = lines.findIndex((l) => /^#{2,6}\s+.*[ée]carts? assum[ée]s?/i.test(l));
+  if (start2 < 0) return {};
+  const end = lines.findIndex((l, i) => i > start2 && /^#{1,6}\s/.test(l));
+  const section = lines.slice(start2 + 1, end < 0 ? void 0 : end).join("\n").replace(/[*`]/g, "");
+  const renames = {};
+  for (const [, from, to] of section.matchAll(/([\w./-]+\.md)\s+(?:s['’]appelle|est renommée?\s+en|devient|est remplacée?\s+par)\s+([\w./-]+\.md)/gi)) {
+    if (!watched.includes(from) || from === to || from === "VERSION.md" || to.includes("..") || to.startsWith("/") || renames[from]) continue;
+    renames[from] = to;
+  }
+  return renames;
+}
 function healthProfile(version) {
   const match = /^0\.(41|42|43|44|45)\.\d+$/.exec(version || "");
   if (!match) return null;
@@ -4614,6 +4626,7 @@ function auditAgent(agent, records, parseTables) {
   const findings = [];
   let checks = 0;
   const profile = healthProfile(agent.version);
+  const shown = (file) => records[file]?.name || file;
   const add = (rule, severity, file, line, detail, evidence = "") => findings.push({ id: `${agent.path}|${rule}|${file}|${line}`, agentPath: agent.path, rule, severity, title: titles[rule], action: actions[rule], file, line, detail, evidence: evidence.length > 280 ? evidence.slice(0, 277) + "…" : evidence });
   checks++;
   if (!profile) add("VERSION_PROFILE", "review", "VERSION.md", 1, `Version déclarée : ${agent.version || "non reconnue"}. Les obligations de fichiers et de marqueurs ne sont pas déduites pour cette version.`);
@@ -4621,19 +4634,20 @@ function auditAgent(agent, records, parseTables) {
     const record = records[file];
     checks++;
     if (!record || record.error) {
+      const renamed = shown(file) !== file ? ` Écart assumé dans VERSION.md : ${file} s’appelle ${shown(file)} ici.` : "";
       if (record?.error === "ENOENT" || !record) {
-        if (profile?.required.includes(file)) add("FILE_MISSING", "confirmed", file, 1, `Absent lors du contrôle ; attendu par le profil de format ${agent.version}.`);
-      } else add("FILE_UNREADABLE", "review", file, 1, `Contrôle non réalisé : ${record.error}.`);
+        if (profile?.required.includes(file)) add("FILE_MISSING", "confirmed", shown(file), 1, `Absent lors du contrôle ; attendu par le profil de format ${agent.version}.${renamed}`);
+      } else add("FILE_UNREADABLE", "review", shown(file), 1, `Contrôle non réalisé : ${record.error}.${renamed}`);
       continue;
     }
-    if (record.outside) add("FILE_OUTSIDE", "review", file, 1, `Présent à la racine du compagnon. Le profil ${agent.version} l’attend dans ai-memory. Le fichier n’est pas absent et ne doit pas être recréé.`);
+    if (record.outside) add("FILE_OUTSIDE", "review", shown(file), 1, `Présent à la racine du compagnon. Le profil ${agent.version} l’attend dans ai-memory. Le fichier n’est pas absent et ne doit pas être recréé.`);
     if (profile) {
       checks++;
       const lines = record.text.split(/\r?\n/);
       let last = lines.length - 1;
       while (last >= 0 && !lines[last].trim()) last--;
-      const expected = `[fin de ${file.split("/").at(-1)}]`;
-      if (lines[last] !== expected) add("END_MARKER", "confirmed", file, Math.max(1, last + 1), `Dernière ligne non vide attendue : ${expected}. Ce contrôle du disque ne prouve pas la lecture par un LLM.`, last < 0 ? "(fichier vide)" : lines[last]);
+      const expected = `[fin de ${shown(file).split("/").at(-1)}]`;
+      if (lines[last] !== expected) add("END_MARKER", "confirmed", shown(file), Math.max(1, last + 1), `Dernière ligne non vide attendue : ${expected}. Ce contrôle du disque ne prouve pas la lecture par un LLM.`, last < 0 ? "(fichier vide)" : lines[last]);
     }
   }
   for (const file of ["operational-state.md", "report.md"]) {
@@ -4646,13 +4660,13 @@ function auditAgent(agent, records, parseTables) {
       const id = row.values["#"];
       if (id) {
         const key = `${row.section}|${id}`;
-        if (seen.has(key)) add("DUPLICATE_ID", "confirmed", file, row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key)}.`, text.split(/\r?\n/)[row.line - 1]);
+        if (seen.has(key)) add("DUPLICATE_ID", "confirmed", shown(file), row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key)}.`, text.split(/\r?\n/)[row.line - 1]);
         else seen.set(key, row.line);
       }
       const isDecision = file === "report.md" || row.values.Type === "décision";
       const expectsRecommendation = file === "report.md" && !!profile || file === "operational-state.md" && !!profile?.hotPointRecommendation || Object.hasOwn(row.values, "Recommandation");
       const value = (row.values.Recommandation || "").trim();
-      if (isDecision && expectsRecommendation && (!value || /^[—–-]$/.test(value))) add("RECOMMENDATION_MISSING", "review", file, row.line, `Le point ${id || "sans numéro"} ne porte pas de recommandation écrite. L’agent doit la préparer, ou expliciter pourquoi il n’en propose aucune.`, text.split(/\r?\n/)[row.line - 1]);
+      if (isDecision && expectsRecommendation && (!value || /^[—–-]$/.test(value))) add("RECOMMENDATION_MISSING", "review", shown(file), row.line, `Le point ${id || "sans numéro"} ne porte pas de recommandation écrite. L’agent doit la préparer, ou expliciter pourquoi il n’en propose aucune.`, text.split(/\r?\n/)[row.line - 1]);
     }
   }
   for (const issue of agent.issues || []) if (issue.startsWith("Accords AIOS :")) add("FILE_UNREADABLE", "review", "decisions-operateur-aios/", 1, issue);
@@ -4661,23 +4675,25 @@ function auditAgent(agent, records, parseTables) {
 async function buildHealthReport(data, parseTables) {
   const agents = await Promise.all(data.agents.map(async (agent) => {
     const records = {};
+    const renames = declaredRenames(agent.texts?.["VERSION.md"] || "");
     await Promise.all(watched.map(async (file) => {
+      const name = renames[file] || file;
       try {
-        const location2 = path_default.join(agent.path, "ai-memory", ...file.split("/")), info = await lstat(location2);
+        const location2 = path_default.join(agent.path, "ai-memory", ...name.split("/")), info = await lstat(location2);
         if (!info.isFile() || info.isSymbolicLink()) throw Error("lien ou fichier non régulier");
         if (info.size > 2e6) throw Error("fichier supérieur à 2 Mo");
-        records[file] = { text: agent.texts[file] ?? await readFile(location2, "utf8") };
+        records[file] = { name, text: (name === file ? agent.texts?.[file] : void 0) ?? await readFile(location2, "utf8") };
       } catch (e) {
-        const alternate = path_default.join(agent.path, ...file.split("/"));
+        const alternate = path_default.join(agent.path, ...name.split("/"));
         try {
           const info = await lstat(alternate);
           if (e.code === "ENOENT" && info.isFile() && !info.isSymbolicLink() && info.size <= 2e6) {
-            records[file] = { text: await readFile(alternate, "utf8"), outside: true };
+            records[file] = { name, text: await readFile(alternate, "utf8"), outside: true };
             return;
           }
         } catch {
         }
-        records[file] = { error: e.code || e.message };
+        records[file] = { name, error: e.code || e.message };
       }
     }));
     return auditAgent(agent, records, parseTables);
