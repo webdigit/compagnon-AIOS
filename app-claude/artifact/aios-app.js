@@ -6895,7 +6895,7 @@ async function boot(desktop) {
   const { api } = await createBackend({ copyText: (text) => navigator.clipboard.writeText(text) });
   window.aios = Object.freeze({ ...api, chooseDirectory: () => chooseDirectory(desktop, host) });
   gate.hidden = true;
-  for (const src of ["./theme.js", "./vendor/xterm.js", "./vendor/addon-fit.js", "./terminal-panel.js", "./app.js"]) await loadScript(src);
+  for (const src of ["./theme.js", "./vendor/xterm.js", "./vendor/addon-fit.js", "./terminal-panel.js", "./office-view.js", "./app.js"]) await loadScript(src);
   checkAiosRelease(AIOS_VERSION).catch(() => {
   });
 }
