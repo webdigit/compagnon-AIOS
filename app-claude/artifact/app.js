@@ -921,9 +921,10 @@ function renderCoordination(isMissions = false) {
 function officeState(agent, running) {
   const key = value => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
   const decisions = agent.items.filter(item => matchesKind(item, 'pending:decisions'));
-  if (decisions.length) return { state: 'dec', detail: decisions[0].title };
+  // Un terminal ouvert l'emporte : le compagnon est à son bureau, même avec des décisions en attente.
   const sessions = running.filter(s => key(s.directory) === key(agent.path));
-  if (sessions.length) return { state: 'work', detail: `Terminal ouvert : ${[...new Set(sessions.map(s => s.toolName || 'CLI'))].join(', ')}` };
+  if (sessions.length) return { state: 'work', pending: decisions.length, detail: `Terminal ouvert : ${[...new Set(sessions.map(s => s.toolName || 'CLI'))].join(', ')}` };
+  if (decisions.length) return { state: 'dec', detail: decisions[0].title };
   return { state: 'rest', detail: '' };
 }
 let officeFocus = '';
@@ -956,6 +957,35 @@ function renderOffice() {
   });
   renderOfficeSide(side, all, pilot);
 }
+const acceptAllMessages = new Map();
+let acceptAllArmed = '', acceptingAll = false;
+function acceptAllButton(agent, items) {
+  const n = items.length, armed = acceptAllArmed === agent.path;
+  const label = acceptingAll ? 'Transmission…' : armed ? `Confirmer : suivre ${n} reco${n > 1 ? 's' : ''}` : `Accepter toutes les recos (${n})`;
+  const b = button(label, () => armed ? acceptAll(agent, items) : (acceptAllArmed = agent.path, renderOffice()), `office-side-state dec office-accept-all${armed ? ' is-armed' : ''}`);
+  b.type = 'button'; b.disabled = acceptingAll || (!activeTool() && !armed);
+  b.title = activeTool() ? 'Enregistre ton accord pour chaque décision qui a une recommandation, puis ouvre le terminal avec un seul message.' : 'Choisissez un CLI disponible dans Réglages.';
+  return b;
+}
+async function acceptAll(agent, items) {
+  if (acceptingAll) return;
+  acceptingAll = true; acceptAllArmed = ''; acceptAllMessages.delete(agent.path); renderOffice();
+  let saved = 0;
+  try {
+    for (const item of items) {
+      if (item.acceptance) { saved++; continue; }
+      const result = await window.aios.acceptDecision(agent.path, item.decisionKey, item.revision);
+      if (!result.ok) throw Error(`« ${item.title} » : ${result.error}`);
+      saved++;
+    }
+    const result = await window.aios.transmitDecisions(agent.path, items.map(i => ({ key: i.decisionKey, revision: i.revision })));
+    if (!result.ok) throw Error(result.error);
+    await window.aiosTerminal.open(result.delivery.session);
+    acceptAllMessages.set(agent.path, { error: false, text: `${saved} accord${saved > 1 ? 's' : ''} enregistré${saved > 1 ? 's' : ''} et transmis au terminal en un seul message. Prise en compte non confirmée : regarde la réponse de l’agent.` });
+  } catch (e) {
+    acceptAllMessages.set(agent.path, { error: true, text: saved ? `${saved} accord${saved > 1 ? 's' : ''} enregistré${saved > 1 ? 's' : ''}. ${e.message}` : e.message });
+  } finally { acceptingAll = false; await load(); render(); }
+}
 function renderOfficeSide(side, agents, pilot) {
   side.replaceChildren();
   const agent = snapshot.agents.find(a => a.path === officeFocus), state = agents.find(a => a.key === officeFocus);
@@ -963,11 +993,17 @@ function renderOfficeSide(side, agents, pilot) {
     side.append(el('h2', 'Clique sur un compagnon'), el('p', 'Ce qu’il attend de toi s’affiche ici : tu peux donner ton accord, lui répondre ou ouvrir sa fiche.', 'muted'));
     return;
   }
-  const head = el('div', undefined, 'office-side-head');
-  head.append(el('h2', pilot?.key === agent.path ? `${agent.name} · pilote` : agent.name), el('span', state?.state === 'dec' ? 'Attend ta décision' : state?.state === 'work' ? 'Au travail' : 'Au repos', `office-side-state ${state?.state || ''}`));
-  side.append(head);
-  if (state?.detail && state.state !== 'dec') side.append(el('p', state.detail, 'muted'));
   const pending = agent.items.filter(i => matchesKind(i, 'pending:decisions')).map(i => ({ agent, ...i }));
+  const head = el('div', undefined, 'office-side-head');
+  head.append(el('h2', pilot?.key === agent.path ? `${agent.name} · pilote` : agent.name));
+  // « Attend ta décision » devient un bouton quand des recommandations peuvent être suivies d'un coup.
+  const followable = pending.filter(i => i.decisionKey && i.revision && i.recommendation && !i.acceptanceReason);
+  if (state?.state === 'dec' && followable.length && window.aios?.acceptDecision && window.aios?.transmitDecisions) head.append(acceptAllButton(agent, followable));
+  else head.append(el('span', state?.state === 'dec' ? 'Attend ta décision' : state?.state === 'work' ? 'Au travail' : 'Au repos', `office-side-state ${state?.state || ''}`));
+  side.append(head);
+  const bulk = acceptAllMessages.get(agent.path);
+  if (bulk) { const note = el('p', bulk.text, bulk.error ? 'warning' : 'decision-transmission-status'); note.setAttribute('role', bulk.error ? 'alert' : 'status'); side.append(note); }
+  if (state?.detail && state.state !== 'dec') side.append(el('p', state.detail, 'muted'));
   const others = agent.items.filter(i => !matchesKind(i, 'pending:decisions')).length;
   if (!pending.length) side.append(el('p', 'Rien n’attend ta décision.', 'office-side-empty'));
   for (const item of pending) {

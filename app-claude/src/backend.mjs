@@ -173,6 +173,7 @@ export async function createBackend({ copyText }) {
       const agent = agentFor(directory), decision = await previewDecision(agent.path, key, revision);
       return { decision: { ...decision, message: decisionMessage(decision.existing, decision), terminalSession: terminals.findRunning(agent.path) } };
     }),
+    transmitDecisions: (directory, items) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: 'decisions', ref: { items } }) })),
     transmitDecision: (directory, key, revision) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: 'decision', ref: { key, revision } }) })),
     prepareDecisionReply: (directory, key, revision) => result(async () => ({ reply: await transmissions.deliver({ agent: agentFor(directory), kind: 'reply', ref: { key, revision } }) })),
     sendTransmission: (kind, sessionId, directory, ref) => result(async () => {

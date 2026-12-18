@@ -132,3 +132,24 @@ test('transmissions : l’envoi dans le terminal ne passe jamais par le presse-p
   const panel = await readFile(new URL('./public/terminal-panel.js', import.meta.url), 'utf8');
   assert.doesNotMatch(panel, /copyDecisionMessage|copyDecisionReply|navigator\.clipboard/);
 });
+
+test('transmissions : tous les accords d’un compagnon partent dans un seul message', async () => {
+  const many = "## En attente d'une décision\n| # | Sujet | Recommandation | Options |\n|---|---|---|---|\n| 1 | Choisir ? | Choisir A pour son délai. | A: Lundi<br>B: Mardi |\n| 2 | Publier ? | Publier vendredi. | |\n";
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'aios-transmissions-'));
+  await mkdir(path.join(directory, 'ai-memory')); await writeFile(path.join(directory, 'ai-memory/report.md'), many);
+  const items = parse({ 'report.md': many }).items.filter(i => i.decisionKey);
+  assert.equal(items.length, 2);
+  const engine = fakeEngine(), transmissions = createTransmissions({ engines: { terminal: engine }, checkTools: tools, getPreferredTool: () => 'claude' });
+  const agent = { path: directory, name: 'Test' }, ref = { items: items.map(i => ({ key: i.decisionKey, revision: i.revision })) };
+  await assert.rejects(transmissions.deliver({ agent, kind: 'decisions', ref }), /Enregistrez votre accord/);
+  for (const i of items) await acceptDecision(directory, i.decisionKey, i.revision);
+  const done = await transmissions.deliver({ agent, kind: 'decisions', ref });
+  assert.equal(done.status, 'started'); assert.equal(done.count, 2); assert.equal(engine.starts.length, 1);
+  const message = engine.starts[0].message;
+  assert.match(message, /Je suis toutes tes recommandations/);
+  assert.match(message, /1\. Point 1 de report\.md \(« Choisir \? »\) : Choisir A pour son délai\./);
+  assert.match(message, /2\. Point 2 de report\.md/);
+  assert.equal((message.match(/decisions-operateur-aios\//g) || []).length, 2);
+  await assert.rejects(transmissions.deliver({ agent, kind: 'decisions', ref }), /terminal est déjà ouvert/);
+  await assert.rejects(transmissions.deliver({ agent, kind: 'decisions', ref: { items: [] } }), /Aucun accord/);
+});
