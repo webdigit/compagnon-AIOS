@@ -18,10 +18,15 @@ process.env.SHELL = '/bin/sh';
 const { page, browser, server, errors } = await import('./emulate.mjs');
 const step = async (label, fn) => { try { await fn(); console.log('ok   ', label); } catch (e) { console.log('ÉCHEC', label, '-', e.message.split('\n')[0]); process.exitCode = 1; } };
 await step('Plateau affiché à l’arrivée', () => page.waitForSelector('#office .office-root', { timeout: 20000 }));
-await step('interface chargée et compagnon listé', async () => { await page.locator('#navigation button', { hasText: 'Bureau' }).click(); await page.waitForSelector('.agent-card', { timeout: 20000 }); });
-await step('aucun écran d’accueil restant', async () => { if (await page.locator('#aios-gate').isVisible()) throw Error('écran visible'); });
 const shot = process.argv[2];
 if (shot) await page.screenshot({ path: shot });
+await step('volet du Plateau : décision et accord à portée de clic', async () => {
+  await page.waitForSelector('.office-side .accept-recommendation', { timeout: 10000 });
+  const t = await page.textContent('.office-side'); if (!t.includes('Faut-il publier la note')) throw Error('décision absente du volet');
+  if (!await page.locator('.office-side-open').isVisible()) throw Error('lien vers la fiche absent');
+});
+await step('interface chargée et compagnon listé', async () => { await page.locator('#navigation button', { hasText: 'Bureau' }).click(); await page.waitForSelector('.agent-card', { timeout: 20000 }); });
+await step('aucun écran d’accueil restant', async () => { if (await page.locator('#aios-gate').isVisible()) throw Error('écran visible'); });
 await step('décision en attente lue', async () => { const t = await page.textContent('body'); if (!t.includes('Faut-il publier la note')) throw Error('décision absente'); });
 await step('CLI Claude détecté', async () => { const tools = await page.evaluate(async () => (await window.aios.snapshot()).tools); if (!tools.find(t => t.id === 'claude')?.available) throw Error(JSON.stringify(tools)); });
 await step('accord enregistré (reçu JSON écrit)', async () => {

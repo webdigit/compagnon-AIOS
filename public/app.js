@@ -795,17 +795,86 @@ function officeState(agent, running) {
   if (sessions.length) return { state: 'work', detail: `Terminal ouvert : ${[...new Set(sessions.map(s => s.toolName || 'CLI'))].join(', ')}` };
   return { state: 'rest', detail: '' };
 }
+let officeFocus = '';
 function renderOffice() {
   if (!window.aiosOffice) return;
-  $('office').hidden = false;
+  const office = $('office');
+  office.hidden = false;
+  let host = office.querySelector('.office-scene-host'), side = office.querySelector('.office-side');
+  if (!host) {
+    const layout = el('div', undefined, 'office-layout');
+    host = el('div', undefined, 'office-scene-host'); side = el('aside', undefined, 'office-side');
+    side.setAttribute('aria-live', 'polite');
+    layout.append(host, side); office.replaceChildren(layout);
+  }
   const running = window.aiosTerminal?.runningSessions?.() || [];
   const agents = snapshot.agents.map(a => ({ key: a.path, name: a.name, ...officeState(a, running) }));
-  window.aiosOffice.render($('office'), {
+  if (officeFocus && !agents.some(a => a.key === officeFocus)) officeFocus = '';
+  if (!officeFocus) officeFocus = agents.find(a => a.state === 'dec')?.key || '';
+  window.aiosOffice.render(host, {
     agents,
+    selected: officeFocus,
     decisions: agents.filter(a => a.state === 'dec').length,
-    onOpen: path => go('desktop', path),
+    onOpen: path => { officeFocus = path; renderOffice(); },
     onPilot: () => openPending('pending:decisions')
   });
+  renderOfficeSide(side, agents);
+}
+function renderOfficeSide(side, agents) {
+  side.replaceChildren();
+  const agent = snapshot.agents.find(a => a.path === officeFocus), state = agents.find(a => a.key === officeFocus);
+  if (!agent) {
+    side.append(el('h2', 'Clique sur un compagnon'), el('p', 'Ce qu’il attend de toi s’affiche ici : tu peux donner ton accord, lui répondre ou ouvrir sa fiche.', 'muted'));
+    return;
+  }
+  const head = el('div', undefined, 'office-side-head');
+  head.append(el('h2', agent.name), el('span', state?.state === 'dec' ? 'Attend ta décision' : state?.state === 'work' ? 'Au travail' : 'Au repos', `office-side-state ${state?.state || ''}`));
+  side.append(head);
+  if (state?.detail && state.state !== 'dec') side.append(el('p', state.detail, 'muted'));
+  const pending = agent.items.filter(i => matchesKind(i, 'pending:decisions')).map(i => ({ agent, ...i }));
+  const others = agent.items.filter(i => !matchesKind(i, 'pending:decisions')).length;
+  if (!pending.length) side.append(el('p', 'Rien n’attend ta décision.', 'office-side-empty'));
+  for (const item of pending) {
+    const card = el('article', undefined, 'office-side-item');
+    card.append(el('h3', item.title));
+    if (item.detail) card.append(el('p', item.detail, 'muted'));
+    const actions = itemActions(item);
+    if (actions) card.append(actions);
+    side.append(card);
+  }
+  if (others) side.append(el('p', `${others} autre${others > 1 ? 's' : ''} point${others > 1 ? 's' : ''} à suivre dans sa fiche.`, 'muted'));
+  side.append(button('Ouvrir la fiche du compagnon', () => go('desktop', agent.path), 'office-side-open'));
+}
+function itemActions(item) {
+  if (item.kind === 'Décision' || item.decisionKey) {
+    const actions = el('div', undefined, 'recommendation');
+    const recommendation = el('p', undefined, item.recommendation ? '' : 'muted');
+    recommendation.append(el('strong', 'Recommandation : '), el('span', item.recommendation || 'Non renseignée dans le fichier.'));
+    actions.append(recommendation, button(`Source : ${item.file} · point ${item.sourceId || 'non renseigné'} · ligne ${item.line}`, () => source(item.agent, item.file, item.line), 'skills-source recommendation-source'));
+    if (item.agreementScope) actions.append(el('p', `Précision complémentaire : ${item.agreementScope}`, 'muted'));
+    if (item.acceptance) {
+      actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString('fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
+      actions.append(button('Voir l’accord enregistré', () => {
+        sourceRecommendation.replaceChildren();
+        $('sourceTitle').textContent = 'Accord enregistré'; $('sourcePath').textContent = `${item.agent.path}/ai-memory/${item.acceptance.receiptFile}`;
+        $('sourceText').textContent = JSON.stringify(item.acceptance, null, 2); $('source').showModal();
+      }, 'skills-source'));
+      if (window.aios?.transmitDecision) actions.append(button('Transmettre l’accord au terminal', () => reviewRecommendation(item), 'transmit-decision'));
+      if (decisionTransmissionMessages.has(item.decisionKey)) actions.append(el('p', decisionTransmissionMessages.get(item.decisionKey), 'decision-transmission-status'));
+    }
+    else if (item.recommendation && !item.acceptanceReason && window.aios?.acceptDecision) actions.append(button(window.aios.transmitDecision ? 'Accepter et transmettre au terminal' : 'Accepter la recommandation', () => reviewRecommendation(item), 'accept-recommendation'));
+    else if (item.acceptanceReason) actions.append(el('p', item.acceptanceReason, 'muted'));
+    else if (!window.aios?.acceptDecision) actions.append(el('p', 'Acceptation disponible dans l’application de bureau.', 'muted'));
+    if (mistakeNeedsAnalysis(item)) actions.append(button('Analyser dans le CLI', () => reviewMistakeProposal(item), 'mistake-analysis'));
+    if (!item.acceptance && item.decisionIdentified && window.aios?.prepareDecisionReply) actions.append(button('Préparer une réponse au terminal', () => prepareDecisionResponse(item), 'prepare-decision-reply'));
+    if (replyFeedback.has(item.decisionKey)) actions.append(el('p', replyFeedback.get(item.decisionKey), 'warning'));
+    return actions;
+  } else if (mistakeNeedsAnalysis(item) && window.aios?.previewMistakeProposal) {
+    const actions = el('div', undefined, 'recommendation');
+    actions.append(button('Analyser dans le CLI', () => reviewMistakeProposal(item), 'mistake-analysis'));
+    return actions;
+  }
+  return null;
 }
 function render() {
   if (companionSettings.open) renderCompanionUpdate();
@@ -849,13 +918,14 @@ function render() {
   companionCog.hidden = !selected || !visible[0] || !window.aios?.renameAgent; companionCog.disabled = renamingCompanion;
   $('subtitle').textContent = module.description || ({ desktop: 'Vos compagnons et les points à suivre, réunis dans un même espace.', interventions: 'Examiner les points déclarés, retrouver le contexte et les preuves.', files: 'Consulter les fichiers originaux, sans les modifier.', settings: 'Le périmètre et les limites de la lecture actuelle.' })[view];
   if (selected && visible[0]?.folderName) $('subtitle').textContent = `Dossier : ${visible[0].folderName}`;
-  $('pageBadge').textContent = module.future ? 'À venir · non disponible' : ['desktop', 'interventions'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
+  $('pageBadge').textContent = module.future ? 'À venir · non disponible' : ['desktop', 'interventions', 'office'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
   for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings', 'office']) $(id).hidden = true;
   renderInspector(selected ? visible[0] : null);
   renderAgentActions(selected ? visible[0] : null);
   renderSchedules(selected ? visible[0] : null);
   renderSkills(selected ? visible[0] : null);
   $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
+  document.body.classList.toggle('view-office', view === 'office' && !selected);
   if (view === 'office' && !selected) { renderOffice(); return; }
   if (view === 'coordination') { renderCoordination(); return; }
   if (view === 'missions') { renderCoordination(true); return; }
@@ -937,34 +1007,8 @@ function render() {
     row.append(el('span', /Erreur ouverte/.test(item.kind) ? '!' : /Décision/.test(item.kind) ? '?' : '·', `item-symbol ${/Erreur ouverte/.test(item.kind) ? 'error' : ''}`));
     const text = el('div', undefined, 'item-text'); text.append(el('h3', item.title), el('p', `${item.agent.name} · ${item.detail}`));
     row.append(text, el('span', item.kind, 'badge'), el('span', item.date || '—', 'item-date'), el('span', '↗', 'source-arrow')); wrapper.append(row);
-    if (item.kind === 'Décision' || item.decisionKey) {
-      const actions = el('div', undefined, 'recommendation');
-      const recommendation = el('p', undefined, item.recommendation ? '' : 'muted');
-      recommendation.append(el('strong', 'Recommandation : '), el('span', item.recommendation || 'Non renseignée dans le fichier.'));
-      actions.append(recommendation, button(`Source : ${item.file} · point ${item.sourceId || 'non renseigné'} · ligne ${item.line}`, () => source(item.agent, item.file, item.line), 'skills-source recommendation-source'));
-      if (item.agreementScope) actions.append(el('p', `Précision complémentaire : ${item.agreementScope}`, 'muted'));
-      if (item.acceptance) {
-        actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString('fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
-        actions.append(button('Voir l’accord enregistré', () => {
-          sourceRecommendation.replaceChildren();
-          $('sourceTitle').textContent = 'Accord enregistré'; $('sourcePath').textContent = `${item.agent.path}/ai-memory/${item.acceptance.receiptFile}`;
-          $('sourceText').textContent = JSON.stringify(item.acceptance, null, 2); $('source').showModal();
-        }, 'skills-source'));
-        if (window.aios?.transmitDecision) actions.append(button('Transmettre l’accord au terminal', () => reviewRecommendation(item), 'transmit-decision'));
-        if (decisionTransmissionMessages.has(item.decisionKey)) actions.append(el('p', decisionTransmissionMessages.get(item.decisionKey), 'decision-transmission-status'));
-      }
-      else if (item.recommendation && !item.acceptanceReason && window.aios?.acceptDecision) actions.append(button(window.aios.transmitDecision ? 'Accepter et transmettre au terminal' : 'Accepter la recommandation', () => reviewRecommendation(item), 'accept-recommendation'));
-      else if (item.acceptanceReason) actions.append(el('p', item.acceptanceReason, 'muted'));
-      else if (!window.aios?.acceptDecision) actions.append(el('p', 'Acceptation disponible dans l’application de bureau.', 'muted'));
-      if (mistakeNeedsAnalysis(item)) actions.append(button('Analyser dans le CLI', () => reviewMistakeProposal(item), 'mistake-analysis'));
-      if (!item.acceptance && item.decisionIdentified && window.aios?.prepareDecisionReply) actions.append(button('Préparer une réponse au terminal', () => prepareDecisionResponse(item), 'prepare-decision-reply'));
-      if (replyFeedback.has(item.decisionKey)) actions.append(el('p', replyFeedback.get(item.decisionKey), 'warning'));
-      wrapper.append(actions);
-    } else if (mistakeNeedsAnalysis(item) && window.aios?.previewMistakeProposal) {
-      const actions = el('div', undefined, 'recommendation');
-      actions.append(button('Analyser dans le CLI', () => reviewMistakeProposal(item), 'mistake-analysis'));
-      wrapper.append(actions);
-    }
+    const actions = itemActions(item);
+    if (actions) wrapper.append(actions);
     $('items').append(wrapper);
   }
   if (!filtered.length) $('items').append(el('p', 'Aucun point extrait pour cette sélection. Les fichiers sources restent consultables ; du texte libre peut contenir d’autres demandes.', 'empty'));

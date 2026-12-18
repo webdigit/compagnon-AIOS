@@ -99,8 +99,9 @@
     let ticks = '';
     for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; ticks += `<path d="M${(11 * Math.sin(a)).toFixed(2)} ${(-11 * Math.cos(a)).toFixed(2)}L${(13 * Math.sin(a)).toFixed(2)} ${(-13 * Math.cos(a)).toFixed(2)}" stroke="#0D1117" stroke-width="1.4"/>`; }
     s += `<g transform="matrix(0.894 0.447 0 1 ${cx} ${cy})"><circle r="17" fill="#30363e"/><circle r="15" fill="#e4e8eb"/>${ticks}<path class="office-hand-h" d="M0 0L0 -7" stroke="#0D1117" stroke-width="2.6" stroke-linecap="round"/><path class="office-hand-m" d="M0 0L0 -11" stroke="#0D1117" stroke-width="1.6" stroke-linecap="round"/><path class="office-hand-s" d="M0 0L0 -12" stroke="#dfbd80" stroke-linecap="round"/><circle r="1.8" fill="#c1d990"/></g>`;
-    for (let i = 0; i < count; i++) s += desk(i);
+    // Les plantes du fond d'abord : un bureau placé devant les cache, jamais l'inverse.
     s += plant(9.9, 0.7) + plant(0.7, 0.7, 1.15);
+    for (let i = 0; i < count; i++) s += desk(i);
     // Bureau du pilote : sol, étagère, paroi vitrée arrière.
     s += poly([p(11, 0), p(16, 0), p(16, 4), p(11, 4)], '#211f1b') + box(11.6, 0, 15.6, 0.35, 84, '#30363e', '#24292f', '#2a2f36', 80);
     for (let k = 0; k < 9; k++) { const g = 11.8 + k * 0.38; s += panelGy(0.36, g, g + 0.26, 84, 84 + 18 + (k * 5 % 7), BOOKS[(k * 3) % 8], 'opacity=".8"'); }
@@ -215,7 +216,7 @@
       const color = PALETTE[i % PALETTE.length];
       f.tag.textContent = a.name; f.tag.style.borderColor = color;
       f.el.title = a.detail ? `${a.name} · ${LABELS[a.state]} · ${a.detail}` : `${a.name} · ${LABELS[a.state]}`;
-      f.el.setAttribute('aria-label', `${a.name}, ${LABELS[a.state]}. Ouvrir le compagnon`);
+      f.el.setAttribute('aria-label', `${a.name}, ${LABELS[a.state]}. Voir ce qu’il attend`);
       if (a.state === 'rest') { if (!scene.spots.has(a.key)) scene.spots.set(a.key, freeSpot(model, a.key)[0]); }
       else scene.spots.delete(a.key);
       const where = a.state === 'rest' ? `s${scene.spots.get(a.key)}` : `d${i}`;
@@ -228,12 +229,14 @@
         f.pose = pose + color;
         f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'rest' ? FIGURES.rest(color) : FIGURES.desk(color) + (pose === 'dec' ? FIGURES.arm(color) : ''));
       }
+      f.el.classList.toggle('office-selected', model.selected === a.key);
+      f.el.setAttribute('aria-pressed', String(model.selected === a.key));
       f.ask.hidden = a.state !== 'dec';
       f.talk.hidden = !(a.state === 'rest' && scene.talking.has(a.key));
       const deskNode = scene.bg.querySelector(`[data-desk="${i}"]`);
       if (deskNode) {
         deskNode.querySelector('.office-screen').setAttribute('fill', a.state === 'work' ? '#1d2418' : a.state === 'dec' ? '#2a2418' : '#101317');
-        for (const c of deskNode.querySelectorAll('.office-code')) { c.setAttribute('fill', a.state === 'dec' ? '#dfbd80' : '#c1d990'); c.setAttribute('opacity', a.state === 'rest' ? '0' : '.9'); }
+        for (const c of deskNode.querySelectorAll('.office-code')) { c.setAttribute('fill', a.state === 'dec' ? '#dfbd80' : '#c1d990'); c.setAttribute('opacity', '.9'); c.style.display = a.state === 'rest' ? 'none' : ''; }
       }
     });
   }
