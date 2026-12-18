@@ -38,11 +38,26 @@ function reconcileUpdateProgress(agents) {
   if (changed) persistUpdateProgress();
   return changed;
 }
+const samePath = (a, b) => String(a || '').replace(/\\/g, '/').replace(/\/$/, '').toLowerCase() === String(b || '').replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
 function appendUpdateProgress(parent, agent) {
   const target = updateProgress.get(agent.path); if (!target) return;
   const progress = el('p', undefined, 'update-progress'); progress.setAttribute('role', 'status');
-  const spinner = el('span', undefined, 'update-spinner'); spinner.setAttribute('aria-hidden', 'true');
-  progress.append(spinner, el('span', `Mise à jour demandée · en attente de la version ${target}`)); parent.append(progress);
+  const running = (window.aiosTerminal?.runningSessions?.() || []).some(s => samePath(s.directory, agent.path));
+  if (running || updatingAgent === agent.path) {
+    const spinner = el('span', undefined, 'update-spinner'); spinner.setAttribute('aria-hidden', 'true');
+    progress.append(spinner, el('span', `Mise à jour en cours dans le terminal · en attente de la version ${target}`)); parent.append(progress);
+    return;
+  }
+  // Plus aucun terminal ouvert et la version cible n'est pas relue : la mise à jour s'est arrêtée en route.
+  progress.classList.add('update-stalled');
+  progress.append(el('span', `Mise à jour interrompue avant la version ${target} (version relue : ${agent.version || 'inconnue'}).`));
+  const resume = button(`Reprendre la mise à jour`, () => launchCompanionUpdate(agent), 'update-companion resume-update');
+  resume.type = 'button';
+  resume.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion || !activeTool() || agent.updateStatus !== 'available';
+  resume.title = agent.updateStatus !== 'available' ? 'Aucune version plus récente confirmée : actualisez la vue.' : activeTool() ? `Rouvrir ${activeTool().name} pour terminer la mise à jour ; accord demandé avant écriture.` : 'Choisissez un CLI disponible dans Réglages.';
+  const forget = button('Ne plus suivre', () => { updateProgress.delete(agent.path); persistUpdateProgress(); render(); }, 'skills-source forget-update');
+  forget.type = 'button'; forget.title = 'Retirer l’indicateur de mise à jour, sans rien changer dans le compagnon.';
+  parent.append(progress, resume, forget);
 }
 const launchMessages = new Map();
 const activeTool = () => snapshot?.tools?.find(t => t.id === snapshot.preferredTool && t.available && t.supported);
@@ -1061,5 +1076,6 @@ if (window.aios?.acceptDecision) {
   document.querySelector('.sidebar-bottom small').textContent = 'Accords sur confirmation uniquement';
 }
 window.addEventListener('aios-terminal-sessions-changed', updateTerminalIndicators);
+window.addEventListener('aios-terminal-sessions-changed', () => { if (snapshot && updateProgress.size && view !== 'office') render(); });
 window.addEventListener('aios-terminal-sessions-changed', () => { if (view === 'office' && !selected && snapshot) renderOffice(); });
 load(); setInterval(load, 15000);
