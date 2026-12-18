@@ -134,9 +134,12 @@
     s += box(12.85, 1.85, 12.95, 2.0, 40, '#1a1e23', '#15181d', '#1a1e23', 34);
     const [x, y] = p(12.9, 1.85, 52); s += `<circle cx="${x}" cy="${y}" r="3" fill="#c1d990"/>`;
     s += box(14.2, 1.9, 14.7, 2.25, 36, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34) + textOn(p(12.75, 2.5, 14), 'PILOTE', 11, '#e4e8eb', 'office-title');
-    s += panelGy(4, 12.3, 16, 0, 112, 'rgba(223,189,128,.06)', glass);
+    // La paroi vitrée passe derrière la machine à café : un masque découpe sa silhouette.
+    const outline = (g0, y0, g1, y1, h, base = 0) => poly([p(g0, y0, h), p(g1, y0, h), p(g1, y0, base), p(g1, y1, base), p(g0, y1, base), p(g0, y1, h)], '#000');
+    s += `<mask id="office-glass-mask" maskUnits="userSpaceOnUse" x="-400" y="-100" width="1500" height="1100"><rect x="-400" y="-100" width="1500" height="1100" fill="#fff"/>${outline(15.0, 4.6, 16.0, 6.0, 44)}${outline(15.25, 4.75, 15.75, 5.2, 74, 44)}</mask>`;
+    s += `<g mask="url(#office-glass-mask)">${panelGy(4, 12.3, 16, 0, 112, 'rgba(223,189,128,.06)', glass)}`;
     for (const g of [13.5, 14.75]) s += line(p(g, 4), p(g, 4, 112), '#dfbd80', 1, 'stroke-opacity=".5"');
-    return s + textOn(p(12.6, 4, 92), 'BUREAU DU PILOTE', 12, '#dfbd80', 'office-title');
+    return s + '</g>' + textOn(p(12.6, 4, 92), 'BUREAU DU PILOTE', 12, '#dfbd80', 'office-title');
   }
 
   // Les silhouettes : au poste (de dos), main levée, au repos (de face, une tasse), en marche.
