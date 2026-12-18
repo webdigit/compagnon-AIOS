@@ -86,7 +86,14 @@
       const result = await window.aios.sendTransmission(kind, delivery.session.id, delivery.directory, ref);
       if (!result.ok) throw Error(result.error);
       sessions.get(delivery.session.id)?.term.focus();
-      if (delivery.kind === 'reply' && key === selectedPrepared) copyStatus.textContent = 'Réponse envoyée dans le terminal. Aucun accord enregistré.';
+      if (delivery.kind === 'reply') {
+        // Une fois envoyée, la réponse préparée disparaît : il ne reste que le terminal.
+        prepared.delete(key);
+        if (selectedPrepared === key) selectedPrepared = null;
+        copyStatus.textContent = '';
+        renderComposer(); fit();
+        status.textContent = 'Réponse envoyée dans le terminal. Aucun accord enregistré.';
+      }
     } catch (e) {
       if (delivery.kind !== 'reply' && !prepared.has(key)) { prepared.set(key, delivery); selectedPrepared = key; renderComposer(); fit(); }
       if (key === selectedPrepared) copyStatus.textContent = e.message;
