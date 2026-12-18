@@ -4866,6 +4866,57 @@ var init_missions_exchange = __esm({
   }
 });
 
+// ../delegations.mjs
+function parseDelegations(text = "") {
+  return tables(text).filter((row) => /^Délégations\b/i.test(row.section) && row.values["Délégation"] && !/<.*>/.test(row.values["Délégation"])).map((row) => {
+    const name = clean(row.values["Délégation"]);
+    const threshold = clean(row.values.Seuil);
+    const raw = clean(row.values["État"] ?? row.values["Accordée le"]).toLowerCase();
+    const state = raw.startsWith("active") ? "active" : raw.startsWith("retirée") || raw.startsWith("retiree") ? "retirée" : raw ? "inconnu" : "vide";
+    const number = threshold.match(/(\+?)(\d+)\s*(%|dépôts?)?/i);
+    return {
+      name,
+      threshold,
+      does: clean(row.values["Ce que l'agent fait seul"]),
+      state,
+      line: row.line,
+      value: number ? Number(number[2]) : null,
+      unit: number ? number[3] === "%" ? "%" : /dépôt/i.test(number[3] || "") ? "dépôts" : "" : ""
+    };
+  });
+}
+function delegationPrompt(delegations, change) {
+  if (!change || typeof change !== "object") throw Error("Demande de délégation invalide.");
+  const found = delegations.filter((d2) => d2.name === change.name);
+  if (found.length !== 1) throw Error("Délégation introuvable ou en double dans capabilities.md. Actualisez la vue.");
+  const d = found[0];
+  const where = `la ligne « ${d.name} » de la section « Délégations » de ai-memory/capabilities.md`;
+  const common4 = "Cette demande vient de moi, ton opérateur, envoyée par AIOS dans ton terminal (noyau/delegations.md, « La retirer »). Ne touche à rien d'autre que cette cellule. Relis la ligne, montre-la avant et après, et inscris ma demande dans « Décisions de l'opérateur » du journal de la session. Si la section, la ligne ou la valeur actuelle ne correspond pas à ce que je décris, n'écris rien et dis-moi ce que tu vois.";
+  if (change.action === "retire" || change.action === "activate") {
+    const target = change.action === "retire" ? "retirée" : "active";
+    if (d.state === target) throw Error(`Cette délégation est déjà ${target}.`);
+    return `Je change ${where} : passe sa colonne « État » de « ${d.state} » à « ${target} ». ${common4}`;
+  }
+  if (change.action === "threshold") {
+    if (d.value === null) throw Error("Le seuil de cette délégation ne porte aucun nombre lisible.");
+    const value = Number(change.value);
+    const [min, max] = LIMITS[d.unit] || LIMITS[""];
+    if (!Number.isInteger(value) || value < min || value > max) throw Error(`Le seuil doit être un nombre entier entre ${min} et ${max}.`);
+    if (value === d.value) throw Error("Ce seuil est déjà en place.");
+    return `Je change ${where} : dans sa colonne « Seuil », remplace le nombre ${d.value} par ${value}, sans changer le reste du texte (actuellement : « ${d.threshold} »). ${common4}`;
+  }
+  throw Error("Action de délégation non reconnue.");
+}
+var clean, LIMITS;
+var init_delegations = __esm({
+  "../delegations.mjs"() {
+    init_globals();
+    init_lib();
+    clean = (value) => String(value || "").replace(/[*`]/g, "").trim();
+    LIMITS = { "%": [10, 1e3], "dépôts": [1, 100], "": [1, 1e3] };
+  }
+});
+
 // ../lib.mjs
 var lib_exports = {};
 __export(lib_exports, {
@@ -4888,14 +4939,14 @@ function tables(text) {
     }
     if (fence) continue;
     if (/^#{1,6} /.test(line)) {
-      section = clean(line.replace(/^#+ /, ""));
+      section = clean2(line.replace(/^#+ /, ""));
       header = null;
     }
     if (!line.trim().startsWith("|")) {
       header = null;
       continue;
     }
-    const cells = line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(clean);
+    const cells = line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(clean2);
     if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
     if (!header) {
       header = cells;
@@ -4949,14 +5000,14 @@ function parse3(memory) {
       }
       if (fence) continue;
       const field = line.match(/^\s*(?:\*\*)?Recommandation(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*)$/i);
-      if (field) recommendations.push(clean(field[1]));
+      if (field) recommendations.push(clean2(field[1]));
     }
     const row = mistakeRows[index];
     row.values.Recommandation = recommendations.length === 1 ? recommendations[0] : "";
     const decision = recommendations.length ? decisionFields(mistakes, "mistakes.md", row, mistakeRows) : {};
     if (recommendations.length > 1) decision.acceptanceReason = "Plusieurs recommandations dans cette erreur : acceptation ambiguë.";
     if (decision.decisionKey) decision.decisionKey = fingerprint(JSON.stringify([decision.decisionKey, match[0]]));
-    items.push({ kind: status === "ouverte" ? "Erreur ouverte" : "Prévention à prouver", title: clean(match[1]), detail: status === "ouverte" ? "Incident déclaré ouvert. Consulter le contexte avant intervention." : "Incident corrigé ; la prévention reste à prouver sur un cas comparable.", date: "", file: "mistakes.md", line: row.line, sourceId: row.values["#"], ...decision });
+    items.push({ kind: status === "ouverte" ? "Erreur ouverte" : "Prévention à prouver", title: clean2(match[1]), detail: status === "ouverte" ? "Incident déclaré ouvert. Consulter le contexte avant intervention." : "Incident corrigé ; la prévention reste à prouver sur un cas comparable.", date: "", file: "mistakes.md", line: row.line, sourceId: row.values["#"], ...decision });
   }
   const gradeRows = tables(memory["capabilities.md"] || "").filter((r) => /Grades actuels/i.test(r.section));
   const grades = gradeRows.map((r) => r.values);
@@ -4968,7 +5019,8 @@ function parse3(memory) {
   });
   const members = tables(memory["equipe.md"] || "").filter((row) => /^Les membres$/i.test(row.section) && row.values.Membre && !/<.*>/.test(row.values.Membre)).map((row) => ({ name: row.values.Membre, project: row.values.Projet || "", report: row.values.Rapport || "", line: row.line }));
   const pairs = tables(memory["paire.md"] || "").filter((row) => /^Mes paires$/i.test(row.section) && row.values["Collègue"] && !/<.*>/.test(row.values["Collègue"])).map((row) => ({ name: row.values["Collègue"], project: row.values["Son projet"] || "", role: row.values["Mon rôle"]?.toLowerCase() || "", worksite: row.values.Chantier || "", line: row.line }));
-  return { items, grades, competencies, pairs, version: parseVersion(memory["VERSION.md"]), team: Object.hasOwn(memory, "equipe.md") ? { members } : null };
+  const delegations = parseDelegations(memory["capabilities.md"] || "");
+  return { items, grades, competencies, delegations, pairs, version: parseVersion(memory["VERSION.md"]), team: Object.hasOwn(memory, "equipe.md") ? { members } : null };
 }
 function matchProject(agents, projectText) {
   const project = normalized(projectText);
@@ -5083,7 +5135,7 @@ async function discover(roots) {
   data.health = await buildHealthReport(data, tables);
   return data;
 }
-var files, clean, normalized;
+var files, clean2, normalized;
 var init_lib = __esm({
   "../lib.mjs"() {
     init_globals();
@@ -5095,8 +5147,9 @@ var init_lib = __esm({
     init_directory_entries();
     init_health();
     init_missions_exchange();
+    init_delegations();
     files = ["operational-state.md", "capabilities.md", "mistakes.md", "learned-rules.md", "VERSION.md", "objectives.md", "equipe.md", "principles.md", "paire.md", "report.md"];
-    clean = (s) => s.replace(/[*`]/g, "").trim();
+    clean2 = (s) => s.replace(/[*`]/g, "").trim();
     normalized = (value) => value.normalize("NFKC").replace(/\\/g, "/").replace(/\s+/gu, " ").trim().toLowerCase();
   }
 });
@@ -6435,6 +6488,7 @@ function createTransmissions({
 }
 
 // src/backend.mjs
+init_delegations();
 init_host();
 
 // src/network.js
@@ -6636,9 +6690,14 @@ async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive("Une ouverture est déjà en cours.", async () => {
         if (typeof directory !== "string" || !path_default.isAbsolute(directory)) throw Error("Dossier invalide.");
-        if (!["session", "update", "create"].includes(mode)) throw Error("Action non reconnue.");
+        if (!["session", "update", "create", "delegation"].includes(mode)) throw Error("Action non reconnue.");
         const agent = knownAgents.get(path_default.resolve(directory).toLowerCase());
         if (!agent) throw Error("Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.");
+        let delegationText = "";
+        if (mode === "delegation") {
+          if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
+          delegationText = delegationPrompt(parseDelegations(await readFile(path_default.join(agent.path, "ai-memory", "capabilities.md"), "utf8")), createdVersion);
+        }
         if (mode === "update") {
           const installed = parseVersion(await readFile(path_default.join(agent.path, "ai-memory", "VERSION.md"), "utf8"));
           const release = await checkRelease();
@@ -6646,7 +6705,7 @@ async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider();
-        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : "";
+        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : mode === "delegation" ? delegationText : "";
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -6714,6 +6773,7 @@ async function createBackend({ copyText }) {
     openClaude: (directory) => openClaude(directory),
     startNewCompanion: (directory, version) => openClaude(directory, "create", version),
     updateCompanion: (directory) => openClaude(directory, "update"),
+    changeDelegation: (directory, change) => openClaude(directory, "delegation", change),
     createCompanion: async (selectedRoot, folderName, displayName2) => {
       if (creatingCompanion) return { ok: false, error: "Une création est déjà en cours." };
       creatingCompanion = true;

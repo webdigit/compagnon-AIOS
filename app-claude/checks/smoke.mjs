@@ -10,7 +10,8 @@ await writeFile(path.join(bin, 'claude'), '#!/bin/sh\nif [ "$1" = "--version" ];
 await chmod(path.join(bin, 'claude'), 0o755);
 await writeFile(path.join(memory, 'VERSION.md'), '# Version\nVersion courante : 0.42.0\n[fin de VERSION.md]\n');
 await writeFile(path.join(memory, 'operational-state.md'), '# État\n## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 7 | Faut-il publier la note ? | Opérateur | décision | 01/12/2026 | Publier vendredi : relecture faite. |\n');
-for (const f of ['capabilities.md', 'mistakes.md', 'learned-rules.md', 'objectives.md']) await writeFile(path.join(memory, f), `# ${f}\n`);
+for (const f of ['mistakes.md', 'learned-rules.md', 'objectives.md']) await writeFile(path.join(memory, f), `# ${f}\n`);
+await writeFile(path.join(memory, 'capabilities.md'), "# capabilities.md\n\n## Délégations : ce que <OPÉRATEUR> accorde d'avance\n\n| Délégation | Seuil | Ce que l'agent fait seul | État |\n|---|---|---|---|\n| Intégration | 5 dépôts consécutifs intégrés sans correction | Ouvre la capacité | active |\n| Tri de volume | Un fichier de mémoire à +100 % de son plafond | Trie jusqu'à repasser sous le plafond | active |\n\n[fin de capabilities.md]\n");
 process.env.PATH = `${bin}:${process.env.PATH}`;
 process.env.AIOS_TEST_HOME = home;
 process.env.SHELL = '/bin/sh';
@@ -28,6 +29,21 @@ await step('volet du Plateau : décision et accord à portée de clic', async ()
 await step('interface chargée et compagnon listé', async () => { await page.locator('#navigation button', { hasText: 'Bureau' }).click(); await page.waitForSelector('.agent-card', { timeout: 20000 }); });
 await step('aucun écran d’accueil restant', async () => { if (await page.locator('#aios-gate').isVisible()) throw Error('écran visible'); });
 await step('décision en attente lue', async () => { const t = await page.textContent('body'); if (!t.includes('Faut-il publier la note')) throw Error('décision absente'); });
+await step('délégations dans les réglages du compagnon, demande envoyée au terminal', async () => {
+  await page.locator('.agent-card').first().click();
+  await page.locator('#companionCog').click();
+  await page.waitForSelector('#companionDelegations .delegation-row', { timeout: 10000 });
+  const t = await page.textContent('#companionDelegations');
+  if (!t.includes('Intégration') || !t.includes('+100 %')) throw Error('délégations absentes : ' + t);
+  if (process.env.DELEG_SHOT) await page.locator('#companionSettings').screenshot({ path: process.env.DELEG_SHOT });
+  await page.locator('#companionDelegations [data-delegation="Intégration"] button', { hasText: 'Retirer' }).click();
+  await page.waitForFunction(() => !document.querySelector('#companionSettings').open, null, { timeout: 10000 });
+  const running = await page.evaluate(() => window.aiosTerminal.runningSessions());
+  const session = running.find(s => s.directory === agent);
+  if (!session) throw Error('aucun terminal ouvert');
+  await page.evaluate(id => window.aios.terminalStop(id), session.id);
+  for (let i = 0; i < 50 && (await page.evaluate(() => window.aiosTerminal.runningSessions().length)); i++) await page.waitForTimeout(100);
+});
 await step('CLI Claude détecté', async () => { const tools = await page.evaluate(async () => (await window.aios.snapshot()).tools); if (!tools.find(t => t.id === 'claude')?.available) throw Error(JSON.stringify(tools)); });
 await step('accord enregistré (reçu JSON écrit)', async () => {
   const data = await page.evaluate(() => window.aios.snapshot());

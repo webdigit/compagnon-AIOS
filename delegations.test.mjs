@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseDelegations, delegationPrompt } from './delegations.mjs';
+import { parse } from './lib.mjs';
+
+const capabilities = `# capabilities.md
+
+## Délégations : ce que <OPÉRATEUR> accorde d'avance
+
+| Délégation | Seuil | Ce que l'agent fait seul | État |
+|---|---|---|---|
+| Intégration | 5 dépôts consécutifs intégrés sans correction, les autres conditions remplies | Ouvre la capacité | active |
+| Tri de volume | Un fichier de mémoire à +100 % de son plafond | Sort ce qui sort sur accord | retirée |
+
+## Registre
+
+| Date | Capacité | Décision | Par | Rappels |
+|---|---|---|---|---|
+`;
+
+test('les délégations se lisent avec leur état et le nombre du seuil', () => {
+  const list = parseDelegations(capabilities);
+  assert.deepEqual(list.map(d => [d.name, d.state, d.value, d.unit]), [['Intégration', 'active', 5, 'dépôts'], ['Tri de volume', 'retirée', 100, '%']]);
+  assert.equal(parse({ 'capabilities.md': capabilities }).delegations.length, 2);
+  assert.deepEqual(parseDelegations('# rien'), []);
+});
+
+test('la demande nomme la ligne, la valeur et ne touche à rien d’autre', () => {
+  const list = parseDelegations(capabilities);
+  const retire = delegationPrompt(list, { name: 'Intégration', action: 'retire' });
+  assert.match(retire, /ligne « Intégration »/); assert.match(retire, /de « active » à « retirée »/); assert.match(retire, /Ne touche à rien d'autre/);
+  assert.match(delegationPrompt(list, { name: 'Tri de volume', action: 'activate' }), /à « active »/);
+  assert.match(delegationPrompt(list, { name: 'Tri de volume', action: 'threshold', value: 50 }), /remplace le nombre 100 par 50/);
+});
+
+test('une demande invalide est refusée', () => {
+  const list = parseDelegations(capabilities);
+  assert.throws(() => delegationPrompt(list, { name: 'Inconnue', action: 'retire' }), /introuvable/);
+  assert.throws(() => delegationPrompt(list, { name: 'Intégration', action: 'activate' }), /déjà active/);
+  assert.throws(() => delegationPrompt(list, { name: 'Intégration', action: 'threshold', value: 0 }), /entre 1 et 100/);
+  assert.throws(() => delegationPrompt(list, { name: 'Intégration', action: 'threshold', value: '3; rm' }), /entier/);
+  assert.throws(() => delegationPrompt(list, { name: 'Intégration', action: 'threshold', value: 5 }), /déjà en place/);
+  assert.throws(() => delegationPrompt(list, { name: 'Intégration', action: 'efface' }), /non reconnue/);
+});
