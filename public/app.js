@@ -271,7 +271,9 @@ function delegationProgressText(d, progress) {
   if (/int[ée]gration/i.test(d.name)) {
     if (!progress.queueReadable) return { text: 'Dossier _a-integrer/ illisible.' };
     const waiting = progress.queue === 0 ? 'aucun dépôt en attente d’intégration' : `${progress.queue} dépôt${progress.queue > 1 ? 's' : ''} en attente d’intégration`;
-    return { text: `Aujourd’hui : ${waiting}. La série sans correction n’est écrite dans aucun fichier : l’agent la recompte au démarrage.` };
+    const series = d.noted ? `Série sans correction, notée par l’agent : ${d.noted}.` : 'Série sans correction pas encore notée : l’agent l’écrit à son prochain démarrage (gabarit 0.46.0).';
+    const count = d.noted.match(/^(\d+)\s*sur\s*(\d+)/);
+    return { reached: /^ouverte/i.test(d.noted) || (count && +count[1] >= +count[2]), text: `${series} ${waiting[0].toUpperCase()}${waiting.slice(1)}.` };
   }
   return null;
 }

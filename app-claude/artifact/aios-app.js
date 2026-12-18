@@ -4880,6 +4880,7 @@ function parseDelegations(text = "") {
       does: clean(row.values["Ce que l'agent fait seul"]),
       state,
       line: row.line,
+      noted: clean(row.values["Où en est"]),
       value: number ? Number(number[2]) : null,
       unit: number ? number[3] === "%" ? "%" : /dépôt/i.test(number[3] || "") ? "dépôts" : "" : ""
     };

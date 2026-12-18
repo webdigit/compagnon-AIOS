@@ -16,7 +16,7 @@ export function parseDelegations(text = '') {
       const state = raw.startsWith('active') ? 'active' : raw.startsWith('retirée') || raw.startsWith('retiree') ? 'retirée' : raw ? 'inconnu' : 'vide';
       const number = threshold.match(/(\+?)(\d+)\s*(%|dépôts?)?/i);
       return {
-        name, threshold, does: clean(row.values["Ce que l'agent fait seul"]), state, line: row.line,
+        name, threshold, does: clean(row.values["Ce que l'agent fait seul"]), state, line: row.line, noted: clean(row.values['Où en est']),
         value: number ? Number(number[2]) : null,
         unit: number ? (number[3] === '%' ? '%' : /dépôt/i.test(number[3] || '') ? 'dépôts' : '') : ''
       };

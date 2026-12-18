@@ -11,7 +11,7 @@ await chmod(path.join(bin, 'claude'), 0o755);
 await writeFile(path.join(memory, 'VERSION.md'), '# Version\nVersion courante : 0.42.0\n[fin de VERSION.md]\n');
 await writeFile(path.join(memory, 'operational-state.md'), '# État\n## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 7 | Faut-il publier la note ? | Opérateur | décision | 01/12/2026 | Publier vendredi : relecture faite. |\n');
 for (const f of ['mistakes.md', 'objectives.md']) await writeFile(path.join(memory, f), `# ${f}\n`);
-await writeFile(path.join(memory, 'capabilities.md'), "# capabilities.md\n\n## Délégations : ce que <OPÉRATEUR> accorde d'avance\n\n| Délégation | Seuil | Ce que l'agent fait seul | État |\n|---|---|---|---|\n| Intégration | 5 dépôts consécutifs intégrés sans correction | Ouvre la capacité | active |\n| Tri de volume | Un fichier de mémoire à +100 % de son plafond | Trie jusqu'à repasser sous le plafond | active |\n\n[fin de capabilities.md]\n");
+await writeFile(path.join(memory, 'capabilities.md'), "# capabilities.md\n\n## Délégations : ce que <OPÉRATEUR> accorde d'avance\n\n| Délégation | Seuil | Ce que l'agent fait seul | État | Où en est |\n|---|---|---|---|---|\n| Intégration | 5 dépôts consécutifs intégrés sans correction | Ouvre la capacité | active | 3 sur 5 · 18/12/2026 |\n| Tri de volume | Un fichier de mémoire à +100 % de son plafond | Trie jusqu'à repasser sous le plafond | active |\n\n[fin de capabilities.md]\n");
 await mkdir(path.join(memory, '_a-integrer'), { recursive: true }); await writeFile(path.join(memory, '_a-integrer', 'depot-2026-12-18.md'), '# Dépôt\n');
 await writeFile(path.join(memory, 'learned-rules.md'), '# learned-rules.md\n' + 'r'.repeat(52000) + '\n');
 process.env.PATH = `${bin}:${process.env.PATH}`;
@@ -37,7 +37,7 @@ await step('délégations dans les réglages du compagnon, demande envoyée au t
   await page.waitForSelector('#companionDelegations .delegation-row', { timeout: 10000 });
   const t = await page.textContent('#companionDelegations');
   if (!t.includes('Intégration') || !t.includes('+100 %')) throw Error('délégations absentes : ' + t);
-  if (!t.includes('1 dépôt en attente d’intégration') || !t.includes('learned-rules.md')) throw Error('compteurs absents : ' + t);
+  if (!t.includes('notée par l’agent : 3 sur 5') || !t.includes('1 dépôt en attente d’intégration') || !t.includes('learned-rules.md')) throw Error('compteurs absents : ' + t);
   if (process.env.DELEG_SHOT) await page.locator('#companionSettings').screenshot({ path: process.env.DELEG_SHOT });
   await page.locator('#companionSettingsClose').click();
   if (await page.evaluate(() => document.querySelector('#companionSettings').open)) throw Error('la croix ne ferme pas les réglages');
