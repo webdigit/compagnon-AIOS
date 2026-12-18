@@ -27,11 +27,11 @@
   const depthFor = rows => Math.round((3.4 + 3.8 * rows) * 10) / 10;
   const deskOf = i => [COLUMNS[i % 3], 2.2 + 3.8 * Math.floor(i / 3)];
   const seatOf = i => { const [gx, gy] = deskOf(i); return [gx + 1.15, gy + 1.75]; };
-  // Places 11 et 12 : les deux bouts du baby-foot, réservées aux joueurs.
+  // Places 11 et 12 : de part et d'autre du baby-foot, côté poignées, réservées aux joueurs.
   const FOOS = [11, 12];
   const spotsFor = D => {
     const L = D - 11;
-    const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.55, 5.5], [11.0, 10.0 + L], [15.4, 9.1 + L], [11.4, 8.8 + L], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [10.45, 5.25], [13.6, 5.25], [15.5, 7.6 + L], [15.3, 6.6]];
+    const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.55, 5.5], [11.0, 10.0 + L], [15.4, 9.1 + L], [11.4, 8.8 + L], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [12.35, 4.2], [11.65, 6.3], [15.5, 7.6 + L], [15.3, 6.6]];
     // Au-delà de 15 compagnons au repos, ils se tiennent en grappe devant le salon.
     for (let k = 0; spots.length < 60; k++) spots.push([10.9 + (k % 5) * 1.0, 5.2 + Math.floor(k / 5) * 0.9 + (k % 2) * 0.3]);
     return spots;
@@ -115,7 +115,7 @@
     // Baby-foot, entre la machine à café et le salon. La balle ne roule que s'il y a deux joueurs.
     for (const [g, y] of [[11.1, 4.85], [12.8, 4.85], [11.1, 5.55], [12.8, 5.55]]) s += box(g, y, g + 0.1, y + 0.1, 20, '#2b3037', '#1a1e23', '#202429');
     s += box(11.0, 4.75, 13.0, 5.75, 32, '#4a5059', '#30363e', '#3a4048', 20) + box(11.12, 4.87, 12.88, 5.63, 33, '#4f7d55', '#3a5e3f', '#446c49', 32);
-    for (const g of [11.4, 11.8, 12.2, 12.6]) s += line(p(g, 4.55, 36), p(g, 5.95, 36), '#c9d1d9', 1.6);
+    for (const g of [11.4, 11.8, 12.2, 12.6]) { s += line(p(g, 4.45, 36), p(g, 6.05, 36), '#c9d1d9', 1.6); for (const y of [4.45, 6.05]) { const [hx, hy] = p(g, y, 36); s += `<circle cx="${hx}" cy="${hy}" r="2.6" fill="#2b3037"/>`; } }
     { const [fx, fy] = p(11.5, 5.25, 34); s += `<circle cx="${fx}" cy="${fy}" r="2.6" fill="#e4e8eb" class="office-ball" display="none"/>`; }
     s += poly([p(10.6, 6.4 + L), p(15.8, 6.4 + L), p(15.8, 10.6 + L), p(10.6, 10.6 + L)], '#1d211b');
     s += poly([p(11, 6.8 + L), p(15.4, 6.8 + L), p(15.4, 10.2 + L), p(11, 10.2 + L)], 'none', 'stroke="#c1d990" stroke-opacity=".25" stroke-dasharray="6 6"');
