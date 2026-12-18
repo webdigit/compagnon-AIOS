@@ -115,6 +115,15 @@ async function createWindow() {
       } catch (e) { return { ok: false, error: e.message }; }
     });
   }
+  const { instructionsText } = await import('../instructions.mjs');
+  // Bouton « Copier le pointeur » / « Copier les Instructions complètes » : copie explicite, contrôlée.
+  ipcMain.handle('aios:copy-instructions', async (event, directory, kind) => {
+    checkSender(event);
+    try {
+      const agent = decisionAgent(directory), text = await instructionsText(agent.path, kind, agent.name);
+      clipboard.writeText(text); return { ok: true, length: text.length };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('aios:doctor-agreement', async (event, directory, text) => {
     checkSender(event);
     try { const agent = decisionAgent(directory); await doctor.noteAgreement(agent.path, text); return { ok: true }; }

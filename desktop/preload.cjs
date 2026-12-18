@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   startNewCompanion: (directory, version) => ipcRenderer.invoke('aios:open-claude', directory, 'create', version),
   updateCompanion: directory => ipcRenderer.invoke('aios:open-claude', directory, 'update'),
   changeDelegation: (directory, change) => ipcRenderer.invoke('aios:open-claude', directory, 'delegation', change),
+  copyInstructions: (directory, kind) => ipcRenderer.invoke('aios:copy-instructions', directory, kind),
   previewDecision: (directory, key, revision) => ipcRenderer.invoke('aios:preview-decision', directory, key, revision),
   acceptDecision: (directory, key, revision) => ipcRenderer.invoke('aios:accept-decision', directory, key, revision),
   previewDecisionTransmission: (directory, key, revision) => ipcRenderer.invoke('aios:preview-decision-transmission', directory, key, revision),

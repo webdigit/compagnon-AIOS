@@ -88,8 +88,9 @@ companionButtons.append(companionCancel, companionReset, companionSave);
 companionForm.append(companionTitle, companionLabel, companionName, companionFolder, el('p', 'Ce nom est propre à AIOS. Le dossier, les fichiers et les instructions du compagnon restent inchangés.', 'muted'), companionFeedback, companionButtons);
 const companionUpdate = el('section'); companionUpdate.id = 'companionUpdate';
 const companionDelegations = el('section'); companionDelegations.id = 'companionDelegations';
+const companionInstructions = el('section'); companionInstructions.id = 'companionInstructions';
 const companionClose = button('×', () => companionSettings.close(), 'dialog-close'); companionClose.type = 'button'; companionClose.id = 'companionSettingsClose'; companionClose.title = 'Fermer'; companionClose.setAttribute('aria-label', 'Fermer les réglages du compagnon');
-companionSettings.append(companionClose, companionForm, companionUpdate, companionDelegations); document.body.append(companionSettings);
+companionSettings.append(companionClose, companionForm, companionUpdate, companionDelegations, companionInstructions); document.body.append(companionSettings);
 // Un clic hors de la fenêtre (sur le fond assombri) la ferme.
 companionSettings.addEventListener('click', event => {
   if (event.target !== companionSettings) return;
@@ -203,7 +204,7 @@ async function saveCompanionName(value) {
 }
 const updateStatusLabels = { current: 'À jour', ahead: 'Version supérieure à la dernière publiée', 'unknown-version': 'Version installée à vérifier', unverified: 'Vérification GitHub indisponible' };
 function renderCompanionUpdate() {
-  renderCompanionDelegations();
+  renderCompanionDelegations(); renderCompanionInstructions();
   const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
   companionUpdate.replaceChildren(); if (!agent) return;
   companionUpdate.append(el('h3', 'Mise à jour du compagnon'), el('p', agent.version ? `Version installée : ${agent.version}` : 'Version installée non renseignée.', 'muted'));
@@ -257,6 +258,36 @@ function renderCompanionDelegations() {
   else if (!activeTool()) companionDelegations.append(el('p', 'Choisissez un CLI disponible dans Réglages.', 'muted'));
   const message = delegationMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionDelegations.append(note); }
+}
+const instructionsMessages = new Map();
+let copyingInstructions = false;
+function renderCompanionInstructions() {
+  const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
+  companionInstructions.replaceChildren(); if (!agent) return;
+  companionInstructions.append(el('h3', 'Instructions du projet Claude'),
+    el('p', 'Le pointeur se colle une fois : l’agent lit ensuite son NOYAU et noyau-local.md dans le dossier, et il n’y a plus rien à recoller après une mise à jour. Il faut que le projet ait accès au dossier. À essayer sur un agent d’abord (gabarit 0.46.0).', 'muted'),
+    el('p', 'Les Instructions complètes (NOYAU puis noyau-local.md) restent la voie sûre, et la seule pour un projet sans dossier. AIOS contrôle les deux marqueurs avant de copier.', 'muted'));
+  const actions = el('div', undefined, 'delegation-actions');
+  for (const [kind, label, id] of [['pointer', 'Copier le pointeur', 'copyInstructionsPointer'], ['full', 'Copier les Instructions complètes', 'copyInstructionsFull']]) {
+    const b = button(label, () => copyInstructions(agent, kind)); b.type = 'button'; b.id = id;
+    b.disabled = !window.aios?.copyInstructions || copyingInstructions; actions.append(b);
+  }
+  companionInstructions.append(actions);
+  if (!window.aios?.copyInstructions) companionInstructions.append(el('p', 'Disponible dans l’application de bureau et dans l’app Claude.', 'muted'));
+  const message = instructionsMessages.get(agent.path);
+  if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionInstructions.append(note); }
+}
+async function copyInstructions(agent, kind) {
+  if (copyingInstructions) return;
+  copyingInstructions = true; instructionsMessages.delete(agent.path); renderCompanionInstructions();
+  try {
+    const result = await window.aios.copyInstructions(agent.path, kind);
+    if (!result.ok) throw Error(result.error);
+    instructionsMessages.set(agent.path, { error: false, text: kind === 'pointer'
+      ? 'Pointeur copié. Collez-le dans les Instructions du projet, à la place de tout le reste, puis ouvrez une conversation neuve et demandez à l’agent qui il est.'
+      : 'Instructions complètes copiées, marqueurs contrôlés. Collez-les dans les Instructions du projet, à la place de l’ancienne copie.' });
+  } catch (e) { instructionsMessages.set(agent.path, { error: true, text: e.message }); }
+  finally { copyingInstructions = false; if (companionSettings.open) renderCompanionInstructions(); }
 }
 const ko = bytes => `${(bytes / 1000).toLocaleString('fr-BE', { maximumFractionDigits: 1 })} Ko`;
 function delegationProgressText(d, progress) {

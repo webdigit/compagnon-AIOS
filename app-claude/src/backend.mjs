@@ -19,6 +19,7 @@ import { createTransmissions, createTerminalEngine } from '../../transmissions.m
 import { prepareHealthRepair } from '../../health-repair.mjs';
 import { prepareMistakeProposal } from '../../mistake-proposal.mjs';
 import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
+import { instructionsText } from '../../instructions.mjs';
 import { host } from './host.js';
 import { curlFetch, downloadTemplate } from './network.js';
 import { posixCommand, posixToolDetector } from './posix.js';
@@ -144,6 +145,11 @@ export async function createBackend({ copyText }) {
     startNewCompanion: (directory, version) => openClaude(directory, 'create', version),
     updateCompanion: directory => openClaude(directory, 'update'),
     changeDelegation: (directory, change) => openClaude(directory, 'delegation', change),
+    // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.
+    copyInstructions: (directory, kind) => result(async () => {
+      const agent = agentFor(directory), text = await instructionsText(agent.path, kind, agent.name);
+      await copyText(text); return { length: text.length };
+    }),
     createCompanion: async (selectedRoot, folderName, displayName) => {
       if (creatingCompanion) return { ok: false, error: 'Une création est déjà en cours.' };
       creatingCompanion = true;
