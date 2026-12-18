@@ -141,6 +141,11 @@ async function createWindow() {
       return { ok: true, decision: { ...decision, message: decisionMessage(decision.existing, decision), terminalSession: terminals.findRunning(agent.path) } };
     } catch (e) { return { ok: false, error: e.message }; }
   });
+  ipcMain.handle('aios:transmit-decisions', async (event, directory, items) => {
+    checkSender(event);
+    try { return { ok: true, delivery: await transmissions.deliver({ agent: decisionAgent(directory), kind: 'decisions', ref: { items } }) }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('aios:transmit-decision', async (event, directory, key, revision) => {
     checkSender(event);
     try { return { ok: true, delivery: await transmissions.deliver({ agent: decisionAgent(directory), kind: 'decision', ref: { key, revision } }) }; }

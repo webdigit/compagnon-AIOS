@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   acceptDecision: (directory, key, revision) => ipcRenderer.invoke('aios:accept-decision', directory, key, revision),
   previewDecisionTransmission: (directory, key, revision) => ipcRenderer.invoke('aios:preview-decision-transmission', directory, key, revision),
   transmitDecision: (directory, key, revision) => ipcRenderer.invoke('aios:transmit-decision', directory, key, revision),
+  transmitDecisions: (directory, items) => ipcRenderer.invoke('aios:transmit-decisions', directory, items),
   prepareDecisionReply: (directory, key, revision) => ipcRenderer.invoke('aios:prepare-decision-reply', directory, key, revision),
   sendTransmission: (kind, sessionId, directory, ref) => ipcRenderer.invoke('aios:send-transmission', kind, sessionId, directory, ref),
   terminalState: id => ipcRenderer.invoke('aios:terminal-state', id),

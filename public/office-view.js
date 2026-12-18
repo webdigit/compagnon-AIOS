@@ -29,8 +29,9 @@
   const seatOf = i => { const [gx, gy] = deskOf(i); return [gx + 1.15, gy + 1.75]; };
   // Salle d'attente, collée au bureau du pilote : trois bancs de cinq places, face à nous. On remplit
   // un rang des trois bancs avant le suivant, pour que les premiers arrivés ne s'entassent pas.
-  const WAIT_X = [17.35, 18.75, 20.15], WAIT_Y = [0.95, 1.85, 2.75, 3.65, 4.55];
-  const waitSpot = k => k < 15 ? [WAIT_X[k % 3] + 0.35, WAIT_Y[Math.floor(k / 3)]] : [16.6 + ((k - 15) % 6) * 0.8, 5.85 + Math.floor((k - 15) / 6) * 0.7];
+  const WAIT_X = [17.3, 18.8, 20.3], WAIT_Y = [1.0, 2.6, 4.2, 5.8, 7.4], WAIT_END = [21.8, 8.4];
+  // Assez d'écart entre deux places pour que les étiquettes de nom ne se chevauchent pas.
+  const waitSpot = k => k < 15 ? [WAIT_X[k % 3] + 0.35, WAIT_Y[Math.floor(k / 3)]] : [16.6 + ((k - 15) % 4) * 1.4, 8.9 + Math.floor((k - 15) / 4) * 1.2];
   // Le visiteur du pilote : debout à l'angle de son bureau, de dos, derrière la paroi vitrée.
   const VISIT = [12.0, 3.1];
   // Places 11 et 12 : de part et d'autre du baby-foot, côté poignées, réservées aux joueurs.
@@ -83,7 +84,7 @@
   }
   // Salle d'attente : une annexe du plateau, à droite du bureau du pilote, séparée par une vitre.
   function waitingRoom() {
-    const X1 = 21.5, Y1 = 5.5;
+    const [X1, Y1] = WAIT_END;
     let s = poly([p(16, Y1), p(X1, Y1), p(X1, Y1, -14), p(16, Y1, -14)], '#0A0E13') + poly([p(X1, 0), p(X1, Y1), p(X1, Y1, -14), p(X1, 0, -14)], '#080B10');
     s += poly([p(16, 0), p(X1, 0), p(X1, Y1), p(16, Y1)], '#201e1c');
     let grid = '';
@@ -95,15 +96,17 @@
     s += panelGx(X1, -0.25, 0, 0, WALL, '#262b31') + line(p(16, 0, 2), p(X1, 0, 2), '#30363e', 3);
     s += textOn(p(16.4, 0, 120), 'SALLE D’ATTENTE', 12, '#dfbd80', 'office-title');
     // Une affiche et une plante au fond, puis les bancs, du fond vers l'avant.
-    s += panelGy(0.01, 19.7, 21.2, 44, 88, '#2a2f36', 'stroke="#30363e" stroke-width="2"') + textOn(p(19.9, 0, 70), 'MERCI DE', 10, '#97a2ae', 'office-title') + textOn(p(19.9, 0, 56), 'PATIENTER', 10, '#97a2ae', 'office-title');
+    s += panelGy(0.01, 19.9, 21.4, 44, 88, '#2a2f36', 'stroke="#30363e" stroke-width="2"') + textOn(p(20.1, 0, 70), 'MERCI DE', 10, '#97a2ae', 'office-title') + textOn(p(20.1, 0, 56), 'PATIENTER', 10, '#97a2ae', 'office-title');
     s += plant(16.6, 0.6, 1.05);
     for (const g of WAIT_X) {
-      s += box(g - 0.2, 0.5, g - 0.08, 5.0, 34, '#3d4a5c', '#2e3846', '#354150');
-      s += box(g - 0.2, 0.5, g + 0.32, 5.0, 14, '#46546a', '#334052', '#3b4859');
+      s += box(g - 0.2, 0.4, g - 0.08, 8.0, 34, '#3d4a5c', '#2e3846', '#354150');
+      s += box(g - 0.2, 0.4, g + 0.32, 8.0, 14, '#46546a', '#334052', '#3b4859');
     }
     // La vitre entre le bureau du pilote et la salle d'attente, ouverte d'une porte au milieu.
     const glass = 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"';
     s += panelGx(16, 0, 1.6, 0, 112, 'rgba(223,189,128,.05)', glass) + panelGx(16, 2.8, 4, 0, 112, 'rgba(223,189,128,.05)', glass);
+    // Côté plateau, une cloison basse ferme la salle jusqu'à l'avant.
+    s += panelGx(16, 4, Y1, 0, 40, 'rgba(223,189,128,.05)', glass);
     s += line(p(16, 1.6, 112), p(16, 2.8, 112), '#dfbd80', 1.5, 'stroke-opacity=".6"');
     return s;
   }
@@ -157,7 +160,7 @@
     s += box(12, 9 + L, 14.4, 9.8 + L, 14, '#3b4149', '#24292f', '#2b3037') + box(12.6, 9.2 + L, 12.8, 9.4 + L, 20, '#e4e8eb', '#C9D1D9', '#AEB7C2', 14);
     const [bx, by] = p(11, 10 + L); s += `<ellipse cx="${bx}" cy="${by - 8}" rx="26" ry="15" fill="#3a4436"/>`;
     s += plant(10.2, 9 + L, 1.1) + textOn(p(11, 10.62 + L, 2), 'SALON', 12, '#c1d990', 'office-title');
-    s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(21.5, 0), p(21.5, 5.5), p(16, 5.5)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(21.5, 0), p(21.5, 0, WALL), p(16, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
+    s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(WAIT_END[0], 0), p(...WAIT_END), p(16, WAIT_END[1])], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(WAIT_END[0], 0), p(WAIT_END[0], 0, WALL), p(16, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
     for (let i = 0; i < count; i++) s += lampLight(i);
     return s;
   }
@@ -217,7 +220,7 @@
   function frame() {
     if (!scene.root) return;
     const D = depthFor(rowsFor(scene.count));
-    const x0 = OX - 32 * D - 20, x1 = 1110, y0 = 30, y1 = OY + (16 + D) * 16 + 30;
+    const x0 = OX - 32 * D - 20, x1 = 1110, y0 = 30, y1 = OY + Math.max(16 + D, WAIT_END[0] + WAIT_END[1]) * 16 + 30;
     const W = scene.stage.clientWidth || 1000, H = scene.stage.clientHeight || 660;
     const z = Math.min(W / (x1 - x0), H / (y1 - y0), 1.25);
     const tx = (W - (x1 - x0) * z) / 2 - x0 * z, ty = (H - (y1 - y0) * z) / 2 - y0 * z;
@@ -298,7 +301,7 @@
       }
       f.el.classList.toggle('office-selected', model.selected === a.key);
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
-      f.ask.hidden = a.state !== 'dec';
+      f.ask.hidden = a.state !== 'dec' && !a.pending;
       f.talk.hidden = !(a.state === 'rest' && !players.includes(a.key) && scene.talking.has(a.key));
       // Bureau vide (compagnon au salon, ou en salle d'attente) : lampe éteinte.
       scene.bg.querySelector(`[data-lamp="${i}"]`)?.setAttribute('display', a.state === 'work' ? 'inline' : 'none');

@@ -87,12 +87,28 @@ await step('accord enregistré (reçu JSON écrit)', async () => {
   const receipt = JSON.parse(await readFile(path.join(memory, 'decisions-operateur-aios', files[0]), 'utf8'));
   if (receipt.recordedBy !== 'AIOS' || receipt.source.sha256 !== item.revision) throw Error('reçu inattendu');
 });
+let openedSession = null;
 await step('terminal ouvert sur le compagnon', async () => {
   const data = await page.evaluate(() => window.aios.snapshot());
   const r = await page.evaluate(d => window.aios.openClaude(d), data.agents[0].path);
   if (!r.ok) throw Error(r.error);
+  openedSession = r.session.id;
   for (let i = 0; i < 50; i++) { const s = await page.evaluate(id => window.aios.terminalState(id), r.session.id); if (s.output.includes('FAUX-CLAUDE pret') || (s.output && s.directory === agent)) return; /* le shell de connexion peut préférer le vrai CLI installé */ await page.waitForTimeout(100); }
   throw Error('sortie du CLI absente : ' + JSON.stringify(await page.evaluate(id => window.aios.terminalState(id), r.session.id)));
+});
+await step('Plateau : « Accepter toutes les recos » ouvre le terminal avec un seul message', async () => {
+  const open = await page.evaluate(() => window.aiosTerminal.runningSessions());
+  if (openedSession) open.push({ id: openedSession });
+  for (const s of open) await page.evaluate(id => window.aios.terminalStop(id), s.id);
+  for (const s of open) for (let i = 0; i < 80 && (await page.evaluate(id => window.aios.terminalState(id), s.id))?.running; i++) await page.waitForTimeout(100);
+  await page.locator('#navigation button', { hasText: 'Plateau' }).click();
+  await page.waitForSelector('.office-side .office-accept-all', { timeout: 10000 });
+  await page.locator('.office-side .office-accept-all').click();
+  await page.locator('.office-side .office-accept-all.is-armed').click();
+  await page.waitForFunction(() => /transmis au terminal en un seul message/.test(document.querySelector('.office-side')?.textContent || ''), null, { timeout: 15000 }).catch(async e => { throw Error(await page.textContent('.office-side')); });
+  const session = (await page.evaluate(() => window.aiosTerminal.runningSessions())).find(s => s.directory === agent);
+  if (!session) throw Error('aucun terminal ouvert');
+  await page.evaluate(id => window.aios.terminalStop(id), session.id);
 });
 await step('sélecteur de dossier', async () => {
   const p = page.evaluate(() => window.aios.chooseDirectory());

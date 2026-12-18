@@ -1,12 +1,12 @@
 // Single entry point for the messages AIOS hands to an agent's CLI (main process only).
 // The interactive terminal (opening an agent, create, update, keystrokes) stays outside this module.
-import { createDecisionDelivery } from './decision-delivery.mjs';
+import { createDecisionDelivery, decisionsMessage } from './decision-delivery.mjs';
 import { prepareDecisionReply as defaultPrepareReply, validateReplyText } from './decision-replies.mjs';
 import { prepareHealthRepair as defaultPrepareHealth } from './health-repair.mjs';
 import { prepareMistakeProposal as defaultPrepareMistake } from './mistake-proposal.mjs';
 import { previewDecision } from './decision-receipts.mjs';
 
-export const KINDS = Object.freeze(['decision', 'reply', 'health', 'mistake', 'closure']);
+export const KINDS = Object.freeze(['decision', 'decisions', 'reply', 'health', 'mistake', 'closure']);
 export const CLOSURE_PROMPT = 'Clôture cette session selon les consignes de ce compagnon : sauvegarde les informations utiles et l’état du travail dans les fichiers prévus, signale les tâches en suspens et les éventuels échecs de sauvegarde, puis confirme explicitement que la clôture est terminée. N’entreprends aucune nouvelle tâche et attends ma confirmation avant de quitter.';
 const REVISION = /^[a-f0-9]{64}$/;
 
@@ -70,6 +70,18 @@ export function createTransmissions({
     switch (kind) {
       case 'decision':
         return exclusive('Une ouverture de terminal est déjà en cours. Votre accord reste enregistré.', () => decisionDelivery(engine).transmit(agent, ref.key, ref.revision));
+      case 'decisions':
+        // Tous les accords d'un compagnon dans un seul message, au démarrage d'un terminal neuf.
+        return exclusive('Une ouverture de terminal est déjà en cours. Vos accords restent enregistrés.', async () => {
+          const items = Array.isArray(ref.items) ? ref.items : [];
+          if (!items.length || items.length > 50) throw Error('Aucun accord à transmettre.');
+          if (engine.findActive(agent)) throw Error('Un terminal est déjà ouvert pour ce compagnon : arrêtez-le pour transmettre tous les accords d’un coup.');
+          const prepared = [];
+          for (const item of items) prepared.push(await decisionDelivery(engine).prepare(agent, item?.key, item?.revision));
+          const message = decisionsMessage(prepared.map(d => d.receipt));
+          const session = await engine.start(agent, 'decision', message, await provider('Accords enregistrés. Choisissez un CLI disponible dans Réglages avant de transmettre.'));
+          return { message, session, count: prepared.length, status: session.reused ? 'prepared' : 'started' };
+        });
       case 'reply':
         return exclusive('Une ouverture de terminal est en cours.', async () => {
           const prepared = await reply(agent, ref.key, ref.revision);
