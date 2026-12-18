@@ -41,9 +41,14 @@
       `<ellipse cx="${x}" cy="${y - 18 * s}" rx="${14 * s}" ry="${22 * s}" fill="#4f6b44"/><ellipse cx="${x - 9 * s}" cy="${y - 8 * s}" rx="${10 * s}" ry="${14 * s}" fill="#5d7d50"/><ellipse cx="${x + 9 * s}" cy="${y - 12 * s}" rx="${9 * s}" ry="${15 * s}" fill="#6b8c5c"/>`;
   }
   function windowAt(g0, g1) {
-    let s = panelGx(0.01, g0, g1, 50, 128, '#141a24');
-    for (const [u, hh] of [[0.3, 0.5], [0.7, 0.8], [1.1, 0.4], [1.5, 0.65], [1.9, 0.55]]) s += panelGx(0.02, g0 + u - 0.12, g0 + u + 0.12, 50, 50 + 60 * hh, '#222a36');
-    for (const [u, hh] of [[0.5, 118], [1.3, 112], [1.8, 121], [0.2, 106]]) { const [x, y] = p(0, g0 + u, hh); s += `<circle cx="${x}" cy="${y}" r="1.2" fill="#e4e8eb" opacity=".8"/>`; }
+    let s = panelGx(0.01, g0, g1, 50, 128, '#141a24', 'class="office-sky"') + panelGx(0.012, g0, g1, 50, 80, '#1b2130', 'class="office-horizon"');
+    // Soleil et lune : placés par tick() le long de la fenêtre, d'après l'heure.
+    s += `<g class="office-sun" data-g0="${g0}" data-g1="${g1}"><circle r="6" fill="#f1e3b0"/></g><g class="office-moon" data-g0="${g0}" data-g1="${g1}"><circle r="4.5" fill="#d9dde3"/><circle r="4" cx="2" cy="-1.2" class="office-moon-shade" fill="#141a24"/></g>`;
+    for (const [u, hh] of [[0.5, 118], [1.3, 112], [1.8, 121], [0.2, 106]]) { const [x, y] = p(0, g0 + u, hh); s += `<circle cx="${x}" cy="${y}" r="1.2" fill="#e4e8eb" class="office-star"/>`; }
+    [[0.3, 0.5], [0.7, 0.8], [1.1, 0.4], [1.5, 0.65], [1.9, 0.55]].forEach(([u, hh], k) => {
+      s += panelGx(0.02, g0 + u - 0.12, g0 + u + 0.12, 50, 50 + 60 * hh, '#222a36', 'class="office-city"');
+      for (let r = 0; r < 3; r++) if ((k + r) % 2 === 0) s += panelGx(0.021, g0 + u - 0.06, g0 + u - 0.01, 58 + r * 12, 63 + r * 12, '#e9c98a', 'class="office-citylight"');
+    });
     return s + panelGx(0.03, g0 + 1.08, g0 + 1.12, 50, 128, '#30363e') + line(p(0.03, g0, 50), p(0.03, g1, 50), '#30363e', 5);
   }
   function desk(i) {
@@ -56,7 +61,17 @@
     [[0.38, 1.05], [0.38, 1.25], [0.5, 0.95], [0.38, 1.15]].forEach(([u0, u1], k) => { s += panelGy(gy + 0.33, gx + u0, gx + u1, 64 - k * 5.5, 66 - k * 5.5, '#30363e', `class="office-code c${k}" opacity="0"`); });
     s += box(gx + 0.95, gy + 0.55, gx + 1.6, gy + 0.78, 35, '#1a1e23', '#15181d', '#1a1e23', 33);
     s += box(gx + 1.7, gy + 0.3, gx + 1.85, gy + 0.45, 44, '#e4e8eb', '#C9D1D9', '#AEB7C2', 33);
+    // Lampe de bureau, allumée par tick() une fois le soleil couché.
+    s += box(gx + 0.08, gy + 0.12, gx + 0.18, gy + 0.22, 70, '#3b4149', '#2b3037', '#32383f', 33);
+    const [lx, ly] = p(gx + 0.13, gy + 0.17, 72);
+    s += `<path d="M${lx - 9} ${ly + 8}L${lx - 4} ${ly - 4}L${lx + 4} ${ly - 4}L${lx + 9} ${ly + 8}Z" fill="#45494f"/>`;
     return `<g data-desk="${i}">${s}</g>`;
+  }
+  // La lumière des lampes, posée au-dessus du voile de nuit.
+  function lampLight(i) {
+    const [gx, gy] = deskOf(i);
+    const [fx, fy] = p(gx + 1.2, gy + 1.3), [dx, dy] = p(gx + 1.0, gy + 0.5, 33), [lx, ly] = p(gx + 0.13, gy + 0.17, 72);
+    return `<ellipse cx="${fx}" cy="${fy}" rx="46" ry="20" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${dx}" cy="${dy}" rx="30" ry="13" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${lx}" cy="${ly + 8}" rx="9" ry="3" fill="#e9c98a" class="office-bulb"/>`;
   }
   function background(count) {
     const D = depthFor(rowsFor(count)), L = D - 11;
@@ -101,6 +116,8 @@
     s += box(12, 9 + L, 14.4, 9.8 + L, 14, '#3b4149', '#24292f', '#2b3037') + box(12.6, 9.2 + L, 12.8, 9.4 + L, 20, '#e4e8eb', '#C9D1D9', '#AEB7C2', 14);
     const [bx, by] = p(11, 10 + L); s += `<ellipse cx="${bx}" cy="${by - 8}" rx="26" ry="15" fill="#3a4436"/>`;
     s += plant(10.2, 9 + L, 1.1) + textOn(p(11, 10.62 + L, 2), 'SALON', 12, '#c1d990', 'office-title');
+    s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
+    for (let i = 0; i < count; i++) s += lampLight(i);
     return s;
   }
   function foreground() {
@@ -221,6 +238,53 @@
     });
   }
 
+  // Hauteur du soleil (formules NOAA). Faute de position connue, AIOS prend la Belgique.
+  const PLACE = { lat: 50.85, lon: 4.35 };
+  function sun(date) {
+    const start = Date.UTC(date.getUTCFullYear(), 0, 1), day = Math.floor((date - start) / 864e5) + 1;
+    const hours = date.getUTCHours() + date.getUTCMinutes() / 60, g = 2 * Math.PI / 365 * (day - 1 + (hours - 12) / 24);
+    const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    const ha = ((hours * 60 + eq + 4 * PLACE.lon) / 4 - 180) * Math.PI / 180, lat = PLACE.lat * Math.PI / 180;
+    const elevation = 90 - Math.acos(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha)) * 180 / Math.PI;
+    return { elevation, hourAngle: ha * 180 / Math.PI };
+  }
+  const mix = (stops, v) => {
+    if (v <= stops[0][0]) return stops[0][1];
+    for (let k = 1; k < stops.length; k++) if (v <= stops[k][0]) {
+      const [a, ca] = stops[k - 1], [b, cb] = stops[k], t = (v - a) / (b - a);
+      const c = [1, 3, 5].map(o => Math.round(parseInt(ca.slice(o, o + 2), 16) * (1 - t) + parseInt(cb.slice(o, o + 2), 16) * t));
+      return '#' + c.map(n => n.toString(16).padStart(2, '0')).join('');
+    }
+    return stops[stops.length - 1][1];
+  };
+  const SKY = [[-18, '#10141c'], [-10, '#1a2032'], [-4, '#33354d'], [0, '#5d5a72'], [6, '#7f8ea4'], [20, '#7f9bb4'], [50, '#86a4bd']];
+  const HORIZON = [[-18, '#141a24'], [-10, '#242838'], [-4, '#5a4a56'], [0, '#b0846a'], [6, '#c4a27e'], [14, '#93aabb'], [50, '#9cb5c8']];
+  const CITY = [[-8, '#1e2531'], [0, '#3a4150'], [10, '#5c6676']];
+  let lastSky = '';
+  function sky(now) {
+    const { elevation: e, hourAngle } = sun(now), bg = scene.bg;
+    const stamp = `${Math.round(e * 2)}:${scene.count}`;
+    if (stamp === lastSky) return; lastSky = stamp;
+    const night = Math.min(1, Math.max(0, (-e - 1) / 9)); // 0 le jour, 1 la nuit noire
+    const fill = (sel, color) => bg.querySelectorAll(sel).forEach(n => n.setAttribute('fill', color));
+    fill('.office-sky', mix(SKY, e)); fill('.office-horizon', mix(HORIZON, e)); fill('.office-moon-shade', mix(SKY, e)); fill('.office-city', mix(CITY, e));
+    const show = (sel, v) => bg.querySelectorAll(sel).forEach(n => n.setAttribute('opacity', v.toFixed(2)));
+    show('.office-star', Math.min(1, Math.max(0, (-e - 6) / 6)) * 0.8);
+    show('.office-citylight', night * 0.85);
+    show('.office-veil', night * 0.32);
+    show('.office-pool', night * 0.11);
+    show('.office-bulb', 0.15 + night * 0.85);
+    // Le soleil traverse les fenêtres d'est en ouest et monte avec sa hauteur ; la lune prend la nuit.
+    const across = Math.min(1, Math.max(0, (hourAngle + 120) / 240));
+    for (const [cls, on, h] of [['.office-sun', e > -2, 58 + Math.min(1, Math.max(0, (e + 2) / 30)) * 64], ['.office-moon', e < -5, 112]]) {
+      bg.querySelectorAll(cls).forEach(n => {
+        const g0 = +n.dataset.g0, g1 = +n.dataset.g1, u = cls === '.office-sun' ? across : 1 - across;
+        const [x, y] = p(0.015, g0 + 0.35 + u * (g1 - g0 - 0.7), h);
+        n.setAttribute('transform', `translate(${x} ${y})`); n.setAttribute('opacity', on ? '1' : '0');
+      });
+    }
+  }
   function tick() {
     const now = new Date(), bg = scene.bg;
     if (!bg?.isConnected) return;
@@ -228,6 +292,7 @@
     set('.office-hand-h', (now.getHours() % 12) * 30 + now.getMinutes() * 0.5);
     set('.office-hand-m', now.getMinutes() * 6 + now.getSeconds() * 0.1);
     set('.office-hand-s', now.getSeconds() * 6);
+    sky(now);
   }
 
   // Un peu de vie au salon : un compagnon change de place ou bavarde. Rien ne bouge
@@ -254,7 +319,7 @@
     scene.model = model;
     if (model.agents.length !== scene.count) {
       scene.count = model.agents.length;
-      scene.bg.innerHTML = background(scene.count);
+      scene.bg.innerHTML = background(scene.count); lastSky = '';
       for (const f of scene.figures.values()) f.where = '';
       frame();
     }
