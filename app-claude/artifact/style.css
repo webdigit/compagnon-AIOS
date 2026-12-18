@@ -41,3 +41,4 @@
 .update-stalled{color:var(--amber)}.resume-update{margin-top:6px}.forget-update{margin-top:4px;font-size:10px}
 .coord-grade{font-size:10px;color:var(--accent)}.coord-unlinked button{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
 #companionDelegations{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}.delegation-row{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:8px 0}.delegation-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.delegation-state{font-size:10px;color:var(--muted)}.delegation-state.is-active{color:var(--accent)}.delegation-threshold{margin:6px 0;font-size:12px}.delegation-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.delegation-value{width:80px}
+.delegation-progress{margin:0 0 8px;font-size:11px;color:var(--muted)}.delegation-progress.is-reached{color:var(--amber)}

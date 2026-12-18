@@ -4907,13 +4907,34 @@ function delegationPrompt(delegations, change) {
   }
   throw Error("Action de délégation non reconnue.");
 }
-var clean, LIMITS;
+async function delegationProgress(agentDir) {
+  const memory = path_default.join(agentDir, "ai-memory"), volumes = [];
+  for (const [file, ko] of Object.entries(CEILINGS)) {
+    try {
+      const info = await stat(path_default.join(memory, file));
+      if (info.isFile()) volumes.push({ file, size: info.size, ceiling: ko * 1e3, over: Math.round((info.size / (ko * 1e3) - 1) * 100) });
+    } catch {
+    }
+  }
+  volumes.sort((a, b) => b.size / b.ceiling - a.size / a.ceiling);
+  let queue = 0, queueReadable = true;
+  try {
+    queue = (await readdir(path_default.join(memory, "_a-integrer"), { withFileTypes: true })).filter((e) => e.isFile() && e.name.endsWith(".md")).length;
+  } catch (e) {
+    if (e.code !== "ENOENT") queueReadable = false;
+  }
+  return { volumes, queue, queueReadable };
+}
+var clean, LIMITS, CEILINGS;
 var init_delegations = __esm({
   "../delegations.mjs"() {
     init_globals();
+    init_fs_promises();
+    init_path();
     init_lib();
     clean = (value) => String(value || "").replace(/[*`]/g, "").trim();
     LIMITS = { "%": [10, 1e3], "dépôts": [1, 100], "": [1, 1e3] };
+    CEILINGS = { "operational-state.md": 16, "learned-rules.md": 40, "mistakes.md": 24, "examples.md": 16, "capabilities.md": 24, "objectives.md": 12, "procedures.md": 16, "VERSION.md": 12, "principles.md": 12, "equipe.md": 12, "paire.md": 12, "report.md": 12 };
   }
 });
 
@@ -5122,6 +5143,7 @@ async function discover(roots) {
         issues.push(`Accords AIOS : ${e.message}`);
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = "Lecture des accords impossible : vérifier les diagnostics.";
       }
+      if (parsed.delegations.length) parsed.delegationProgress = await delegationProgress(dir);
       agents.push({ name: path_default.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;

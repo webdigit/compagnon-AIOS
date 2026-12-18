@@ -42,3 +42,18 @@ test('une demande invalide est refusée', () => {
   assert.throws(() => delegationPrompt(list, { name: 'Intégration', action: 'threshold', value: 5 }), /déjà en place/);
   assert.throws(() => delegationPrompt(list, { name: 'Intégration', action: 'efface' }), /non reconnue/);
 });
+
+test('le compteur lit le poids des fichiers et la file à intégrer', async () => {
+  const { mkdtemp, mkdir, writeFile } = await import('node:fs/promises');
+  const os = await import('node:os'); const path = await import('node:path');
+  const { delegationProgress } = await import('./delegations.mjs');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'deleg-'));
+  await mkdir(path.join(dir, 'ai-memory', '_a-integrer'), { recursive: true });
+  await writeFile(path.join(dir, 'ai-memory', 'learned-rules.md'), 'x'.repeat(52000));
+  await writeFile(path.join(dir, 'ai-memory', 'mistakes.md'), 'x'.repeat(1000));
+  await writeFile(path.join(dir, 'ai-memory', '_a-integrer', 'depot-1.md'), 'd');
+  await writeFile(path.join(dir, 'ai-memory', '_a-integrer', 'depot-2.md'), 'd');
+  const progress = await delegationProgress(dir);
+  assert.equal(progress.queue, 2);
+  assert.deepEqual(progress.volumes[0], { file: 'learned-rules.md', size: 52000, ceiling: 40000, over: 30 });
+});
