@@ -42,6 +42,14 @@ export async function currentDecision(agent, key, revision) {
   if (!item || item.revision !== revision) throw Error('La décision a changé ou disparu. Actualisez avant de décider.');
   return item;
 }
+// Un accord reste valable quand l'agent retouche sa ligne (date, attente, note de suivi) sans changer
+// la recommandation : même fichier, même section, même identifiant, même texte de recommandation.
+// Seulement pour les points chauds : un rapport renouvelé ou une erreur réécrite demandent un nouvel accord.
+export function findReceipt(receipts, item) {
+  return receipts.find(r => r.decisionKey === item.decisionKey)
+    || item.file === 'operational-state.md' && receipts.find(r => r.source?.file === item.file && r.source?.section === item.sourceSection && r.source?.sectionId === item.sourceId && typeof item.recommendation === 'string' && r.recommendation.trim() === item.recommendation.trim())
+    || null;
+}
 export async function previewDecision(agent, key, revision) {
   const item = await currentDecision(agent, key, revision), memory = await memoryPath(agent);
   if (item.acceptanceReason || !item.recommendation) throw Error(item.acceptanceReason || 'Recommandation absente.');
@@ -52,7 +60,7 @@ export async function previewDecision(agent, key, revision) {
     const kernel = await readFile(path.join(memory, 'NOYAU-instructions-projet.md'), 'utf8');
     integrationReady = kernel.includes('noyau/accords-operateur.md') && kernel.includes('decisions-operateur-aios/');
   } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  return { ...item, integrationReady, existing: receipts.find(r => r.decisionKey === key) || null };
+  return { ...item, integrationReady, existing: findReceipt(receipts, item) };
 }
 export async function acceptDecision(agent, key, revision) {
   if (locks.has(agent)) throw Error('Un accord est déjà en cours d’enregistrement pour cet agent.');

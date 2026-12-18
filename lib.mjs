@@ -2,7 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { competencyDescription } from './competency-descriptions.mjs';
 import { decisionFields, fingerprint } from './decision-format.mjs';
-import { readReceipts } from './decision-receipts.mjs';
+import { findReceipt, readReceipts } from './decision-receipts.mjs';
 import { isRealDirectory } from './directory-entries.mjs';
 import { buildHealthReport } from './health.mjs';
 import { attachMissionExchanges } from './missions-exchange.mjs';
@@ -170,7 +170,7 @@ export async function discover(roots) {
       const parsed = parse(texts);
       try {
         const receipts = await readReceipts(dir);
-        for (const item of parsed.items) if (item.decisionKey) item.acceptance = receipts.find(r => r.decisionKey === item.decisionKey) || null;
+        for (const item of parsed.items) if (item.decisionKey) item.acceptance = findReceipt(receipts, item);
       } catch (e) {
         issues.push(`Accords AIOS : ${e.message}`);
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = 'Lecture des accords impossible : vérifier les diagnostics.';

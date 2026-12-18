@@ -4516,6 +4516,9 @@ async function currentDecision(agent, key, revision) {
   if (!item || item.revision !== revision) throw Error("La décision a changé ou disparu. Actualisez avant de décider.");
   return item;
 }
+function findReceipt(receipts, item) {
+  return receipts.find((r) => r.decisionKey === item.decisionKey) || item.file === "operational-state.md" && receipts.find((r) => r.source?.file === item.file && r.source?.section === item.sourceSection && r.source?.sectionId === item.sourceId && typeof item.recommendation === "string" && r.recommendation.trim() === item.recommendation.trim()) || null;
+}
 async function previewDecision(agent, key, revision) {
   const item = await currentDecision(agent, key, revision), memory = await memoryPath(agent);
   if (item.acceptanceReason || !item.recommendation) throw Error(item.acceptanceReason || "Recommandation absente.");
@@ -4528,7 +4531,7 @@ async function previewDecision(agent, key, revision) {
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
-  return { ...item, integrationReady, existing: receipts.find((r) => r.decisionKey === key) || null };
+  return { ...item, integrationReady, existing: findReceipt(receipts, item) };
 }
 async function acceptDecision(agent, key, revision) {
   if (locks.has(agent)) throw Error("Un accord est déjà en cours d’enregistrement pour cet agent.");
@@ -5062,7 +5065,7 @@ async function discover(roots) {
       const parsed = parse3(texts);
       try {
         const receipts = await readReceipts(dir);
-        for (const item of parsed.items) if (item.decisionKey) item.acceptance = receipts.find((r) => r.decisionKey === item.decisionKey) || null;
+        for (const item of parsed.items) if (item.decisionKey) item.acceptance = findReceipt(receipts, item);
       } catch (e) {
         issues.push(`Accords AIOS : ${e.message}`);
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = "Lecture des accords impossible : vérifier les diagnostics.";
