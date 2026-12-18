@@ -1,0 +1,986 @@
+let snapshot, selected = '', query = '', kind = '', interventionAgent = '', missionSelection = '', busy = false, view = 'desktop';
+let draftRoots = null, settingsBusy = false, settingsMessage = '', settingsError = false;
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
+const button = (text, action, cls = '') => { const b = el('button', text, cls); b.onclick = action; return b; };
+const pendingCategories = [
+  ['pending:decisions', 'Décisions en attente', item => /Décision|Autorisation/.test(item.kind) && !item.acceptance],
+  ['pending:errors', 'Erreurs ouvertes', item => item.kind === 'Erreur ouverte'],
+  ['pending:prevention', 'Suivis de prévention', item => /Prévention/.test(item.kind)]
+];
+function matchesKind(item, value) { const category = pendingCategories.find(c => c[0] === value); return category ? category[2](item) : !value || item.kind === value; }
+function openPending(category) {
+  kind = category; query = ''; interventionAgent = selected; $('search').value = ''; $('kind').value = kind;
+  go('interventions', selected);
+}
+let launchingAgent = '';
+let updatingAgent = '';
+const updateMessages = new Map();
+const updateProgressKey = 'aios.update-progress.v1';
+const updateProgress = new Map();
+try {
+  const saved = JSON.parse(localStorage.getItem(updateProgressKey) || '[]');
+  if (Array.isArray(saved)) for (const entry of saved.slice(0, 2000)) if (Array.isArray(entry) && typeof entry[0] === 'string' && /^\d+\.\d+\.\d+$/.test(entry[1])) updateProgress.set(entry[0], entry[1]);
+} catch { /* Tracking still works in memory when local storage is unavailable. */ }
+function persistUpdateProgress() { try { localStorage.setItem(updateProgressKey, JSON.stringify([...updateProgress])); } catch { /* Keep in-memory tracking. */ } }
+function reconcileUpdateProgress(agents) {
+  let changed = false;
+  for (const agent of agents) {
+    const target = updateProgress.get(agent.path);
+    if (!target || !/^\d+\.\d+\.\d+$/.test(agent.version || '')) continue;
+    const installed = agent.version.split('.').map(BigInt), expected = target.split('.').map(BigInt);
+    const first = installed.findIndex((value, index) => value !== expected[index]);
+    if (first < 0 || installed[first] > expected[first]) {
+      updateProgress.delete(agent.path); changed = true;
+      updateMessages.set(agent.path, { error: false, text: `Version cible ${target} atteinte · version ${agent.version} relue dans VERSION.md.` });
+    }
+  }
+  if (changed) persistUpdateProgress();
+  return changed;
+}
+function appendUpdateProgress(parent, agent) {
+  const target = updateProgress.get(agent.path); if (!target) return;
+  const progress = el('p', undefined, 'update-progress'); progress.setAttribute('role', 'status');
+  const spinner = el('span', undefined, 'update-spinner'); spinner.setAttribute('aria-hidden', 'true');
+  progress.append(spinner, el('span', `Mise à jour demandée · en attente de la version ${target}`)); parent.append(progress);
+}
+const launchMessages = new Map();
+const activeTool = () => snapshot?.tools?.find(t => t.id === snapshot.preferredTool && t.available && t.supported);
+function updateTerminalIndicators() {
+  const key = value => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
+  const running = window.aiosTerminal?.runningSessions?.() || [];
+  for (const row of $('agents').querySelectorAll('.agent-nav')) {
+    row.querySelector('.terminal-open-dot')?.remove();
+    const sessions = running.filter(s => key(s.directory) === key(row.dataset.agentPath));
+    if (!sessions.length) continue;
+    const tools = [...new Set(sessions.map(s => s.toolName || 'CLI'))].join(', ');
+    const dot = el('span', undefined, 'terminal-open-dot');
+    dot.title = `Terminal ouvert : ${tools}`; dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', dot.title);
+    row.querySelector('.agent-nav-name')?.append(dot);
+  }
+}
+const companionSettings = el('dialog'); companionSettings.id = 'companionSettings'; companionSettings.setAttribute('aria-labelledby', 'companionSettingsTitle');
+const companionForm = el('form'), companionTitle = el('h2', 'Réglages du compagnon'); companionTitle.id = 'companionSettingsTitle';
+const companionLabel = el('label', 'Nom affiché dans AIOS'); companionLabel.htmlFor = 'companionDisplayName';
+const companionName = el('input'); companionName.id = 'companionDisplayName'; companionName.type = 'text'; companionName.maxLength = 80; companionName.autocomplete = 'off';
+const companionFolder = el('p', '', 'muted'), companionFeedback = el('p'); companionFeedback.setAttribute('role', 'status');
+const companionButtons = el('div', undefined, 'settings-actions');
+const companionCancel = button('Annuler', () => companionSettings.close()); companionCancel.type = 'button';
+const companionReset = button('Utiliser le nom du dossier', () => saveCompanionName('')); companionReset.type = 'button';
+companionReset.id = 'companionResetName';
+const companionSave = button('Enregistrer', () => {}); companionSave.type = 'submit';
+companionButtons.append(companionCancel, companionReset, companionSave);
+companionForm.append(companionTitle, companionLabel, companionName, companionFolder, el('p', 'Ce nom est propre à AIOS. Le dossier, les fichiers et les instructions du compagnon restent inchangés.', 'muted'), companionFeedback, companionButtons);
+const companionUpdate = el('section'); companionUpdate.id = 'companionUpdate';
+companionSettings.append(companionForm, companionUpdate); document.body.append(companionSettings);
+const freshCompanions = new Map();
+const companionCreate = el('dialog'); companionCreate.id = 'companionCreate'; companionCreate.setAttribute('aria-labelledby', 'companionCreateTitle');
+const companionCreateTitle = el('h2', 'Nouveau compagnon'); companionCreateTitle.id = 'companionCreateTitle';
+const companionLocations = el('fieldset'); companionLocations.id = 'companionLocations';
+const companionFolderName = el('input'); companionFolderName.id = 'companionFolderName'; companionFolderName.maxLength = 80; companionFolderName.autocomplete = 'off'; companionFolderName.setAttribute('aria-label', 'Nom du dossier');
+const companionCreateDisplay = el('input'); companionCreateDisplay.id = 'newCompanionDisplayName'; companionCreateDisplay.maxLength = 80; companionCreateDisplay.autocomplete = 'off'; companionCreateDisplay.setAttribute('aria-label', 'Nom affiché dans AIOS');
+const companionDestination = el('p', '', 'path'); companionDestination.id = 'companionDestination';
+const companionCreateFeedback = el('p'); companionCreateFeedback.id = 'companionCreateFeedback'; companionCreateFeedback.setAttribute('role', 'status');
+const companionCreateActions = el('div', undefined, 'settings-actions');
+const companionCreateCancel = button('Fermer', () => companionCreate.close()); companionCreateCancel.type = 'button';
+const companionAddRoot = button('Ajouter un emplacement', () => addCompanionRoot()); companionAddRoot.id = 'companionAddRoot'; companionAddRoot.type = 'button';
+const companionCreateConfirm = button('Créer', () => submitCompanionCreate()); companionCreateConfirm.id = 'companionCreateConfirm'; companionCreateConfirm.className = 'primary'; companionCreateConfirm.type = 'button';
+companionCreateActions.append(companionCreateCancel, companionAddRoot, companionCreateConfirm);
+companionCreate.append(companionCreateTitle, el('p', 'Le compagnon est créé directement dans un emplacement déjà suivi, à partir de la version publiée du gabarit. L’identité et la mission restent à définir avec le CLI.', 'muted'), companionLocations, el('label', 'Nom du dossier'), companionFolderName, el('label', 'Nom affiché dans AIOS, facultatif'), companionCreateDisplay, companionDestination, companionCreateFeedback, companionCreateActions);
+document.body.append(companionCreate);
+let companionCreateRoot = '', creatingCompanion = false;
+function companionInside(root, directory) {
+  const base = root.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+  const target = directory.replace(/\\/g, '/').toLowerCase();
+  return target === base || target.startsWith(`${base}/`);
+}
+function renderCompanionCreate() {
+  const roots = snapshot?.roots || [], version = snapshot?.release?.version;
+  companionLocations.replaceChildren(el('legend', 'Emplacement'));
+  if (!roots.length) companionLocations.append(el('p', 'Aucun emplacement suivi. Ajoutez le dossier dans lequel le compagnon doit être créé.', 'notice'));
+  if (roots.length === 1) companionCreateRoot = roots[0];
+  else if (!roots.some(root => root === companionCreateRoot)) companionCreateRoot = '';
+  for (const root of roots) {
+    const count = (snapshot.agents || []).filter(agent => companionInside(root, agent.path)).length;
+    const label = el('label');
+    const input = el('input'); input.type = 'radio'; input.name = 'companionRoot'; input.value = root; input.checked = root === companionCreateRoot;
+    input.onchange = () => { companionCreateRoot = root; renderCompanionCreate(); };
+    label.append(input, el('span', `${root} · ${count ? `${count} compagnon${count > 1 ? 's' : ''} déjà trouvé${count > 1 ? 's' : ''}` : 'Aucun compagnon'}`));
+    companionLocations.append(label);
+  }
+  const folder = companionFolderName.value.trim();
+  const separator = companionCreateRoot.includes('\\') ? '\\' : '/';
+  companionDestination.textContent = companionCreateRoot ? `${companionCreateRoot.replace(/[\\/]+$/, '')}${folder ? separator + folder : ''}` : 'Choisissez un emplacement.';
+  companionCreateConfirm.disabled = creatingCompanion || !version || !companionCreateRoot || !folder;
+  companionAddRoot.disabled = creatingCompanion;
+}
+function openCompanionCreate() {
+  if (!window.aios?.createCompanion) return;
+  companionCreateRoot = snapshot.roots.length === 1 ? snapshot.roots[0] : '';
+  companionFolderName.value = ''; companionCreateDisplay.value = ''; companionCreateFeedback.textContent = '';
+  renderCompanionCreate();
+  if (!snapshot.release?.version) companionCreateFeedback.textContent = snapshot.release?.error || 'La version publiée du gabarit n’est pas confirmée. Actualisez, puis réessayez.';
+  companionCreate.showModal(); companionFolderName.focus();
+}
+companionFolderName.oninput = () => renderCompanionCreate();
+async function addCompanionRoot() {
+  if (creatingCompanion) return;
+  const picked = await window.aios.chooseDirectory();
+  if (!picked?.length) return;
+  const before = new Set(snapshot.roots.map(root => root.replace(/\\/g, '/').toLowerCase()));
+  const saved = await window.aios.saveRoots([...snapshot.roots, ...picked]);
+  if (!saved.ok) { companionCreateFeedback.textContent = saved.error; return; }
+  snapshot = await window.aios.snapshot();
+  const added = saved.roots.filter(root => !before.has(root.replace(/\\/g, '/').toLowerCase()));
+  companionCreateRoot = added.length === 1 ? added[0] : snapshot.roots.length === 1 ? snapshot.roots[0] : '';
+  render(); renderCompanionCreate();
+}
+async function submitCompanionCreate() {
+  if (creatingCompanion || companionCreateConfirm.disabled) return;
+  creatingCompanion = true; companionCreateFeedback.textContent = 'Création du compagnon…'; renderCompanionCreate();
+  try {
+    const result = await window.aios.createCompanion(companionCreateRoot, companionFolderName.value, companionCreateDisplay.value);
+    if (!result.ok) throw Error(result.error);
+    companionCreate.close();
+    snapshot = await window.aios.snapshot();
+    window.aiosTerminal?.setDecisions?.(snapshot.agents);
+    const agent = snapshot.agents.find(item => item.path.replace(/\\/g, '/').toLowerCase() === result.path.replace(/\\/g, '/').toLowerCase());
+    if (!agent) throw Error('Le compagnon a été créé, mais la relecture ne le trouve pas.');
+    freshCompanions.set(agent.path, result.version);
+    launchMessages.set(agent.path, { error: false, text: `Compagnon ${result.version} créé. Commencer avec le CLI ouvre la première session : rien n’est écrit avant votre accord.` });
+    go('desktop', agent.path);
+  } catch (e) { companionCreateFeedback.textContent = e.message; }
+  finally { creatingCompanion = false; if (companionCreate.open) renderCompanionCreate(); }
+}
+let settingsCompanion = null, renamingCompanion = false;
+const companionCog = button('⚙', () => {
+  if (renamingCompanion) return;
+  const agent = snapshot.agents.find(a => a.path === selected); if (!agent) return;
+  settingsCompanion = agent; companionName.value = agent.name; companionFeedback.textContent = '';
+  companionFolder.textContent = `Dossier : ${agent.folderName || agent.name}`;
+  renderCompanionUpdate();
+  companionSettings.showModal(); companionName.focus(); companionName.select();
+}, 'companion-cog');
+companionCog.id = 'companionCog'; companionCog.title = 'Réglages du compagnon'; companionCog.setAttribute('aria-label', 'Réglages du compagnon'); companionCog.setAttribute('aria-haspopup', 'dialog'); companionCog.hidden = true;
+const companionTitlebar = el('div', undefined, 'companion-titlebar'); $('heading').before(companionTitlebar); companionTitlebar.append($('heading'), companionCog);
+companionForm.onsubmit = event => { event.preventDefault(); saveCompanionName(companionName.value); };
+async function saveCompanionName(value) {
+  if (!settingsCompanion || renamingCompanion) return;
+  renamingCompanion = true; companionCog.disabled = true;
+  for (const b of [companionSave, companionReset, companionCancel]) b.disabled = true;
+  companionFeedback.textContent = 'Enregistrement…';
+  try {
+    const directory = settingsCompanion.path, result = await window.aios.renameAgent(directory, value);
+    if (!result.ok) throw Error(result.error);
+    const agent = snapshot.agents.find(a => a.path === directory); if (agent) { agent.name = result.name; agent.folderName = result.folderName; }
+    window.aiosTerminal?.renameAgent?.(directory, result.name);
+    companionSettings.close(); render(); await load();
+  } catch (e) { companionFeedback.textContent = e.message; }
+  finally { renamingCompanion = false; companionCog.disabled = false; for (const b of [companionSave, companionReset, companionCancel]) b.disabled = false; if (companionSettings.open) renderCompanionUpdate(); }
+}
+const updateStatusLabels = { current: 'À jour', ahead: 'Version supérieure à la dernière publiée', 'unknown-version': 'Version installée à vérifier', unverified: 'Vérification GitHub indisponible' };
+function renderCompanionUpdate() {
+  const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
+  companionUpdate.replaceChildren(); if (!agent) return;
+  companionUpdate.append(el('h3', 'Mise à jour du compagnon'), el('p', agent.version ? `Version installée : ${agent.version}` : 'Version installée non renseignée.', 'muted'));
+  appendUpdateProgress(companionUpdate, agent);
+  if (agent.updateStatus === 'available' && !updateProgress.has(agent.path)) {
+    companionUpdate.append(el('p', `Version ${snapshot.release.version} disponible.`, 'update-hint'));
+    const action = button(updatingAgent === agent.path ? 'Ouverture…' : `Mettre à jour avec ${activeTool()?.name || 'le CLI'}`, async () => {
+      const opened = await launchCompanionUpdate(agent);
+      if (opened && settingsCompanion?.path === agent.path) companionSettings.close();
+    }, 'update-companion');
+    action.id = 'companionUpdateButton'; action.type = 'button';
+    action.disabled = !!updatingAgent || !!launchingAgent || renamingCompanion || !window.aios?.updateCompanion || !activeTool();
+    companionUpdate.append(action, el('p', activeTool() ? 'Ouvre le terminal pour analyser la mise à jour. Accord demandé avant toute modification. Le changement de nom s’enregistre séparément.' : 'Choisissez un CLI disponible dans Réglages.', 'muted'));
+  } else if (agent.updateStatus === 'available') companionUpdate.append(el('p', `Version ${snapshot.release.version} disponible. Le bouton revient quand la version cible est relue.`, 'update-hint'));
+  else companionUpdate.append(el('p', updateStatusLabels[agent.updateStatus] || updateStatusLabels.unverified, 'update-state'));
+  const message = updateMessages.get(agent.path);
+  if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionUpdate.append(note); }
+}
+async function launchCompanionUpdate(agent) {
+  if (updatingAgent || launchingAgent || renamingCompanion) return false;
+  const current = snapshot.agents.find(a => a.path === agent.path);
+  if (current?.updateStatus !== 'available' || !window.aios?.updateCompanion || !activeTool()) return false;
+  const previousTarget = updateProgress.get(current.path), target = previousTarget || snapshot.release?.version;
+  if (!/^\d+\.\d+\.\d+$/.test(target || '')) return false;
+  const rollback = () => { if (!previousTarget) updateProgress.delete(current.path); persistUpdateProgress(); };
+  let requestStarted = false;
+  updateProgress.set(current.path, target); persistUpdateProgress();
+  updatingAgent = current.path; updateMessages.delete(current.path); render();
+  try {
+    const result = await window.aios.updateCompanion(current.path);
+    requestStarted = result.ok;
+    if (!result.ok) rollback();
+    if (result.ok) await window.aiosTerminal.open(result.session);
+    updateMessages.set(current.path, { error: !result.ok, text: result.ok ? result.session.reused ? 'Session de mise à jour déjà ouverte. La demande n’a pas été renvoyée ; poursuivez dans le terminal intégré.' : 'Demande ouverte dans le terminal intégré. Validez le plan avant toute modification.' : result.error });
+    return result.ok;
+  } catch { if (!requestStarted) rollback(); updateMessages.set(current.path, { error: true, text: requestStarted ? 'Demande lancée, mais affichage du terminal impossible. Le suivi de version reste actif.' : 'Impossible d’ouvrir le CLI pour cette demande.' }); return false; }
+  finally { updatingAgent = ''; render(); }
+}
+let decisionReviewId = 0;
+const decisionTransmissionMessages = new Map();
+const replyFeedback = new Map();
+async function prepareDecisionResponse(item) {
+  try {
+    const result = await window.aios.prepareDecisionReply(item.agent.path, item.decisionKey, item.revision);
+    if (!result.ok) throw Error(result.error);
+    await window.aiosTerminal.prepareReply(result.reply);
+    replyFeedback.delete(item.decisionKey);
+  } catch (e) { replyFeedback.set(item.decisionKey, e.message); render(); }
+}
+async function reviewRecommendation(item) {
+  const request = ++decisionReviewId;
+  const modal = $('decisionReview'), content = $('decisionContent'), confirm = $('decisionConfirm'), feedback = $('decisionFeedback');
+  const transmit = $('decisionTransmit'), message = $('decisionMessage');
+  content.replaceChildren(el('p', 'Vérification de la recommandation actuelle…')); feedback.textContent = ''; confirm.disabled = true; confirm.onclick = null;
+  transmit.disabled = true; transmit.onclick = null; message.value = ''; $('decisionMessagePreview').hidden = true;
+  modal.showModal();
+  try {
+    const preview = window.aios.previewDecisionTransmission || window.aios.previewDecision;
+    const result = await preview(item.agent.path, item.decisionKey, item.revision);
+    if (!modal.open || request !== decisionReviewId) return;
+    if (!result.ok) throw Error(result.error);
+    const d = result.decision;
+    content.replaceChildren(el('h3', d.title), el('p', `Compagnon : ${item.agent.name} · ${d.file} · point ${d.sourceId}`, 'muted'), el('h3', 'Recommandation :'), el('p', d.recommendation));
+    if (d.agreementScope) content.append(el('h3', 'Précision complémentaire'), el('p', d.agreementScope));
+    content.append(el('p', 'Votre accord concerne la recommandation affichée. La transmission demande à l’agent de le prendre en compte, sans attester de son exécution.', 'muted'));
+    if (!d.integrationReady) content.append(el('p', 'Cet agent n’a pas encore le module de lecture des accords AIOS. L’accord sera conservé, mais sa prise en compte nécessitera une mise à jour de l’agent ou la lecture explicite du reçu dans sa session.', 'notice'));
+    if (d.message) { message.value = d.message; $('decisionMessagePreview').hidden = false; }
+    if (d.existing) feedback.textContent = 'Cet accord est déjà enregistré. Vous pouvez le transmettre au terminal.';
+    confirm.disabled = !!d.existing;
+    transmit.textContent = d.existing ? 'Transmettre l’accord au terminal' : 'Accepter et transmettre au terminal';
+    const canTransmit = !!window.aios.transmitDecision && !!window.aiosTerminal?.prepareDecision && (!!activeTool() || !!d.terminalSession);
+    transmit.disabled = !canTransmit;
+    if (d.terminalSession) content.append(el('p', 'Une session est déjà ouverte : le message sera préparé à côté du terminal, sans saisie ni envoi automatiques.', 'notice'));
+    else if (!canTransmit) content.append(el('p', 'Choisissez un CLI disponible dans Réglages pour transmettre. Vous pouvez enregistrer l’accord seul.', 'muted'));
+    const act = async send => {
+      confirm.disabled = true; transmit.disabled = true; $('decisionCancel').disabled = true; feedback.textContent = 'Enregistrement…';
+      try {
+        const saved = d.existing ? { ok: true, decision: d.existing } : await window.aios.acceptDecision(item.agent.path, d.decisionKey, d.revision);
+        if (!saved.ok) throw Error(saved.error);
+        d.existing = saved.decision;
+        item.acceptance = saved.decision;
+        const current = snapshot.agents.find(a => a.path === item.agent.path)?.items.find(i => i.decisionKey === item.decisionKey);
+        if (current) current.acceptance = saved.decision;
+        feedback.textContent = 'Accord enregistré. À prendre en compte par l’agent ; aucune action exécutée par AIOS.';
+        if (send) {
+          feedback.textContent = 'Accord enregistré. Préparation de la transmission…';
+          const result = await window.aios.transmitDecision(item.agent.path, d.decisionKey, d.revision);
+          if (!result.ok) throw Error(`Accord enregistré ; transmission non effectuée : ${result.error}`);
+          const delivery = result.delivery;
+          message.value = delivery.message;
+          if (delivery.status === 'prepared') await window.aiosTerminal.prepareDecision(delivery);
+          else await window.aiosTerminal.open(delivery.session);
+          decisionTransmissionMessages.set(d.decisionKey, delivery.status === 'prepared' ? 'Message préparé dans le terminal — non envoyé.' : 'CLI ouvert avec le message d’accord au démarrage — prise en compte non confirmée.');
+          modal.close();
+        }
+        await load(); render();
+      } catch (e) { feedback.textContent = e.message; }
+      finally { $('decisionCancel').disabled = false; transmit.disabled = !canTransmit; transmit.textContent = d.existing ? 'Transmettre l’accord au terminal' : 'Accepter et transmettre au terminal'; }
+    };
+    confirm.onclick = () => act(false); transmit.onclick = () => act(true);
+  } catch (e) { feedback.textContent = e.message; }
+}
+const agentActions = el('section', undefined, 'agent-actions');
+agentActions.id = 'agentActions';
+document.querySelector('.pagehead').after(agentActions);
+const agentSchedules = el('section', undefined, 'agent-schedules');
+agentSchedules.id = 'agentSchedules'; agentSchedules.hidden = true; agentActions.after(agentSchedules);
+const agentSkills = el('section', undefined, 'agent-skills');
+agentSkills.id = 'agentSkills'; agentSchedules.after(agentSkills);
+function renderSchedules(agent) {
+  agentSchedules.hidden = !agent; agentSchedules.replaceChildren(); if (!agent) return;
+  agentSchedules.append(el('h2', 'Tâches planifiées'), el('p', 'Lecture seule sur ce PC. AIOS ne crée, ne décale et ne lance aucune tâche.', 'muted'));
+  if (agent.schedulesNote) agentSchedules.append(el('p', agent.schedulesNote, 'warning'));
+  const tasks = Array.isArray(agent.schedules) ? agent.schedules : [];
+  if (!tasks.length) { agentSchedules.append(el('p', 'Aucune tâche planifiée lisible sur ce PC.', 'muted')); return; }
+  for (const task of tasks) {
+    const card = el('article', undefined, 'schedule-task');
+    card.append(el('h3', task.name || 'Tâche sans nom'), el('p', `${task.host || 'Hôte non indiqué'} · ${task.schedule || 'Horaire non lisible'}`));
+    const state = el('p', task.state || 'État non reconnu', task.state === 'Active' ? 'schedule-state active' : 'schedule-state');
+    card.append(state);
+    if (task.detail) card.append(el('p', task.detail, 'muted'));
+    if (task.lastRun) card.append(el('p', `Dernier passage : ${task.lastRun}`, 'muted'));
+    for (const target of Array.isArray(task.targets) ? task.targets : []) card.append(el('p', `Dossier visé : ${target}`, 'path'));
+    agentSchedules.append(card);
+  }
+}
+function skillsSummary(agent) {
+  const skills = agent.competencies || [];
+  if (!skills.length) return 'Compétences non renseignées';
+  const counts = new Map();
+  for (const skill of skills) { const key = skill.grade || 'non renseigné'; counts.set(key, (counts.get(key) || 0) + 1); }
+  return [...counts].map(([grade, count]) => `${count} ${grade === 'non évaluée' ? (count > 1 ? 'non évaluées' : grade) : grade === 'non renseigné' ? (count > 1 ? 'grades non renseignés' : 'grade non renseigné') : grade + (count > 1 ? 's' : '')}`).join(' · ');
+}
+function renderSkills(agent) {
+  agentSkills.hidden = !agent; agentSkills.replaceChildren(); if (!agent) return;
+  const skills = agent.competencies || [];
+  agentSkills.append(el('h2', `Compétences${skills.length ? ` · ${skills.length}` : ''}`), el('p', 'Les grades sont propres à chaque compétence. Aucun grade global n’est attribué à l’agent.', 'muted'));
+  if (!skills.length) agentSkills.append(el('p', 'Compétences non renseignées ou format non reconnu.', 'muted'));
+  else {
+    const table = el('table', undefined, 'skills-table');
+    const head = el('thead'), header = el('tr');
+    for (const label of ['Compétence', 'Description', 'Grade', 'Depuis le']) { const cell = el('th', label); cell.scope = 'col'; header.append(cell); } head.append(header); table.append(head);
+    const body = el('tbody');
+    for (const skill of skills) {
+      const row = el('tr'), description = el('td', undefined, 'skill-description');
+      description.append(el('p', skill.description?.excerpt || 'Résumé non renseigné.', skill.description ? '' : 'muted'));
+      if (skill.description) description.append(button(`Extrait · ${skill.description.file} ↗`, () => source(agent, skill.description.file, skill.description.line), 'skill-description-source'));
+      row.append(el('td', skill.name), description, el('td', skill.grade || 'Non renseigné / non reconnu'), el('td', skill.since || '—')); body.append(row);
+    }
+    table.append(body); agentSkills.append(table);
+  }
+  agentSkills.append(button('Consulter capabilities.md ↗', () => source(agent, 'capabilities.md'), 'skills-source'));
+}
+function renderAgentActions(agent) {
+  agentActions.hidden = !agent;
+  agentActions.replaceChildren();
+  if (!agent) return;
+  if (!window.aios?.openClaude) {
+    agentActions.append(el('p', 'L’ouverture d’un CLI est disponible dans l’application de bureau mise à jour.', 'muted')); return;
+  }
+  const tool = activeTool();
+  const launchSession = async mode => {
+    if (!tool) { go('settings'); return; }
+    if (launchingAgent) return;
+    launchingAgent = agent.path; if (mode !== 'create') launchMessages.delete(agent.path); renderAgentActions(agent);
+    try {
+      const result = mode === 'create' ? await window.aios.startNewCompanion(agent.path, freshCompanions.get(agent.path)) : await window.aios.openClaude(agent.path);
+      if (result.ok) { await window.aiosTerminal.open(result.session); if (mode === 'create') freshCompanions.delete(agent.path); }
+      launchMessages.set(agent.path, { error: !result.ok, text: result.ok ? 'Session disponible dans le terminal intégré ci-dessous.' : result.error });
+    } catch { launchMessages.set(agent.path, { error: true, text: 'Impossible d’ouvrir le terminal. Relancez AIOS et réessayez.' }); }
+    finally { launchingAgent = ''; renderAgentActions(snapshot?.agents.find(a => a.path === selected)); }
+  };
+  if (freshCompanions.has(agent.path) && window.aios?.startNewCompanion) {
+    const start = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Commencer avec le CLI', () => launchSession('create'), 'launch-claude');
+    start.id = 'startNewCompanion'; start.disabled = !!launchingAgent;
+    agentActions.append(start);
+  }
+  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : tool ? `Ouvrir avec ${tool.name} ↗` : 'Choisir un CLI dans Réglages', () => launchSession('session'), 'launch-claude');
+  launch.disabled = !!launchingAgent;
+  agentActions.append(launch, el('p', 'Lance le CLI choisi dans le terminal intégré de ce dossier. Il conserve ses propres permissions ; AIOS n’écrit pas directement dans l’agent.', 'muted'));
+  const message = launchMessages.get(agent.path);
+  if (message) { const text = el('p', message.text, message.error ? 'warning' : 'muted'); text.setAttribute('role', message.error ? 'alert' : 'status'); agentActions.append(text); }
+}
+const modules = [
+  { id: 'desktop', icon: '▦', name: 'Bureau' },
+  { id: 'interventions', icon: '◷', name: 'Interventions' },
+  { id: 'files', icon: '▤', name: 'Dossiers' },
+  { id: 'missions', icon: '⚑', name: 'Missions', description: 'Le pilote et les agents qu’il pilote, d’après les fichiers paire.md.' },
+  { id: 'coordination', icon: '⌘', name: 'Coordination', description: 'Les coordinateurs et leurs équipes, d’après les fichiers equipe.md.' },
+  { id: 'learning', icon: '◇', name: 'Apprentissage', future: true, description: 'Accompagner la progression des compétences depuis un espace commun.', features: [['Relire les règles', 'Examiner leur origine, leurs usages et leurs contradictions.'], ['Évaluer une compétence', 'Rassembler les preuves avant une décision de grade.'], ['Accorder une capacité', 'Enregistrer une décision explicite, datée et attribuée.']] },
+  { id: 'catalog', icon: '⊞', name: 'Catalogue', future: true, description: 'Installer et entretenir les compagnons depuis leurs dépôts sources.', features: [['Installer une graine', 'Choisir un dépôt GitHub et une version identifiée.'], ['Comparer les versions', 'Examiner les changements avant une migration.'], ['Préserver la mémoire', 'Distinguer la graine, les personnalisations et les données.']] },
+  { id: 'history', icon: '↺', name: 'Historique', future: true, description: 'Retrouver les changements opérés par AIOS et préparer leur récupération.', features: [['Journal des décisions', 'Retrouver l’auteur, la date et les fichiers concernés.'], ['Sauvegardes', 'Conserver une version récupérable avant toute écriture future.'], ['Conflits', 'Repérer les changements concurrents avant enregistrement.']] },
+  { id: 'settings', icon: '⚙', name: 'Réglages' },
+  { id: 'health', icon: '✚', name: 'Docteur', description: 'Bilan de santé : contrôles factuels des fichiers et déclarations, sans correction automatique.' }
+];
+function go(next, agent = '') {
+  view = next; selected = agent;
+  if (next === 'interventions' && agent) interventionAgent = agent;
+  render(); document.querySelector('.content-scroll').scrollTop = 0;
+}
+function syncInterventionAgentFilter(agents) {
+  if (view === 'interventions' && selected) interventionAgent = selected;
+  const select = $('companion');
+  if (!select) return;
+  if (interventionAgent && !agents.some(agent => agent.path === interventionAgent)) interventionAgent = '';
+  const nameCount = new Map();
+  for (const agent of agents) nameCount.set(agent.name, (nameCount.get(agent.name) || 0) + 1);
+  select.replaceChildren(new Option('Tous les compagnons', ''));
+  for (const agent of [...agents].sort((a, b) => a.name.localeCompare(b.name, 'fr'))) {
+    const label = nameCount.get(agent.name) > 1 && agent.folderName ? `${agent.name} · ${agent.folderName}` : agent.name;
+    const option = new Option(label, agent.path);
+    option.title = agent.path;
+    select.append(option);
+  }
+  select.value = interventionAgent;
+  select.hidden = view !== 'interventions';
+}
+const mistakeNeedsAnalysis = item => item?.file === 'mistakes.md' && /Erreur ouverte|Prévention/.test(item.kind) && !(item.recommendation && !item.acceptanceReason);
+const sourceRecommendation = el('section'); sourceRecommendation.id = 'sourceRecommendation'; $('sourceText').before(sourceRecommendation);
+function source(agent, file, line) {
+  $('sourceTitle').textContent = `${agent.name} · ${file}${line ? ` · ligne ${line}` : ''}`;
+  $('sourcePath').textContent = `${agent.path} / ai-memory / ${file}`;
+  $('sourceText').textContent = agent.texts[file] || 'Fichier absent ou non lisible.';
+  sourceRecommendation.replaceChildren();
+  const item = agent.items.find(i => i.file === file && i.line === line);
+  if (item?.recommendation) {
+    sourceRecommendation.append(el('strong', 'Recommandation :'), el('p', item.recommendation), el('p', `${file} · point ${item.sourceId} · ligne ${item.line}`, 'muted'));
+    if (item.acceptance) sourceRecommendation.append(el('p', 'Accord déjà enregistré — prise en compte par l’agent à vérifier.', 'agreement-recorded'));
+    if (!item.acceptanceReason && window.aios?.acceptDecision) {
+      const action = button(item.acceptance ? 'Transmettre l’accord au terminal' : 'Accepter et transmettre au terminal', () => {
+        $('source').close(); reviewRecommendation({ ...item, agent });
+      }, 'accept-recommendation');
+      action.id = 'sourceAcceptRecommendation'; sourceRecommendation.append(action);
+    } else if (item.acceptanceReason) sourceRecommendation.append(el('p', item.acceptanceReason, 'muted'));
+  } else if (file === 'mistakes.md' && item) {
+    sourceRecommendation.append(el('p', item.acceptanceReason || 'Aucune recommandation explicite à accepter pour cette erreur.', 'muted'));
+    if (mistakeNeedsAnalysis(item)) sourceRecommendation.append(button('Analyser dans le CLI', () => { $('source').close(); reviewMistakeProposal(item); }, 'mistake-analysis'));
+  }
+  $('source').showModal(); $('sourceText').scrollTop = line ? Math.max(0, (line - 5) * 21) : 0;
+}
+function fileButtons(agent, parent) {
+  for (const [file, info] of Object.entries(agent.metadata)) {
+    const b = button('', () => source(agent, file), 'file-row');
+    b.append(el('span', '▤', 'file-icon'), el('span', file), el('small', new Date(info.modified).toLocaleDateString('fr-FR')), el('span', '↗')); parent.append(b);
+  }
+}
+function renderInspector(agent) {
+  const panel = $('inspector'); panel.replaceChildren(el('p', 'INSPECTEUR', 'label'));
+  panel.append(el('div', agent ? agent.name.slice(0, 2).toUpperCase() : '◈', 'inspector-avatar'), el('h2', agent?.name || 'Votre espace local'), el('p', agent ? 'Dossier Compagnon détecté' : 'Un même poste pour superviser vos compagnons.', 'muted'), el('div', '◉ Consultation uniquement', 'protection'), el('p', 'EMPLACEMENT', 'label'), el('p', agent?.path || 'Répertoires choisis dans la configuration locale. Voir Réglages pour les chemins exacts.', 'path'));
+  if (agent) {
+    panel.append(el('p', 'ÉTAT DES FICHIERS', 'label'), el('p', agent.issues.length ? `${agent.issues.length} fichier(s) absent(s) ou non lu(s)` : `${Object.keys(agent.texts).length} fichiers consultables`, 'muted'));
+    if (agent.competencies?.length) {
+      panel.append(el('p', 'COMPÉTENCES DÉCLARÉES', 'label'));
+      for (const skill of agent.competencies) panel.append(el('p', `${skill.name} · ${skill.grade || 'Grade non renseigné / non reconnu'}`, 'grade'));
+    }
+    panel.append(button('Voir les fichiers →', () => go('files', agent.path), 'wide'));
+    panel.append(button('Voir le bilan de santé →', () => go('health', agent.path), 'wide'));
+  } else panel.append(el('p', 'LA SUITE', 'label'), el('p', 'Missions, coordination, apprentissage et catalogue ont leur place ici. Leurs écrans présentent le périmètre envisagé.', 'muted'));
+  panel.append(el('p', 'À SAVOIR', 'label'), el('p', 'Les données reflètent les fichiers, pas une activité IA en direct. Les sessions ouvertes dans un terminal restent indépendantes d’AIOS.', 'muted'));
+}
+function renderSettings() {
+  const panel = $('settings'); panel.hidden = false;
+  panel.replaceChildren(el('h2', 'Répertoires parcourus'), el('p', 'Ajouter ou retirer un emplacement change uniquement le périmètre de lecture d’AIOS. Aucun dossier ni fichier d’agent n’est modifié ou supprimé.', 'muted'));
+  const appearance = el('section', undefined, 'appearance');
+  appearance.append(el('h2', 'Apparence'), el('p', 'Le thème s’applique immédiatement et sera conservé au prochain démarrage.', 'muted'));
+  const choices = el('div', undefined, 'theme-choices'); choices.setAttribute('role', 'group'); choices.setAttribute('aria-label', 'Thème de l’application');
+  const feedback = el('p', '', 'theme-message'); feedback.setAttribute('role', 'status');
+  for (const [value, label] of [['light', '☀ Clair'], ['dark', '☾ Sombre']]) {
+    const choice = button(label, async () => {
+      choices.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      try {
+        await window.aiosTheme.set(value);
+        choices.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === value)));
+        feedback.textContent = 'Thème enregistré.';
+      } catch (e) { feedback.textContent = `Enregistrement impossible : ${e.message}`; }
+      finally { choices.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
+    }, 'theme-choice');
+    choice.dataset.theme = value; choice.setAttribute('aria-pressed', String(window.aiosTheme.current() === value)); choices.append(choice);
+  }
+  appearance.append(choices, feedback); panel.prepend(appearance);
+  const toolsSection = el('section', undefined, 'appearance');
+  toolsSection.append(el('h2', 'Outil IA par défaut'), el('p', 'Seuls les CLI détectés, exécutables et pris en charge sont proposés. La connexion au compte et les droits du projet se vérifient dans la session. Actualiser relance la détection.', 'muted'));
+  const toolChoice = el('select'); toolChoice.setAttribute('aria-label', 'Outil IA par défaut');
+  toolChoice.append(new Option('Choisir un outil disponible', ''));
+  toolChoice.options[0].disabled = true;
+  for (const t of snapshot.tools || []) {
+    const option = new Option(`${t.name}${t.available ? '' : ' · indisponible'}`, t.id); option.disabled = !t.available || !t.supported; toolChoice.append(option);
+    toolsSection.append(el('p', `${t.name} : ${t.available ? t.version || 'détecté' : t.reason || 'non installé'}`, 'muted'));
+  }
+  toolChoice.value = snapshot.preferredTool || '';
+  toolChoice.disabled = !window.aios?.saveTool;
+  const toolFeedback = el('p', '', 'muted'); toolFeedback.setAttribute('role', 'status');
+  toolChoice.onchange = async () => {
+    if (!toolChoice.value) return;
+    toolChoice.disabled = true;
+    try {
+      const result = await window.aios.saveTool(toolChoice.value); if (!result.ok) throw Error(result.error);
+      snapshot.preferredTool = result.preferredTool; toolFeedback.textContent = 'Outil enregistré pour les prochaines ouvertures et mises à jour.';
+    } catch (e) { toolFeedback.textContent = e.message; toolChoice.value = snapshot.preferredTool || ''; }
+    finally { toolChoice.disabled = false; }
+  };
+  toolsSection.append(toolChoice, toolFeedback); appearance.after(toolsSection);
+  const editable = typeof window.aios?.saveRoots === 'function';
+  const roots = draftRoots ?? snapshot.roots;
+  const rerender = () => { if (view === 'settings') renderSettings(); };
+  const selectFolders = async index => {
+    settingsBusy = true; settingsMessage = ''; rerender();
+    try {
+      const picked = await window.aios.chooseDirectory();
+      if (picked.length) {
+        const next = [...roots];
+        if (index === undefined) next.push(...picked); else next.splice(index, 1, ...picked);
+        draftRoots = [...new Map(next.map(r => [r.toLowerCase(), r])).values()];
+      }
+    } catch { settingsError = true; settingsMessage = 'Impossible d’ouvrir le sélecteur de dossiers.'; }
+    finally { settingsBusy = false; rerender(); }
+  };
+  roots.forEach((root, index) => {
+    const row = el('div', undefined, 'root-editor'); row.append(el('p', root, 'root-path'));
+    if (editable) {
+      const replace = button('Changer', () => selectFolders(index)); replace.disabled = settingsBusy; replace.setAttribute('aria-label', `Changer le répertoire ${root}`);
+      const remove = button('Retirer', () => { draftRoots = roots.filter((_, i) => i !== index); settingsMessage = ''; rerender(); }); remove.disabled = settingsBusy; remove.setAttribute('aria-label', `Retirer le répertoire ${root}`);
+      row.append(replace, remove);
+    }
+    panel.append(row);
+  });
+  if (!roots.length) panel.append(el('p', 'Aucun répertoire sélectionné. Une fois enregistré, aucun agent ne sera parcouru.', 'notice'));
+  if (editable) {
+    const actions = el('div', undefined, 'settings-actions');
+    const add = button('+ Ajouter un dossier', () => selectFolders()); add.disabled = settingsBusy;
+    const save = button(settingsBusy ? 'Patientez…' : 'Enregistrer et relire', async () => {
+      settingsBusy = true; settingsMessage = ''; rerender();
+      try {
+        const result = await window.aios.saveRoots([...roots]);
+        if (!result.ok) throw Error(result.error);
+        draftRoots = null; selected = '';
+        while (busy) await new Promise(resolve => setTimeout(resolve, 50));
+        await load();
+        settingsError = false; settingsMessage = 'Répertoires enregistrés. Le périmètre de lecture a été mis à jour.';
+      } catch (e) { settingsError = true; settingsMessage = e.message || 'Enregistrement impossible. Vos choix restent à l’écran.'; }
+      finally { settingsBusy = false; rerender(); }
+    }, 'primary'); save.disabled = settingsBusy || draftRoots === null;
+    const cancel = button('Annuler les changements', () => { draftRoots = null; settingsMessage = ''; rerender(); }); cancel.disabled = settingsBusy || draftRoots === null;
+    actions.append(add, save, cancel); panel.append(actions);
+    if (draftRoots !== null) panel.append(el('p', 'Modifications non enregistrées · le parcours actuel reste inchangé jusqu’à l’enregistrement.', 'muted'));
+  } else panel.append(el('p', 'La sélection des dossiers est disponible dans l’application de bureau mise à jour. Cette vue navigateur consulte la configuration existante.', 'notice'));
+  const message = el('p', settingsMessage, settingsError ? 'settings-message warning' : 'settings-message'); message.setAttribute('role', settingsError ? 'alert' : 'status'); panel.append(message);
+  panel.append(el('h2', 'Lecture et détection'), el('p', 'Recherche de dossiers ai-memory jusqu’à 5 niveaux. Les archives, gabarits, liens symboliques et dépendances sont ignorés. Les autres formats ne sont pas encore reconnus.', 'muted'), el('h2', 'Limites'), el('p', 'Extraction partielle des tableaux et erreurs M###. La date de modification ne prouve pas la fraîcheur métier. Les compteurs peuvent inclure des points qui se recoupent.', 'muted'), el('h2', 'Diagnostics du parcours'), el('pre', snapshot.warnings.join('\n') || 'Aucune erreur de parcours signalée.'));
+}
+let healthSeverity = '';
+async function reviewHealthRepair(agent, finding) {
+  if (document.getElementById('healthRepair')) return;
+  const modal = el('dialog'); modal.id = 'healthRepair'; modal.setAttribute('aria-labelledby', 'healthRepairTitle');
+  const heading = el('h2', 'Proposer un correctif avec l’IA'); heading.id = 'healthRepairTitle';
+  const context = el('p', `${agent.name} · ${finding.title} · ${finding.file}`);
+  const prompt = el('textarea'); prompt.readOnly = true; prompt.rows = 9; prompt.style.width = '100%'; prompt.setAttribute('aria-label', 'Demande de correctif pour le CLI');
+  const feedback = el('p', 'Revérification du constat sur le disque…'); feedback.id = 'healthRepairFeedback'; feedback.setAttribute('role', 'status');
+  const close = button('Fermer', () => modal.close());
+  const start = button('Demander le correctif au CLI', async () => {
+    if (working || !proposal) return;
+    working = true; start.disabled = true; close.disabled = true; feedback.textContent = 'Revérification et ouverture du CLI…';
+    try {
+      const result = await window.aios.startHealthRepair(agent.path, finding.id, proposal.revision);
+      if (!result.ok) throw Error(result.error);
+      await window.aiosTerminal.open(result.session);
+      if (result.prepared) {
+        start.hidden = true; copy.hidden = false;
+        feedback.textContent = 'Une session existe déjà. Copiez la demande, puis collez et envoyez-la quand le CLI attend votre message, sans saisie en cours. Ne la collez pas dans une invite shell. Aucun texte n’a été envoyé automatiquement.';
+      } else if (result.careWarning) { start.hidden = true; feedback.textContent = `CLI ouvert. ${result.careWarning}`; }
+      else modal.close();
+    } catch (e) { feedback.textContent = e.message; }
+    finally { working = false; start.disabled = false; close.disabled = false; }
+  });
+  start.id = 'healthRepairStart'; start.disabled = true;
+  const copy = button('Copier la demande et revenir au terminal', async () => {
+    if (working || !proposal) return;
+    working = true; copy.disabled = true; close.disabled = true;
+    try {
+      const result = await window.aios.copyHealthRepair(agent.path, finding.id, proposal.revision);
+      if (!result.ok) throw Error(result.error);
+      modal.close();
+    } catch (e) { feedback.textContent = e.message; }
+    finally { working = false; copy.disabled = false; close.disabled = false; }
+  });
+  copy.id = 'healthRepairCopy'; copy.hidden = true;
+  const actions = el('div', undefined, 'settings-actions'); actions.append(close, start, copy);
+  modal.append(heading, context, el('p', 'L’IA préparera une proposition dans le terminal. Vous pourrez la faire appliquer après avoir donné votre accord sur les changements. Cette ouverture n’autorise aucune modification.', 'notice'), prompt, feedback, actions);
+  let proposal = null, working = false;
+  modal.addEventListener('cancel', event => { if (working) event.preventDefault(); });
+  modal.addEventListener('close', () => modal.remove()); document.body.append(modal); modal.showModal();
+  try {
+    const result = await window.aios.previewHealthRepair(agent.path, finding.id);
+    if (!modal.open) return;
+    if (!result.ok) throw Error(result.error);
+    proposal = result.proposal; prompt.value = proposal.message;
+    context.textContent = `${agent.name} · ${proposal.finding.title} · ${proposal.finding.file}`;
+    const canLaunch = !!activeTool() || window.aiosTerminal?.runningSessions?.().some(s => s.directory === agent.path);
+    feedback.textContent = canLaunch ? 'Anomalie toujours confirmée. Vérifiez la demande avant de la transmettre.' : 'Choisissez un CLI disponible dans Réglages pour demander le correctif.'; start.disabled = !canLaunch;
+  } catch (e) { if (modal.open) feedback.textContent = e.message; }
+}
+async function reviewMistakeProposal(item) {
+  if (document.getElementById('mistakeAnalysis')) return;
+  const modal = el('dialog'); modal.id = 'mistakeAnalysis'; modal.setAttribute('aria-labelledby', 'mistakeAnalysisTitle');
+  const heading = el('h2', 'Analyser l’erreur dans le CLI'); heading.id = 'mistakeAnalysisTitle';
+  const context = el('p', `${item.agent.name} · ${item.title}`);
+  const prompt = el('textarea'); prompt.id = 'mistakeAnalysisPrompt'; prompt.readOnly = true; prompt.rows = 9; prompt.style.width = '100%'; prompt.setAttribute('aria-label', 'Demande d’analyse pour le CLI');
+  const feedback = el('p', 'Relecture de l’erreur sur le disque…'); feedback.setAttribute('role', 'status');
+  const close = button('Fermer', () => modal.close());
+  const start = button('Demander l’analyse au CLI', async () => {
+    if (working || !proposal) return;
+    working = true; start.disabled = true; close.disabled = true; feedback.textContent = 'Relecture et ouverture du CLI…';
+    try {
+      const result = await window.aios.startMistakeProposal(item.agent.path, item.sourceId, proposal.revision);
+      if (!result.ok) throw Error(result.error);
+      await window.aiosTerminal.open(result.session);
+      if (result.prepared) {
+        start.hidden = true; copy.hidden = false;
+        feedback.textContent = 'Une session existe déjà. Copiez la demande, puis envoyez-la quand le CLI attend votre message. Aucun texte n’a été envoyé automatiquement.';
+      } else modal.close();
+    } catch (e) { feedback.textContent = e.message; }
+    finally { working = false; start.disabled = false; close.disabled = false; }
+  });
+  start.id = 'mistakeAnalysisStart'; start.disabled = true;
+  const copy = button('Copier la demande et revenir au terminal', async () => {
+    if (working || !proposal) return;
+    working = true; copy.disabled = true; close.disabled = true;
+    try {
+      const result = await window.aios.copyMistakeProposal(item.agent.path, item.sourceId, proposal.revision);
+      if (!result.ok) throw Error(result.error);
+      modal.close();
+    } catch (e) { feedback.textContent = e.message; }
+    finally { working = false; copy.disabled = false; close.disabled = false; }
+  });
+  copy.hidden = true;
+  const actions = el('div', undefined, 'settings-actions'); actions.append(close, start, copy);
+  modal.append(heading, context, el('p', 'L’IA proposera un traitement dans le terminal. Vous pourrez l’écrire dans l’erreur après votre accord. Cette ouverture n’autorise aucune modification.', 'notice'), prompt, feedback, actions);
+  let proposal = null, working = false;
+  modal.addEventListener('cancel', event => { if (working) event.preventDefault(); });
+  modal.addEventListener('close', () => modal.remove()); document.body.append(modal); modal.showModal();
+  try {
+    const result = await window.aios.previewMistakeProposal(item.agent.path, item.sourceId);
+    if (!modal.open) return;
+    if (!result.ok) throw Error(result.error);
+    proposal = result.proposal; prompt.value = proposal.message;
+    const canLaunch = !!activeTool() || window.aiosTerminal?.runningSessions?.().some(s => s.directory === item.agent.path);
+    feedback.textContent = canLaunch ? 'Aucune recommandation écrite. Vérifiez la demande avant de la transmettre.' : 'Choisissez un CLI disponible dans Réglages pour demander l’analyse.';
+    start.disabled = !canLaunch;
+  } catch (e) { if (modal.open) feedback.textContent = e.message; }
+}
+function renderDoctorCare(parent, agent) {
+  const care = snapshot.doctor?.find(a => a.agentPath === agent.path); if (!care) return;
+  const history = el('details', undefined, 'doctor-care');
+  history.append(el('summary', `Dossier de soins · ${care.events.length} événements conservés`));
+  if (care.pendingUpdate) history.append(el('p', `Contrôle après mise à jour en attente de la version ${care.pendingUpdate.target}.`, 'notice'));
+  history.append(el('p', 'Historique local à AIOS. Une demande n’atteste pas de son application. Les accords donnés dans le CLI ne sont pas captés automatiquement.', 'muted'));
+  for (const event of [...care.events].reverse().slice(0, 20)) {
+    const detail = el('details', undefined, 'doctor-event');
+    detail.append(el('summary', `${new Date(event.at).toLocaleString('fr-FR')} · ${event.title}`));
+    if (event.note) detail.append(el('p', event.note));
+    if (event.message) detail.append(el('pre', event.message, 'health-evidence'));
+    if (event.finding) detail.append(el('p', `${event.finding.title} · ${event.finding.file} · ${event.finding.detail}`));
+    if (event.findings) {
+      const confirmed = event.findings.filter(f => f.severity === 'confirmed').length;
+      detail.append(el('p', `Version ${event.version || '?'} · ${event.checks} contrôles · ${confirmed} anomalies confirmées · ${event.findings.length - confirmed} points à examiner.`));
+      for (const finding of event.findings) detail.append(el('p', `${finding.title} · ${finding.file} · ${finding.detail}`, 'muted'));
+      if (!event.findings.length) detail.append(el('p', 'Aucun écart détecté sur ces contrôles ; cela ne certifie pas une migration complète.'));
+    }
+    if (event.personal) {
+      detail.append(el('p', `${event.newFindings?.length || 0} nouveaux constats · ${event.noLongerObserved?.length || 0} constats plus observés. Le périmètre des contrôles peut changer avec la version.`));
+      detail.append(el('p', 'Comparaison des fichiers personnels : une modification demande une relecture, sans prouver une perte de contenu.', 'notice'));
+      for (const file of event.personal) detail.append(el('p', `${file.file} : ${file.status}`));
+    }
+    history.append(detail);
+  }
+  if (window.aios?.recordDoctorAgreement) history.append(button('Consigner une validation donnée dans le CLI', () => {
+    const modal = el('dialog'), title = el('h2', 'Consigner une validation'), text = el('textarea'); modal.id = 'doctorAgreement'; title.id = 'doctorAgreementTitle'; modal.setAttribute('aria-labelledby', title.id); text.rows = 5; text.maxLength = 4000; text.style.width = '100%'; text.setAttribute('aria-label', 'Correctif validé et limites de votre accord');
+    const feedback = el('p'); feedback.setAttribute('role', 'status');
+    const close = button('Annuler', () => modal.close()); let saving = false;
+    const save = button('Enregistrer ma déclaration', async () => {
+      if (saving) return; saving = true; save.disabled = close.disabled = true;
+      try { const result = await window.aios.recordDoctorAgreement(agent.path, text.value); if (!result.ok) throw Error(result.error); modal.close(); await load(); }
+      catch (e) { feedback.textContent = e.message; }
+      finally { saving = false; save.disabled = close.disabled = false; }
+    });
+    modal.append(title, el('p', 'Décrivez le correctif que vous avez validé et les limites de votre accord. Cette déclaration conserve une trace ; elle ne transmet aucune instruction et ne prouve pas une application.'), text, feedback, close, save);
+    modal.addEventListener('cancel', event => { if (saving) event.preventDefault(); }); modal.addEventListener('close', () => modal.remove()); document.body.append(modal); modal.showModal(); text.focus();
+  }, 'doctor-note'));
+  parent.append(history);
+}
+function renderHealth() {
+  const panel = $('planned'); panel.hidden = false; panel.replaceChildren();
+  const report = snapshot.health;
+  if (!report) { panel.append(el('p', 'Bilan indisponible. Actualisez la lecture.', 'notice')); return; }
+  const results = report.agents.filter(a => !selected || a.agentPath === selected);
+  const findings = results.flatMap(a => a.findings);
+  panel.append(el('p', `Lecture seule · ${new Date(report.checkedAt).toLocaleString('fr-FR')}. ${report.scope}`, 'notice'));
+  if (snapshot.doctorError) panel.append(el('p', snapshot.doctorError, 'warning'));
+  if (snapshot.warnings.length) panel.append(el('p', 'Le bilan ne couvre pas les emplacements qui n’ont pas pu être parcourus :', 'warning'), el('pre', snapshot.warnings.join('\n')));
+  const overview = el('div', undefined, 'health-overview');
+  for (const [value, label] of [[results.length, 'Compagnons examinés'], [findings.filter(f => f.severity === 'confirmed').length, 'Anomalies confirmées'], [findings.filter(f => f.severity === 'review').length, 'Points à examiner']]) { const card = el('div', undefined, 'health-stat'); card.append(el('strong', String(value)), el('span', label)); overview.append(card); }
+  panel.append(overview);
+  const filter = el('select'); filter.setAttribute('aria-label', 'Filtrer les constats du bilan');
+  for (const [value, label] of [['', 'Tous les constats'], ['confirmed', 'Anomalies confirmées'], ['review', 'Points à examiner']]) filter.append(new Option(label, value));
+  filter.value = healthSeverity; filter.onchange = () => { healthSeverity = filter.value; renderHealth(); }; panel.append(filter);
+  if (!selected && report.recurring.length) {
+    const recurring = el('section', undefined, 'health-recurring'); recurring.append(el('h2', 'Constats partagés dans le parc'), el('p', 'Ces regroupements comptent des agents distincts, pas seulement des fichiers. Ils ne prouvent ni une cause commune ni un défaut du gabarit. Ils restent affichés indépendamment du filtre.', 'muted'));
+    for (const group of report.recurring) {
+      const details = el('details'); details.append(el('summary', `${group.title} · ${group.agents.length} compagnons · ${group.occurrences} constats`));
+      for (const p of group.agents) { const agent = snapshot.agents.find(a => a.path === p); if (agent) details.append(button(agent.name, () => go('health', agent.path), 'health-agent-link')); }
+      recurring.append(details);
+    }
+    panel.append(recurring);
+  }
+  for (const result of results) {
+    const agent = snapshot.agents.find(a => a.path === result.agentPath); if (!agent) continue;
+    const visible = result.findings.filter(f => !healthSeverity || f.severity === healthSeverity).sort((a, b) => Number(a.severity !== 'confirmed') - Number(b.severity !== 'confirmed'));
+    const section = el('details', undefined, 'health-agent'); section.open = !!selected || visible.some(f => f.severity === 'confirmed');
+    section.append(el('summary', `${agent.name} · ${result.findings.length} constats · ${result.checks} vérifications`), el('p', result.profile, 'muted'));
+    if (!visible.length) section.append(el('p', result.findings.length ? 'Aucun constat pour ce filtre.' : 'Aucun écart détecté sur les contrôles exécutés. Cela ne certifie pas la conformité générale de l’agent.', 'muted'));
+    for (const finding of visible) {
+      const card = el('article', undefined, `health-finding ${finding.severity}`);
+      card.append(el('span', finding.severity === 'confirmed' ? 'ANOMALIE CONFIRMÉE' : 'À EXAMINER', 'label'), el('h3', finding.title), el('p', finding.detail), el('p', `${finding.file} · ligne ${finding.line}`, 'muted'));
+      if (finding.evidence) card.append(el('pre', finding.evidence, 'health-evidence'));
+      card.append(button(agent.texts[finding.file] !== undefined ? 'Consulter la source ↗' : 'Voir le constat ↗', () => {
+        if (agent.texts[finding.file] !== undefined) { source(agent, finding.file, finding.line); return; }
+        sourceRecommendation.replaceChildren(); $('sourceTitle').textContent = finding.title;
+        $('sourcePath').textContent = `${agent.path}/ai-memory/${finding.file} · contrôle du ${new Date(report.checkedAt).toLocaleString('fr-FR')}`;
+        $('sourceText').textContent = `${finding.detail}\n\nExtrait observé (limité à 280 caractères ; ce n’est pas le fichier complet) :\n${finding.evidence || 'Aucun extrait disponible.'}`; $('source').showModal();
+      }, 'skills-source'));
+      if (finding.severity === 'confirmed' && window.aios?.previewHealthRepair) card.append(button('Proposer un correctif avec l’IA', () => reviewHealthRepair(agent, finding), 'health-repair'));
+      section.append(card);
+    }
+    renderDoctorCare(section, agent);
+    panel.append(section);
+  }
+  panel.append(el('p', 'Le diagnostic reste en lecture seule. Pour une anomalie confirmée, demandez une proposition au CLI, puis validez le correctif dans sa session avant application. Actualisez ensuite le Docteur pour vérifier le résultat. L’analyse globale des comportements et les remontées vers le gabarit restent des étapes futures.', 'notice'));
+}
+function renderCoordination(isMissions = false) {
+  const panel = $('planned'); panel.hidden = false; panel.replaceChildren();
+  const graph = snapshot[isMissions ? 'missions' : 'coordination'] || { groups: [], unlinked: snapshot.agents.map(a => a.path) };
+  const sourceFile = isMissions ? 'paire.md' : 'equipe.md';
+  const agentAt = path => snapshot.agents.find(a => a.path === path);
+  panel.append(el('p', isMissions ? 'Les traits montrent les relations de pilotage déclarées dans paire.md. Cliquez sur le pilote ou un agent piloté pour voir les missions encore ouvertes dans leurs dossiers d’échange, et chez qui l’attente se trouve.' : 'Les traits représentent les membres déclarés dans equipe.md, pas une activité ou une délégation en temps réel. Cliquez sur un agent reconnu pour l’inspecter.', 'muted'));
+  for (const group of graph.groups) {
+    const coordinator = agentAt(group.coordinatorPath); if (!coordinator) continue;
+    const section = el('section', undefined, 'coord-group');
+    const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', `${isMissions ? 'Pilotage par' : 'Équipe de'} ${coordinator.name}`), el('span', `${group.members.length} ${isMissions ? 'agents pilotés' : 'membres déclarés'}`, 'muted')); section.append(title);
+    const tree = el('div', undefined, 'coord-tree'); tree.setAttribute('aria-label', isMissions ? `${coordinator.name} pilote les agents suivants` : `${coordinator.name} coordonne les membres suivants`);
+    const parent = button('', () => { if (!isMissions) { go('desktop', coordinator.path); return; } missionSelection = missionSelection === coordinator.path ? '' : coordinator.path; render(); }, 'coord-node coordinator-node');
+    if (isMissions && missionSelection === coordinator.path) parent.classList.add('is-selected');
+    parent.append(el('span', isMissions ? 'PILOTE' : 'COORDINATEUR', 'label'), el('strong', coordinator.name), el('small', isMissions ? 'Pilote →' : 'Coordonne →')); tree.append(parent);
+    const children = el('ul', undefined, 'coord-members');
+    for (const member of group.members) {
+      const row = el('li', undefined, 'coord-member'); const target = agentAt(member.targetPath);
+      const node = target ? button('', () => { if (!isMissions) { go('desktop', target.path); return; } missionSelection = missionSelection === target.path ? '' : target.path; render(); }, 'coord-node') : el('div', undefined, 'coord-node unresolved-node');
+      if (isMissions && target && missionSelection === target.path) node.classList.add('is-selected');
+      if (isMissions) node.append(el('span', 'AGENT PILOTÉ', 'label'));
+      node.append(el('strong', member.name), el('span', target ? target.name : member.project || 'Projet non renseigné', 'muted'));
+      const labels = { unresolved: 'Dossier non identifié dans le périmètre', ambiguous: 'Association ambiguë · à vérifier', self: 'Auto-relation déclarée · à vérifier', 'coordinator-member': 'Membre également coordinateur · à vérifier', 'one-sided': 'Relation déclarée d’un seul côté · à vérifier', conflict: 'Rôles contradictoires entre les deux fichiers · à vérifier' };
+      if (labels[member.status]) node.append(el('small', labels[member.status], 'warning'));
+      else if (member.matchedBy === 'project-name') node.append(el('small', 'Associé par nom de projet', 'muted'));
+      row.append(node); children.append(row);
+    }
+    if (!group.members.length) children.append(el('li', isMissions ? 'Aucun agent piloté reconnu dans ce fichier.' : 'Aucun membre reconnu dans ce fichier.', 'muted'));
+    tree.append(children); section.append(tree);
+    if (isMissions && (missionSelection === coordinator.path || group.members.some(member => member.targetPath === missionSelection))) {
+      const shown = missionSelection === coordinator.path ? group.members : group.members.filter(member => member.targetPath === missionSelection);
+      const detail = el('div', undefined, 'mission-exchanges'); detail.id = 'missionExchanges';
+      const focus = shown.length === 1 ? agentAt(shown[0].targetPath) : null;
+      detail.append(el('h3', focus ? `Missions en cours · ${coordinator.name} et ${focus.name}` : `Missions en cours · ${coordinator.name}`));
+      for (const member of shown) {
+        const target = agentAt(member.targetPath);
+        if (shown.length > 1) detail.append(el('h3', member.name));
+        const exchanges = Array.isArray(member.exchanges) ? member.exchanges : [];
+        if (member.exchangeNote) detail.append(el('p', member.exchangeNote, 'warning'));
+        if (!exchanges.length) detail.append(el('p', 'Aucune mission en cours. Les fichiers rangés dans _clos ne comptent pas.', 'muted'));
+        for (const exchange of exchanges) {
+          const card = el('article', undefined, 'mission-exchange');
+          const who = name => name === 'pilot' ? coordinator.name : (target?.name || member.name);
+          const heading = exchange.id ? `Mission ${exchange.id}` : 'Dépôt sans numéro';
+          card.append(el('h4', exchange.title ? `${heading} · ${exchange.title}` : heading));
+          card.append(el('p', `Dernier dépôt : ${who(exchange.authorSide)}, le ${exchange.atLabel}, ${exchange.kindLabel}.`));
+          card.append(el('p', exchange.waitingFor ? `L’attente est chez ${who(exchange.waitingFor)}.` : exchange.waitingNote, 'mission-waiting'));
+          detail.append(card);
+        }
+      }
+      const fiche = button('Voir la fiche', () => go('desktop', focus ? focus.path : coordinator.path), 'skills-source');
+      detail.append(fiche);
+      section.append(detail);
+    }
+    for (const sourcePath of group.sourcePaths || [coordinator.path]) { const owner = agentAt(sourcePath); if (owner) section.append(button(`Consulter ${sourceFile} · ${owner.name} ↗`, () => source(owner, sourceFile), 'skills-source')); }
+    panel.append(section);
+  }
+  if (!graph.groups.length) panel.append(el('p', `Aucune relation reconnue dans ${sourceFile}. Aucun lien n’est déduit des noms ou des grades des agents.`, 'notice'));
+  if (isMissions && graph.unresolved?.length) {
+    panel.append(el('h2', 'Déclarations à vérifier'));
+    for (const row of graph.unresolved) { const owner = agentAt(row.ownerPath); if (owner) panel.append(button(`${owner.name} · ${row.role} avec ${row.name} · ${row.reason}`, () => source(owner, 'paire.md', row.line), 'wide')); }
+  }
+  if (graph.unlinked.length) {
+    panel.append(el('h2', 'Sans relation identifiée'));
+    panel.append(el('p', isMissions ? 'Ces agents ne figurent dans aucune paire lue. Cela ne prouve pas qu’ils ne sont pas pilotés.' : 'Ces agents ne sont pas reliés par les équipes lues. Cela ne prouve pas qu’ils ne sont pas coordonnés.', 'muted'));
+    const list = el('div', undefined, 'coord-unlinked');
+    graph.unlinked.forEach(path => { const a = agentAt(path); if (a) list.append(button(a.name, () => go('desktop', a.path))); }); panel.append(list);
+  }
+  panel.append(el('p', isMissions ? 'AIOS lit les dossiers handoff. Il n’ouvre, ne répond et ne range aucune mission.' : 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
+}
+function render() {
+  if (companionSettings.open) renderCompanionUpdate();
+  if (!snapshot) return;
+  const agents = snapshot.agents, module = modules.find(m => m.id === view);
+  const visible = agents.filter(a => !selected || a.path === selected);
+  const entries = visible.flatMap(a => a.items.map(item => ({ agent: a, ...item })));
+  $('navigation').replaceChildren();
+  for (const m of modules) {
+    const b = button('', () => go(m.id), `module ${view === m.id ? 'active' : ''}`);
+    b.setAttribute('aria-current', view === m.id ? 'page' : 'false');
+    b.append(el('span', m.icon, 'nav-icon'), el('span', m.name));
+    if (m.future) b.append(el('small', 'À venir')); else if (m.id === 'interventions') b.append(el('small', agents.reduce((n, a) => n + a.items.length, 0), 'nav-count'));
+    $('navigation').append(b);
+  }
+  $('agents').replaceChildren(); $('agentCount').textContent = agents.length;
+  for (const a of agents) {
+    const b = button('', () => go('desktop', a.path), `agent-nav ${selected === a.path ? 'active' : ''}`);
+    b.dataset.agentPath = a.path;
+    const name = el('span', undefined, 'agent-nav-name'); name.append(el('span', a.name, 'agent-nav-label'));
+    b.append(el('span', a.name.slice(0, 1), 'mini-avatar'), name, el('small', a.items.length)); $('agents').append(b);
+  }
+  updateTerminalIndicators();
+  const breadcrumb = $('breadcrumb');
+  breadcrumb.replaceChildren();
+  breadcrumb.setAttribute('role', 'navigation');
+  breadcrumb.setAttribute('aria-label', 'Fil d’Ariane');
+  breadcrumb.append(button('Espace personnel', () => go('desktop'), 'crumb'));
+  const separator = () => { const span = el('span', '/', 'crumb-separator'); span.setAttribute('aria-hidden', 'true'); return span; };
+  breadcrumb.append(separator());
+  if (selected) {
+    breadcrumb.append(button(module.name, () => go(view), 'crumb'), separator());
+    const current = el('span', visible[0]?.name || 'Dossier indisponible', 'crumb-current');
+    current.setAttribute('aria-current', 'page'); breadcrumb.append(current);
+  } else {
+    const current = el('span', module.name, 'crumb-current');
+    current.setAttribute('aria-current', 'page'); breadcrumb.append(current);
+  }
+  $('eyebrow').textContent = module.future ? 'FONCTIONNALITÉ ENVISAGÉE' : selected ? 'COMPAGNON / CONSULTATION' : 'ESPACE DE TRAVAIL';
+  $('heading').textContent = selected ? visible[0]?.name || 'Dossier indisponible' : view === 'desktop' ? 'Bureau des compagnons' : module.name;
+  companionCog.hidden = !selected || !visible[0] || !window.aios?.renameAgent; companionCog.disabled = renamingCompanion;
+  $('subtitle').textContent = module.description || ({ desktop: 'Vos compagnons et les points à suivre, réunis dans un même espace.', interventions: 'Examiner les points déclarés, retrouver le contexte et les preuves.', files: 'Consulter les fichiers originaux, sans les modifier.', settings: 'Le périmètre et les limites de la lecture actuelle.' })[view];
+  if (selected && visible[0]?.folderName) $('subtitle').textContent = `Dossier : ${visible[0].folderName}`;
+  $('pageBadge').textContent = module.future ? 'À venir · non disponible' : ['desktop', 'interventions'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
+  for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings']) $(id).hidden = true;
+  renderInspector(selected ? visible[0] : null);
+  renderAgentActions(selected ? visible[0] : null);
+  renderSchedules(selected ? visible[0] : null);
+  renderSkills(selected ? visible[0] : null);
+  $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
+  if (view === 'coordination') { renderCoordination(); return; }
+  if (view === 'missions') { renderCoordination(true); return; }
+  if (view === 'health') { renderHealth(); return; }
+  if (module.future) {
+    $('planned').hidden = false; $('planned').replaceChildren();
+    const banner = el('div', undefined, 'future-banner'); banner.append(el('span', '◇', 'future-icon'), el('h2', 'Un emplacement prévu pour la suite'), el('p', 'Cet écran décrit le périmètre proposé. Aucune de ces actions n’est développée ou exécutée.')); $('planned').append(banner);
+    const cards = el('div', undefined, 'future-grid');
+    module.features.forEach(([title, detail], index) => { const card = el('article', undefined, 'future-card'); card.append(el('span', `0${index + 1}`, 'label'), el('h3', title), el('p', detail), el('span', 'À venir', 'badge')); cards.append(card); });
+    $('planned').append(cards); return;
+  }
+  if (view === 'settings') {
+    renderSettings(); return;
+  }
+  if (view === 'desktop') {
+    $('stats').hidden = false; $('stats').replaceChildren();
+    for (const [count, label, detail, category] of [[visible.length, 'Compagnons', 'Dossiers détectés'], [entries.filter(i => matchesKind(i, 'pending:decisions')).length, 'Décisions explicites', 'En attente de votre accord', 'pending:decisions'], [entries.filter(i => matchesKind(i, 'pending:errors')).length, 'Erreurs ouvertes', 'À examiner dans leur contexte', 'pending:errors'], [entries.filter(i => matchesKind(i, 'pending:prevention')).length, 'Suivis de prévention', 'Corrigés, preuve à compléter', 'pending:prevention']]) {
+      const card = category ? button('', () => openPending(category), 'stat stat-link') : el('div', undefined, 'stat');
+      if (category) { card.dataset.pendingCategory = category; card.setAttribute('aria-label', `${label} : ${count} · afficher la liste en attente`); card.title = 'Afficher la liste en attente'; }
+      card.append(el('span', label), el('strong', count), el('small', detail + (category ? ' · Voir ↗' : ''))); $('stats').append(card);
+    }
+    if (!selected) {
+      $('overview').hidden = false; $('overview').replaceChildren();
+      const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', 'Compagnons'), el('span', 'Dossiers locaux', 'muted'));
+      if (window.aios?.createCompanion) { const create = button('Nouveau compagnon', openCompanionCreate, 'primary'); create.id = 'newCompanion'; title.append(create); }
+      $('overview').append(title);
+      const grid = el('div', undefined, 'agent-grid');
+      for (const a of agents) {
+        const card = el('article', undefined, 'agent-card');
+        const inspect = button('', () => go('desktop', a.path), 'agent-open');
+        const top = el('div', undefined, 'agent-card-top'); top.append(el('span', a.name.slice(0, 2).toUpperCase(), 'avatar'), el('span', a.issues.length ? 'Lecture partielle' : 'Sources lisibles', a.issues.length ? 'state warning' : 'state'));
+        inspect.append(top, el('h3', a.name), el('p', `${a.items.length} points extraits · ${Object.keys(a.texts).length} fichiers`), el('span', 'Inspecter le compagnon ↗', 'card-link'));
+        if (a.folderName && a.folderName !== a.name) inspect.append(el('small', `Dossier : ${a.folderName}`, 'muted'));
+        card.append(inspect);
+        const version = button(a.version ? `Compagnon ${a.version}` : 'Version non renseignée', () => source(a, 'VERSION.md'), 'version-label');
+        version.title = 'Version déclarée dans ai-memory/VERSION.md'; card.append(version);
+        appendUpdateProgress(card, a);
+        const skillButton = button('', () => go('desktop', a.path), 'skills-summary');
+        skillButton.append(el('span', a.competencies?.length ? `Compétences · ${a.competencies.length}` : 'Compétences', 'skills-label'), el('span', skillsSummary(a)));
+        skillButton.title = 'Consulter les grades par compétence'; card.append(skillButton);
+        if (a.updateStatus === 'available' && !updateProgress.has(a.path)) {
+          const update = button('Mettre à jour ↗', () => launchCompanionUpdate(a), 'update-companion');
+          update.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion || !activeTool();
+          update.title = window.aios?.updateCompanion ? activeTool() ? `Ouvrir ${activeTool().name} pour vérifier et préparer la mise à jour ; accord demandé avant écriture.` : 'Choisissez un CLI disponible dans Réglages.' : 'Disponible dans l’application de bureau mise à jour';
+          card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'), update, el('small', `${activeTool()?.name || 'CLI à choisir dans Réglages'} · accord avant écriture`, 'update-hint'));
+        } else if (a.updateStatus === 'available') {
+          card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'));
+        } else {
+          card.append(el('p', updateStatusLabels[a.updateStatus] || updateStatusLabels.unverified, 'update-state'));
+        }
+        const message = updateMessages.get(a.path);
+        if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); card.append(note); }
+        grid.append(card);
+      }
+      if (!agents.length) grid.append(el('p', 'Aucun dossier compatible détecté. Consultez Réglages pour voir les répertoires parcourus.'));
+      $('overview').append(grid);
+    }
+  }
+  if (view === 'files' || selected) {
+    $('details').hidden = false; $('details').replaceChildren();
+    const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', 'Fichiers des compagnons'), el('span', 'Sources originales · lecture seule', 'muted')); $('details').append(title);
+    for (const a of visible) {
+      const d = el('details', undefined, 'source-folder'); d.open = !!selected;
+      d.append(el('summary', `${a.name} · ${Object.keys(a.texts).length} fichiers`), el('p', a.path, 'path')); fileButtons(a, d);
+      if (a.issues.length) d.append(el('pre', a.issues.join('\n'), 'warning')); $('details').append(d);
+    }
+    if (view === 'files') return;
+  }
+  syncInterventionAgentFilter(agents);
+  $('listPanel').hidden = false;
+  $('listTitle').textContent = view === 'desktop' && !selected ? 'Points à suivre' : 'Interventions et suivis';
+  $('items').replaceChildren();
+  const filtered = entries.filter(i => (view !== 'interventions' || !interventionAgent || i.agent.path === interventionAgent) && matchesKind(i, kind) && `${i.agent.name} ${i.agent.folderName || ''} ${i.title} ${i.detail}`.toLocaleLowerCase('fr').includes(query));
+  filtered.sort((a, b) => Number(/Décision|Erreur ouverte|Autorisation/.test(b.kind)) - Number(/Décision|Erreur ouverte|Autorisation/.test(a.kind)));
+  $('itemCount').textContent = filtered.length;
+  for (const item of filtered) {
+    const wrapper = el('article', undefined, 'decision-item');
+    const row = button('', () => source(item.agent, item.file, item.line), 'item');
+    row.append(el('span', /Erreur ouverte/.test(item.kind) ? '!' : /Décision/.test(item.kind) ? '?' : '·', `item-symbol ${/Erreur ouverte/.test(item.kind) ? 'error' : ''}`));
+    const text = el('div', undefined, 'item-text'); text.append(el('h3', item.title), el('p', `${item.agent.name} · ${item.detail}`));
+    row.append(text, el('span', item.kind, 'badge'), el('span', item.date || '—', 'item-date'), el('span', '↗', 'source-arrow')); wrapper.append(row);
+    if (item.kind === 'Décision' || item.decisionKey) {
+      const actions = el('div', undefined, 'recommendation');
+      const recommendation = el('p', undefined, item.recommendation ? '' : 'muted');
+      recommendation.append(el('strong', 'Recommandation : '), el('span', item.recommendation || 'Non renseignée dans le fichier.'));
+      actions.append(recommendation, button(`Source : ${item.file} · point ${item.sourceId || 'non renseigné'} · ligne ${item.line}`, () => source(item.agent, item.file, item.line), 'skills-source recommendation-source'));
+      if (item.agreementScope) actions.append(el('p', `Précision complémentaire : ${item.agreementScope}`, 'muted'));
+      if (item.acceptance) {
+        actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString('fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
+        actions.append(button('Voir l’accord enregistré', () => {
+          sourceRecommendation.replaceChildren();
+          $('sourceTitle').textContent = 'Accord enregistré'; $('sourcePath').textContent = `${item.agent.path}/ai-memory/${item.acceptance.receiptFile}`;
+          $('sourceText').textContent = JSON.stringify(item.acceptance, null, 2); $('source').showModal();
+        }, 'skills-source'));
+        if (window.aios?.transmitDecision) actions.append(button('Transmettre l’accord au terminal', () => reviewRecommendation(item), 'transmit-decision'));
+        if (decisionTransmissionMessages.has(item.decisionKey)) actions.append(el('p', decisionTransmissionMessages.get(item.decisionKey), 'decision-transmission-status'));
+      }
+      else if (item.recommendation && !item.acceptanceReason && window.aios?.acceptDecision) actions.append(button(window.aios.transmitDecision ? 'Accepter et transmettre au terminal' : 'Accepter la recommandation', () => reviewRecommendation(item), 'accept-recommendation'));
+      else if (item.acceptanceReason) actions.append(el('p', item.acceptanceReason, 'muted'));
+      else if (!window.aios?.acceptDecision) actions.append(el('p', 'Acceptation disponible dans l’application de bureau.', 'muted'));
+      if (mistakeNeedsAnalysis(item)) actions.append(button('Analyser dans le CLI', () => reviewMistakeProposal(item), 'mistake-analysis'));
+      if (!item.acceptance && item.decisionIdentified && window.aios?.prepareDecisionReply) actions.append(button('Préparer une réponse au terminal', () => prepareDecisionResponse(item), 'prepare-decision-reply'));
+      if (replyFeedback.has(item.decisionKey)) actions.append(el('p', replyFeedback.get(item.decisionKey), 'warning'));
+      wrapper.append(actions);
+    } else if (mistakeNeedsAnalysis(item) && window.aios?.previewMistakeProposal) {
+      const actions = el('div', undefined, 'recommendation');
+      actions.append(button('Analyser dans le CLI', () => reviewMistakeProposal(item), 'mistake-analysis'));
+      wrapper.append(actions);
+    }
+    $('items').append(wrapper);
+  }
+  if (!filtered.length) $('items').append(el('p', 'Aucun point extrait pour cette sélection. Les fichiers sources restent consultables ; du texte libre peut contenir d’autres demandes.', 'empty'));
+}
+async function load(forceRelease = false) {
+  if (busy) return; busy = true; $('refresh').disabled = true;
+  try {
+    let next;
+    if (window.aios) next = await window.aios.snapshot(forceRelease === true);
+    else { const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status); next = await response.json(); }
+    const progressChanged = reconcileUpdateProgress(next.agents);
+    const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
+    window.aiosTerminal?.setDecisions?.(snapshot.agents);
+    if (window.aiosTerminal?.renameAgent) for (const agent of snapshot.agents) window.aiosTerminal.renameAgent(agent.path, agent.name);
+    if (changed) {
+      const old = kind; $('kind').replaceChildren(new Option('Tous les types', ''));
+      const pendingGroup = el('optgroup'); pendingGroup.label = 'En attente';
+      for (const [value, label] of pendingCategories) pendingGroup.append(new Option(label, value)); $('kind').append(pendingGroup);
+      for (const k of [...new Set(snapshot.agents.flatMap(a => a.items.map(i => i.kind)))].sort()) $('kind').append(new Option(k, k));
+      $('kind').value = old; kind = $('kind').value; render();
+    }
+    $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString('fr-FR')} · toutes les 15 s`;
+  } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
+  finally { busy = false; $('refresh').disabled = false; }
+}
+$('refresh').onclick = () => load(true); $('close').onclick = () => $('source').close();
+$('decisionReview').addEventListener('close', () => { decisionReviewId++; });
+$('decisionCancel').onclick = () => $('decisionReview').close();
+$('search').oninput = e => { query = e.target.value.toLocaleLowerCase('fr'); render(); };
+$('kind').onchange = e => { kind = e.target.value; render(); };
+$('companion').onchange = e => {
+  interventionAgent = e.target.value;
+  if (view === 'interventions' && selected && selected !== interventionAgent) go('interventions', interventionAgent);
+  else render();
+};
+if (window.aios?.acceptDecision) {
+  document.querySelector('.readonly').textContent = '◉ Consultation · accords explicites';
+  document.querySelector('.sidebar-bottom small').textContent = 'Accords sur confirmation uniquement';
+}
+window.addEventListener('aios-terminal-sessions-changed', updateTerminalIndicators);
+load(); setInterval(load, 15000);

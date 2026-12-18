@@ -1,0 +1,52 @@
+// Essai de bout en bout dans Chromium : un compagnon de test, un faux CLI Claude, l'app construite.
+import { mkdtemp, mkdir, writeFile, chmod, readdir, readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+const home = await mkdtemp(path.join(os.tmpdir(), 'aios-home-'));
+const bin = path.join(home, 'bin'), root = path.join(home, 'Claude'), agent = path.join(root, 'Alice'), memory = path.join(agent, 'ai-memory');
+await mkdir(bin, { recursive: true }); await mkdir(memory, { recursive: true });
+await writeFile(path.join(bin, 'claude'), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi\necho "FAUX-CLAUDE pret dans $(pwd)"\nwhile read line; do echo "recu: $line"; done\n');
+await chmod(path.join(bin, 'claude'), 0o755);
+await writeFile(path.join(memory, 'VERSION.md'), '# Version\nVersion courante : 0.42.0\n[fin de VERSION.md]\n');
+await writeFile(path.join(memory, 'operational-state.md'), '# État\n## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 7 | Faut-il publier la note ? | Opérateur | décision | 01/12/2026 | Publier vendredi : relecture faite. |\n');
+for (const f of ['capabilities.md', 'mistakes.md', 'learned-rules.md', 'objectives.md']) await writeFile(path.join(memory, f), `# ${f}\n`);
+process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env.AIOS_TEST_HOME = home;
+process.env.SHELL = '/bin/sh';
+
+const { page, browser, server, errors } = await import('./emulate.mjs');
+const step = async (label, fn) => { try { await fn(); console.log('ok   ', label); } catch (e) { console.log('ÉCHEC', label, '-', e.message.split('\n')[0]); process.exitCode = 1; } };
+await step('interface chargée et compagnon listé', () => page.waitForSelector('.agent-card', { timeout: 20000 }));
+await step('aucun écran d’accueil restant', async () => { if (await page.locator('#aios-gate').isVisible()) throw Error('écran visible'); });
+const shot = process.argv[2];
+if (shot) await page.screenshot({ path: shot });
+await step('décision en attente lue', async () => { const t = await page.textContent('body'); if (!t.includes('Faut-il publier la note')) throw Error('décision absente'); });
+await step('CLI Claude détecté', async () => { const tools = await page.evaluate(async () => (await window.aios.snapshot()).tools); if (!tools.find(t => t.id === 'claude')?.available) throw Error(JSON.stringify(tools)); });
+await step('accord enregistré (reçu JSON écrit)', async () => {
+  const data = await page.evaluate(() => window.aios.snapshot());
+  const item = data.agents[0].items?.find?.(i => i.decisionKey) || data.items?.find(i => i.decisionKey);
+  if (!item) throw Error('aucun élément acceptable');
+  const r = await page.evaluate(([d, k, v]) => window.aios.acceptDecision(d, k, v), [data.agents[0].path, item.decisionKey, item.revision]);
+  if (!r.ok) throw Error(r.error);
+  const files = await readdir(path.join(memory, 'decisions-operateur-aios'));
+  const receipt = JSON.parse(await readFile(path.join(memory, 'decisions-operateur-aios', files[0]), 'utf8'));
+  if (receipt.recordedBy !== 'AIOS' || receipt.source.sha256 !== item.revision) throw Error('reçu inattendu');
+});
+await step('terminal ouvert sur le compagnon', async () => {
+  const data = await page.evaluate(() => window.aios.snapshot());
+  const r = await page.evaluate(d => window.aios.openClaude(d), data.agents[0].path);
+  if (!r.ok) throw Error(r.error);
+  for (let i = 0; i < 50; i++) { const s = await page.evaluate(id => window.aios.terminalState(id), r.session.id); if (s.output.includes('FAUX-CLAUDE pret') || (s.output && s.directory === agent)) return; /* le shell de connexion peut préférer le vrai CLI installé */ await page.waitForTimeout(100); }
+  throw Error('sortie du CLI absente : ' + JSON.stringify(await page.evaluate(id => window.aios.terminalState(id), r.session.id)));
+});
+await step('sélecteur de dossier', async () => {
+  const p = page.evaluate(() => window.aios.chooseDirectory());
+  await page.waitForSelector('.aios-picker-list button');
+  await page.click('.aios-picker-list button:has-text("Claude")');
+  await page.waitForFunction(() => document.querySelector('.aios-picker input').value.endsWith('Claude'));
+  await page.click('[data-ok]');
+  const picked = await p; if (picked[0] !== root) throw Error(JSON.stringify(picked));
+});
+if (errors.length) { console.log('Erreurs de page :', errors); process.exitCode = 1; }
+await browser.close(); server.close();

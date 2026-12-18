@@ -6,8 +6,8 @@ const outputs = await packager({
   dir: '.', out: `dist/v${version}`, name: 'Compagnon-AIOS', platform: 'win32', arch: 'x64',
   overwrite: false, prune: true,
   asar: { unpack: '**/node_modules/node-pty/**' },
-  ignore: [/^\/(?:\.git|\.local|dist|docs|scripts)(?:\/|$)/, /^\/config\.local\.json$/, /^\/.*\.log$/, /^\/.*\.test\.mjs$/],
-  executableName: 'Compagnon-AIOS', appVersion: version,
+  ignore: [/^\/(?:\.git|\.local|dist|docs|scripts|app-claude|assets)(?:\/|$)/, /^\/config\.local\.json$/, /^\/.*\.log$/, /^\/.*\.test\.mjs$/],
+  executableName: 'Compagnon-AIOS', appVersion: version, icon: 'assets/compagnon-aios.ico',
   win32metadata: { ProductName: 'Compagnon AIOS', FileDescription: 'Supervision locale en lecture seule' }
 });
 console.log(outputs.join('\n'));

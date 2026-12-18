@@ -1,0 +1,18 @@
+/* Écrans propres à l'app Claude : accueil/autorisation, sélecteur de dossier, avis de mise à jour. */
+#aios-gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--bg);padding:24px}
+#aios-gate>div{max-width:520px;padding:30px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+#aios-gate h1{font-size:24px;margin:0 0 12px}
+#aios-gate p{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 20px}
+#aios-gate button{font-size:13px;margin-right:8px;background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+.aios-picker{width:min(640px,94vw)}
+.aios-picker-path{display:flex;gap:8px;margin:18px 0 10px}
+.aios-picker-path input{flex:1;width:auto;font-size:12px;font-family:Consolas,monospace}
+.aios-picker-list{height:min(50vh,380px);overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--bg)}
+.aios-picker-list button{display:block;width:100%;text-align:left;border-color:transparent;font-size:12px;padding:7px 9px}
+.aios-picker-list .muted{padding:10px}
+.aios-picker-error{color:var(--red);font-size:11px;min-height:16px;margin:8px 0}
+.aios-picker-actions{display:flex;justify-content:flex-end;gap:8px}
+.aios-picker-actions .primary{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+.aios-update{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);z-index:40;display:flex;gap:10px;align-items:center;max-width:min(860px,94vw);padding:10px 12px 10px 16px;border:1px solid var(--accent);border-radius:8px;background:var(--panel);box-shadow:0 10px 40px #0006;font-size:12px}
+.aios-update span{flex:1}
+.aios-update button{font-size:11px;white-space:nowrap}
