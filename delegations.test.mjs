@@ -7,9 +7,9 @@ const capabilities = `# capabilities.md
 
 ## Délégations : ce que <OPÉRATEUR> accorde d'avance
 
-| Délégation | Seuil | Ce que l'agent fait seul | État |
-|---|---|---|---|
-| Intégration | 5 dépôts consécutifs intégrés sans correction, les autres conditions remplies | Ouvre la capacité | active |
+| Délégation | Seuil | Ce que l'agent fait seul | État | Où en est |
+|---|---|---|---|---|
+| Intégration | 5 dépôts consécutifs intégrés sans correction, les autres conditions remplies | Ouvre la capacité | active | 3 sur 5 · 18/12/2026 |
 | Tri de volume | Un fichier de mémoire à +100 % de son plafond | Sort ce qui sort sur accord | retirée |
 
 ## Registre
@@ -22,6 +22,7 @@ test('les délégations se lisent avec leur état et le nombre du seuil', () => 
   const list = parseDelegations(capabilities);
   assert.deepEqual(list.map(d => [d.name, d.state, d.value, d.unit]), [['Intégration', 'active', 5, 'dépôts'], ['Tri de volume', 'retirée', 100, '%']]);
   assert.equal(parse({ 'capabilities.md': capabilities }).delegations.length, 2);
+  assert.equal(list[0].noted, '3 sur 5 · 18/12/2026'); assert.equal(list[1].noted, '');
   assert.deepEqual(parseDelegations('# rien'), []);
 });
 
