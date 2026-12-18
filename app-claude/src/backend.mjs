@@ -18,6 +18,7 @@ import { decisionMessage } from '../../decision-delivery.mjs';
 import { createTransmissions, createTerminalEngine } from '../../transmissions.mjs';
 import { prepareHealthRepair } from '../../health-repair.mjs';
 import { prepareMistakeProposal } from '../../mistake-proposal.mjs';
+import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
 import { host } from './host.js';
 import { curlFetch, downloadTemplate } from './network.js';
 import { posixCommand, posixToolDetector } from './posix.js';
@@ -79,9 +80,14 @@ export async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
         if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-        if (!['session', 'update', 'create'].includes(mode)) throw Error('Action non reconnue.');
+        if (!['session', 'update', 'create', 'delegation'].includes(mode)) throw Error('Action non reconnue.');
         const agent = knownAgents.get(path.resolve(directory).toLowerCase());
         if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
+        let delegationText = '';
+        if (mode === 'delegation') {
+          if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
+          delegationText = delegationPrompt(parseDelegations(await readFile(path.join(agent.path, 'ai-memory', 'capabilities.md'), 'utf8')), createdVersion);
+        }
         if (mode === 'update') {
           const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
           const release = await checkRelease();
@@ -89,7 +95,7 @@ export async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider();
-        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : '';
+        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : mode === 'delegation' ? delegationText : '';
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -137,6 +143,7 @@ export async function createBackend({ copyText }) {
     openClaude: directory => openClaude(directory),
     startNewCompanion: (directory, version) => openClaude(directory, 'create', version),
     updateCompanion: directory => openClaude(directory, 'update'),
+    changeDelegation: (directory, change) => openClaude(directory, 'delegation', change),
     createCompanion: async (selectedRoot, folderName, displayName) => {
       if (creatingCompanion) return { ok: false, error: 'Une création est déjà en cours.' };
       creatingCompanion = true;

@@ -6,6 +6,7 @@ import { findReceipt, readReceipts } from './decision-receipts.mjs';
 import { isRealDirectory } from './directory-entries.mjs';
 import { buildHealthReport } from './health.mjs';
 import { attachMissionExchanges } from './missions-exchange.mjs';
+import { parseDelegations } from './delegations.mjs';
 
 export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md'];
 const clean = s => s.replace(/[*`]/g, '').trim();
@@ -87,7 +88,8 @@ export function parse(memory) {
   });
   const members = tables(memory['equipe.md'] || '').filter(row => /^Les membres$/i.test(row.section) && row.values.Membre && !/<.*>/.test(row.values.Membre)).map(row => ({ name: row.values.Membre, project: row.values.Projet || '', report: row.values.Rapport || '', line: row.line }));
   const pairs = tables(memory['paire.md'] || '').filter(row => /^Mes paires$/i.test(row.section) && row.values['Collègue'] && !/<.*>/.test(row.values['Collègue'])).map(row => ({ name: row.values['Collègue'], project: row.values['Son projet'] || '', role: row.values['Mon rôle']?.toLowerCase() || '', worksite: row.values.Chantier || '', line: row.line }));
-  return { items, grades, competencies, pairs, version: parseVersion(memory['VERSION.md']), team: Object.hasOwn(memory, 'equipe.md') ? { members } : null };
+  const delegations = parseDelegations(memory['capabilities.md'] || '');
+  return { items, grades, competencies, delegations, pairs, version: parseVersion(memory['VERSION.md']), team: Object.hasOwn(memory, 'equipe.md') ? { members } : null };
 }
 
 const normalized = value => value.normalize('NFKC').replace(/\\/g, '/').replace(/\s+/gu, ' ').trim().toLowerCase();

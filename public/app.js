@@ -87,7 +87,8 @@ const companionSave = button('Enregistrer', () => {}); companionSave.type = 'sub
 companionButtons.append(companionCancel, companionReset, companionSave);
 companionForm.append(companionTitle, companionLabel, companionName, companionFolder, el('p', 'Ce nom est propre à AIOS. Le dossier, les fichiers et les instructions du compagnon restent inchangés.', 'muted'), companionFeedback, companionButtons);
 const companionUpdate = el('section'); companionUpdate.id = 'companionUpdate';
-companionSettings.append(companionForm, companionUpdate); document.body.append(companionSettings);
+const companionDelegations = el('section'); companionDelegations.id = 'companionDelegations';
+companionSettings.append(companionForm, companionUpdate, companionDelegations); document.body.append(companionSettings);
 const freshCompanions = new Map();
 const companionCreate = el('dialog'); companionCreate.id = 'companionCreate'; companionCreate.setAttribute('aria-labelledby', 'companionCreateTitle');
 const companionCreateTitle = el('h2', 'Nouveau compagnon'); companionCreateTitle.id = 'companionCreateTitle';
@@ -195,6 +196,7 @@ async function saveCompanionName(value) {
 }
 const updateStatusLabels = { current: 'À jour', ahead: 'Version supérieure à la dernière publiée', 'unknown-version': 'Version installée à vérifier', unverified: 'Vérification GitHub indisponible' };
 function renderCompanionUpdate() {
+  renderCompanionDelegations();
   const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
   companionUpdate.replaceChildren(); if (!agent) return;
   companionUpdate.append(el('h3', 'Mise à jour du compagnon'), el('p', agent.version ? `Version installée : ${agent.version}` : 'Version installée non renseignée.', 'muted'));
@@ -212,6 +214,52 @@ function renderCompanionUpdate() {
   else companionUpdate.append(el('p', updateStatusLabels[agent.updateStatus] || updateStatusLabels.unverified, 'update-state'));
   const message = updateMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionUpdate.append(note); }
+}
+const delegationMessages = new Map();
+let changingDelegation = false;
+function renderCompanionDelegations() {
+  const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
+  companionDelegations.replaceChildren(); if (!agent) return;
+  const list = agent.delegations || [];
+  companionDelegations.append(el('h3', 'Délégations'));
+  if (!list.length) { companionDelegations.append(el('p', 'Aucune délégation dans capabilities.md. Elles arrivent avec la version 0.46.0 du gabarit.', 'muted')); return; }
+  companionDelegations.append(el('p', 'Décisions que l’agent prend seul au démarrage, puis annonce. AIOS n’écrit rien : chaque changement ouvre le terminal et demande à l’agent de modifier sa ligne.', 'muted'));
+  const running = !!window.aiosTerminal?.runningSessions?.().some(s => samePath(s.directory, agent.path));
+  const canSend = !!window.aios?.changeDelegation && !!activeTool() && !running && !changingDelegation;
+  for (const d of list) {
+    const row = el('div', undefined, 'delegation-row'); row.dataset.delegation = d.name;
+    const head = el('div', undefined, 'delegation-head');
+    const state = el('span', d.state === 'active' ? 'Active' : d.state === 'retirée' ? 'Retirée' : 'État non reconnu', `delegation-state ${d.state === 'active' ? 'is-active' : ''}`);
+    head.append(el('strong', d.name), state); row.append(head, el('p', d.threshold || 'Seuil non renseigné', 'delegation-threshold'));
+    const actions = el('div', undefined, 'delegation-actions');
+    const toggle = button(d.state === 'active' ? 'Retirer' : 'Activer', () => sendDelegation(agent, { name: d.name, action: d.state === 'active' ? 'retire' : 'activate' }));
+    toggle.type = 'button'; toggle.disabled = !canSend || !['active', 'retirée'].includes(d.state); actions.append(toggle);
+    if (d.value !== null) {
+      const input = el('input'); input.type = 'number'; input.min = d.unit === '%' ? '10' : '1'; input.max = d.unit === '%' ? '1000' : '100'; input.step = '1'; input.value = String(d.value);
+      input.setAttribute('aria-label', `Nouveau seuil pour ${d.name}${d.unit ? ` (${d.unit})` : ''}`); input.className = 'delegation-value';
+      const change = button('Changer le seuil', () => sendDelegation(agent, { name: d.name, action: 'threshold', value: Number(input.value) }));
+      change.type = 'button'; change.disabled = !canSend;
+      actions.append(input, el('span', d.unit, 'muted'), change);
+    }
+    row.append(actions); companionDelegations.append(row);
+  }
+  if (running) companionDelegations.append(el('p', 'Un terminal est ouvert pour ce compagnon : arrêtez-le pour envoyer une demande.', 'update-hint'));
+  else if (!window.aios?.changeDelegation) companionDelegations.append(el('p', 'Disponible dans l’application de bureau et dans l’app Claude.', 'muted'));
+  else if (!activeTool()) companionDelegations.append(el('p', 'Choisissez un CLI disponible dans Réglages.', 'muted'));
+  const message = delegationMessages.get(agent.path);
+  if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionDelegations.append(note); }
+}
+async function sendDelegation(agent, change) {
+  if (changingDelegation) return;
+  changingDelegation = true; delegationMessages.delete(agent.path); renderCompanionDelegations();
+  try {
+    const result = await window.aios.changeDelegation(agent.path, change);
+    if (!result.ok) throw Error(result.error);
+    await window.aiosTerminal.open(result.session);
+    delegationMessages.set(agent.path, { error: false, text: 'Demande envoyée dans le terminal. L’agent montre la ligne avant et après ; actualisez ensuite.' });
+    companionSettings.close();
+  } catch (e) { delegationMessages.set(agent.path, { error: true, text: e.message }); }
+  finally { changingDelegation = false; if (companionSettings.open) renderCompanionDelegations(); }
 }
 async function launchCompanionUpdate(agent) {
   if (updatingAgent || launchingAgent || renamingCompanion) return false;
