@@ -73,7 +73,7 @@
   function lampLight(i) {
     const [gx, gy] = deskOf(i);
     const [fx, fy] = p(gx + 1.2, gy + 1.3), [dx, dy] = p(gx + 1.0, gy + 0.5, 33), [lx, ly] = p(gx + 0.13, gy + 0.17, 72);
-    return `<ellipse cx="${fx}" cy="${fy}" rx="46" ry="20" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${dx}" cy="${dy}" rx="30" ry="13" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${lx}" cy="${ly + 8}" rx="9" ry="3" fill="#e9c98a" class="office-bulb"/>`;
+    return `<g data-lamp="${i}"><ellipse cx="${fx}" cy="${fy}" rx="46" ry="20" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${dx}" cy="${dy}" rx="30" ry="13" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${lx}" cy="${ly + 8}" rx="9" ry="3" fill="#e9c98a" class="office-bulb"/></g>`;
   }
   function background(count) {
     const D = depthFor(rowsFor(count)), L = D - 11;
@@ -253,6 +253,8 @@
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
       f.ask.hidden = a.state !== 'dec';
       f.talk.hidden = !(a.state === 'rest' && !players.includes(a.key) && scene.talking.has(a.key));
+      // Bureau vide (compagnon au repos, au salon ou au baby-foot) : lampe éteinte.
+      scene.bg.querySelector(`[data-lamp="${i}"]`)?.setAttribute('display', a.state === 'rest' ? 'none' : 'inline');
       const deskNode = scene.bg.querySelector(`[data-desk="${i}"]`);
       if (deskNode) {
         deskNode.querySelector('.office-screen').setAttribute('fill', a.state === 'work' ? '#1d2418' : a.state === 'dec' ? '#2a2418' : '#101317');
