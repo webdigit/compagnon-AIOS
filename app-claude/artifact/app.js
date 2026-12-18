@@ -534,7 +534,7 @@ let healthSeverity = '';
 async function reviewHealthRepair(agent, finding) {
   if (document.getElementById('healthRepair')) return;
   const modal = el('dialog'); modal.id = 'healthRepair'; modal.setAttribute('aria-labelledby', 'healthRepairTitle');
-  const heading = el('h2', 'Proposer un correctif avec l’IA'); heading.id = 'healthRepairTitle';
+  const heading = el('h2', finding.rule === 'RECOMMENDATION_MISSING' ? 'Demander sa recommandation à l’agent' : 'Proposer un correctif avec l’IA'); heading.id = 'healthRepairTitle';
   const context = el('p', `${agent.name} · ${finding.title} · ${finding.file}`);
   const prompt = el('textarea'); prompt.readOnly = true; prompt.rows = 9; prompt.style.width = '100%'; prompt.setAttribute('aria-label', 'Demande de correctif pour le CLI');
   const feedback = el('p', 'Revérification du constat sur le disque…'); feedback.id = 'healthRepairFeedback'; feedback.setAttribute('role', 'status');
@@ -633,9 +633,9 @@ async function reviewMistakeProposal(item) {
 function renderDoctorCare(parent, agent) {
   const care = snapshot.doctor?.find(a => a.agentPath === agent.path); if (!care) return;
   const history = el('details', undefined, 'doctor-care');
-  history.append(el('summary', `Dossier de soins · ${care.events.length} événements conservés`));
+  history.append(el('summary', `Historique du Docteur · ${care.events.length} événements`));
   if (care.pendingUpdate) history.append(el('p', `Contrôle après mise à jour en attente de la version ${care.pendingUpdate.target}.`, 'notice'));
-  history.append(el('p', 'Historique local à AIOS. Une demande n’atteste pas de son application. Les accords donnés dans le CLI ne sont pas captés automatiquement.', 'muted'));
+  history.append(el('p', 'Les contrôles passés et les réparations demandées pour ce compagnon, pour suivre son évolution. Rien à faire ici.', 'muted'));
   for (const event of [...care.events].reverse().slice(0, 20)) {
     const detail = el('details', undefined, 'doctor-event');
     detail.append(el('summary', `${new Date(event.at).toLocaleString('fr-FR')} · ${event.title}`));
@@ -644,10 +644,9 @@ function renderDoctorCare(parent, agent) {
     if (event.finding) detail.append(el('p', `${event.finding.title} · ${event.finding.file} · ${event.finding.detail}`));
     if (event.findings) {
       const confirmed = event.findings.filter(f => f.severity === 'confirmed').length;
-      detail.append(el('p', `Version ${event.version || '?'} · ${event.checks} contrôles · ${confirmed} anomalies confirmées · ${event.findings.length - confirmed} points à examiner.`));
+      detail.append(el('p', event.findings.length ? `${confirmed} à régler · ${event.findings.length - confirmed} à regarder (version ${event.version || '?'}, ${event.checks} vérifications).` : `Tout allait bien (version ${event.version || '?'}, ${event.checks} vérifications).`));
       for (const finding of event.findings) detail.append(el('p', `${finding.title} · ${finding.file} · ${finding.detail}`, 'muted'));
-      if (!event.findings.length) detail.append(el('p', 'Aucun écart détecté sur ces contrôles ; cela ne certifie pas une migration complète.'));
-    }
+          }
     if (event.personal) {
       detail.append(el('p', `${event.newFindings?.length || 0} nouveaux constats · ${event.noLongerObserved?.length || 0} constats plus observés. Le périmètre des contrôles peut changer avec la version.`));
       detail.append(el('p', 'Comparaison des fichiers personnels : une modification demande une relecture, sans prouver une perte de contenu.', 'notice'));
@@ -655,8 +654,8 @@ function renderDoctorCare(parent, agent) {
     }
     history.append(detail);
   }
-  if (window.aios?.recordDoctorAgreement) history.append(button('Consigner une validation donnée dans le CLI', () => {
-    const modal = el('dialog'), title = el('h2', 'Consigner une validation'), text = el('textarea'); modal.id = 'doctorAgreement'; title.id = 'doctorAgreementTitle'; modal.setAttribute('aria-labelledby', title.id); text.rows = 5; text.maxLength = 4000; text.style.width = '100%'; text.setAttribute('aria-label', 'Correctif validé et limites de votre accord');
+  if (window.aios?.recordDoctorAgreement) history.append(el('p', 'Facultatif : si vous avez validé une réparation directement dans le terminal, notez-la ici pour en garder la trace.', 'muted'), button('Noter une réparation validée dans le terminal', () => {
+    const modal = el('dialog'), title = el('h2', 'Noter une réparation validée'), text = el('textarea'); modal.id = 'doctorAgreement'; title.id = 'doctorAgreementTitle'; modal.setAttribute('aria-labelledby', title.id); text.rows = 5; text.maxLength = 4000; text.style.width = '100%'; text.setAttribute('aria-label', 'Correctif validé et limites de votre accord');
     const feedback = el('p'); feedback.setAttribute('role', 'status');
     const close = button('Annuler', () => modal.close()); let saving = false;
     const save = button('Enregistrer ma déclaration', async () => {
@@ -665,7 +664,7 @@ function renderDoctorCare(parent, agent) {
       catch (e) { feedback.textContent = e.message; }
       finally { saving = false; save.disabled = close.disabled = false; }
     });
-    modal.append(title, el('p', 'Décrivez le correctif que vous avez validé et les limites de votre accord. Cette déclaration conserve une trace ; elle ne transmet aucune instruction et ne prouve pas une application.'), text, feedback, close, save);
+    modal.append(title, el('p', 'Décrivez en quelques mots la réparation que vous avez acceptée dans le terminal. C’est une simple note dans l’historique : rien n’est envoyé à l’agent.'), text, feedback, close, save);
     modal.addEventListener('cancel', event => { if (saving) event.preventDefault(); }); modal.addEventListener('close', () => modal.remove()); document.body.append(modal); modal.showModal(); text.focus();
   }, 'doctor-note'));
   parent.append(history);
@@ -676,14 +675,21 @@ function renderHealth() {
   if (!report) { panel.append(el('p', 'Bilan indisponible. Actualisez la lecture.', 'notice')); return; }
   const results = report.agents.filter(a => !selected || a.agentPath === selected);
   const findings = results.flatMap(a => a.findings);
-  panel.append(el('p', `Lecture seule · ${new Date(report.checkedAt).toLocaleString('fr-FR')}. ${report.scope}`, 'notice'));
+  const toFix = findings.filter(f => f.severity === 'confirmed').length, toLook = findings.length - toFix;
+  const verdict = el('div', undefined, `health-verdict ${toFix ? 'confirmed' : toLook ? 'review' : 'ok'}`);
+  verdict.append(el('strong', toFix ? `${toFix} ${toFix > 1 ? 'problèmes' : 'problème'} à régler` : toLook ? `Rien d’urgent · ${toLook} ${toLook > 1 ? 'points' : 'point'} à regarder quand vous aurez le temps` : 'Tout va bien : rien à faire'),
+    el('p', toFix ? 'Ouvrez le compagnon concerné ci-dessous et suivez la ligne « Que faire » de chaque problème.' : toLook ? 'Ce ne sont pas des erreurs. Chaque point dit ci-dessous s’il y a quelque chose à faire.' : `Les fichiers de mémoire ${results.length > 1 ? 'des compagnons sont complets et bien formés' : 'de ce compagnon sont complets et bien formés'}.`));
+  panel.append(verdict);
+  const about = el('details', undefined, 'health-about');
+  about.append(el('summary', 'À quoi sert le Docteur ?'), el('p', 'Il vérifie que les fichiers de mémoire de chaque compagnon sont présents et complets (rien de coupé, pas de point en double, une recommandation pour chaque décision). Il ne modifie jamais rien lui-même : pour réparer, il prépare une demande que l’agent exécute dans le terminal, après votre accord.'), el('p', `Dernier contrôle : ${new Date(report.checkedAt).toLocaleString('fr-FR')}. ${report.scope}`, 'muted'));
+  panel.append(about);
   if (snapshot.doctorError) panel.append(el('p', snapshot.doctorError, 'warning'));
   if (snapshot.warnings.length) panel.append(el('p', 'Le bilan ne couvre pas les emplacements qui n’ont pas pu être parcourus :', 'warning'), el('pre', snapshot.warnings.join('\n')));
   const overview = el('div', undefined, 'health-overview');
-  for (const [value, label] of [[results.length, 'Compagnons examinés'], [findings.filter(f => f.severity === 'confirmed').length, 'Anomalies confirmées'], [findings.filter(f => f.severity === 'review').length, 'Points à examiner']]) { const card = el('div', undefined, 'health-stat'); card.append(el('strong', String(value)), el('span', label)); overview.append(card); }
+  for (const [value, label] of [[results.length, 'Compagnons examinés'], [toFix, 'Problèmes à régler'], [toLook, 'Points à regarder']]) { const card = el('div', undefined, 'health-stat'); card.append(el('strong', String(value)), el('span', label)); overview.append(card); }
   panel.append(overview);
   const filter = el('select'); filter.setAttribute('aria-label', 'Filtrer les constats du bilan');
-  for (const [value, label] of [['', 'Tous les constats'], ['confirmed', 'Anomalies confirmées'], ['review', 'Points à examiner']]) filter.append(new Option(label, value));
+  for (const [value, label] of [['', 'Tous les constats'], ['confirmed', 'Problèmes à régler'], ['review', 'Points à regarder']]) filter.append(new Option(label, value));
   filter.value = healthSeverity; filter.onchange = () => { healthSeverity = filter.value; renderHealth(); }; panel.append(filter);
   if (!selected && report.recurring.length) {
     const recurring = el('section', undefined, 'health-recurring'); recurring.append(el('h2', 'Constats partagés dans le parc'), el('p', 'Ces regroupements comptent des agents distincts, pas seulement des fichiers. Ils ne prouvent ni une cause commune ni un défaut du gabarit. Ils restent affichés indépendamment du filtre.', 'muted'));
@@ -698,11 +704,12 @@ function renderHealth() {
     const agent = snapshot.agents.find(a => a.path === result.agentPath); if (!agent) continue;
     const visible = result.findings.filter(f => !healthSeverity || f.severity === healthSeverity).sort((a, b) => Number(a.severity !== 'confirmed') - Number(b.severity !== 'confirmed'));
     const section = el('details', undefined, 'health-agent'); section.open = !!selected || visible.some(f => f.severity === 'confirmed');
-    section.append(el('summary', `${agent.name} · ${result.findings.length} constats · ${result.checks} vérifications`), el('p', result.profile, 'muted'));
-    if (!visible.length) section.append(el('p', result.findings.length ? 'Aucun constat pour ce filtre.' : 'Aucun écart détecté sur les contrôles exécutés. Cela ne certifie pas la conformité générale de l’agent.', 'muted'));
+    const agentFix = result.findings.filter(f => f.severity === 'confirmed').length, agentLook = result.findings.length - agentFix;
+    section.append(el('summary', `${agent.name} · ${agentFix ? `${agentFix} à régler` : agentLook ? `${agentLook} à regarder` : '✓ rien à faire'}`), el('p', `${result.profile} · ${result.checks} vérifications`, 'muted'));
+    if (!visible.length) section.append(el('p', result.findings.length ? 'Aucun constat pour ce filtre.' : 'Tout va bien : aucun problème trouvé dans les fichiers de ce compagnon. Rien à faire.'));
     for (const finding of visible) {
       const card = el('article', undefined, `health-finding ${finding.severity}`);
-      card.append(el('span', finding.severity === 'confirmed' ? 'ANOMALIE CONFIRMÉE' : 'À EXAMINER', 'label'), el('h3', finding.title), el('p', finding.detail), el('p', `${finding.file} · ligne ${finding.line}`, 'muted'));
+      card.append(el('span', finding.severity === 'confirmed' ? 'À RÉGLER' : 'À REGARDER', 'label'), el('h3', finding.title), el('p', finding.detail), ...(finding.action ? [el('p', `Que faire : ${finding.action}`, 'health-action')] : []), el('p', `${finding.file} · ligne ${finding.line}`, 'muted'));
       if (finding.evidence) card.append(el('pre', finding.evidence, 'health-evidence'));
       card.append(button(agent.texts[finding.file] !== undefined ? 'Consulter la source ↗' : 'Voir le constat ↗', () => {
         if (agent.texts[finding.file] !== undefined) { source(agent, finding.file, finding.line); return; }
@@ -710,13 +717,13 @@ function renderHealth() {
         $('sourcePath').textContent = `${agent.path}/ai-memory/${finding.file} · contrôle du ${new Date(report.checkedAt).toLocaleString('fr-FR')}`;
         $('sourceText').textContent = `${finding.detail}\n\nExtrait observé (limité à 280 caractères ; ce n’est pas le fichier complet) :\n${finding.evidence || 'Aucun extrait disponible.'}`; $('source').showModal();
       }, 'skills-source'));
-      if (finding.severity === 'confirmed' && window.aios?.previewHealthRepair) card.append(button('Proposer un correctif avec l’IA', () => reviewHealthRepair(agent, finding), 'health-repair'));
+      if ((finding.severity === 'confirmed' || finding.rule === 'RECOMMENDATION_MISSING') && window.aios?.previewHealthRepair) card.append(button(finding.rule === 'RECOMMENDATION_MISSING' ? 'Demander sa recommandation à l’agent' : 'Proposer un correctif avec l’IA', () => reviewHealthRepair(agent, finding), 'health-repair'));
       section.append(card);
     }
     renderDoctorCare(section, agent);
     panel.append(section);
   }
-  panel.append(el('p', 'Le diagnostic reste en lecture seule. Pour une anomalie confirmée, demandez une proposition au CLI, puis validez le correctif dans sa session avant application. Actualisez ensuite le Docteur pour vérifier le résultat. L’analyse globale des comportements et les remontées vers le gabarit restent des étapes futures.', 'notice'));
+  panel.append(el('p', 'Pour réparer un problème : cliquez sur « Proposer un correctif avec l’IA », acceptez ou refusez la proposition de l’agent dans le terminal, puis cliquez sur Actualiser pour vérifier.', 'notice'));
 }
 function renderCoordination(isMissions = false) {
   const panel = $('planned'); panel.hidden = false; panel.replaceChildren();

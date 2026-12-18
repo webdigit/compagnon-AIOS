@@ -1,5 +1,6 @@
 import { readdir, readFile, lstat } from 'node:fs/promises';
 import path from 'node:path';
+import { entryKind, isRealDirectory } from './directory-entries.mjs';
 
 const months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const kinds = { demande: 'demande', revue: 'revue', reponse: 'réponse', réponse: 'réponse', complement: 'complément', complément: 'complément', cloture: 'clôture', clôture: 'clôture', rectification: 'rectification', releve: 'relevé', decision: 'décision' };
@@ -75,7 +76,8 @@ async function childDir(parent, label) {
   let entries;
   try { entries = await readdir(parent, { withFileTypes: true }); }
   catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return ''; throw e; }
-  const found = entries.filter(entry => entry.isDirectory() && !entry.isSymbolicLink() && handoffSlug(entry.name) === wanted);
+  const found = [];
+  for (const entry of entries) if (handoffSlug(entry.name) === wanted && await isRealDirectory(parent, entry)) found.push(entry);
   return found.length === 1 ? path.join(parent, found[0].name) : '';
 }
 
@@ -86,7 +88,7 @@ async function listOpen(dir) {
   catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return []; throw e; }
   const files = [];
   for (const entry of entries) {
-    if (entry.isSymbolicLink() || entry.isDirectory() || !entry.name.toLowerCase().endsWith('.md')) continue;
+    if (!entry.name.toLowerCase().endsWith('.md') || await entryKind(dir, entry) !== 'file') continue;
     const full = path.join(dir, entry.name);
     try {
       const info = await lstat(full);
