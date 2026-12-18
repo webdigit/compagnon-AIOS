@@ -1,0 +1,184 @@
+// Équivalent de desktop/main.cjs pour l'app Claude installable : les mêmes opérations que les
+// gestionnaires IPC d'Electron, appelées directement depuis la page au lieu de passer par ipcMain.
+// Les modules d'AIOS (lib, config, transmissions...) sont importés tels quels ; seuls Node et
+// Electron sont remplacés (voir src/shims et build.mjs).
+import path from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { discover, parseVersion } from '../../lib.mjs';
+import { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames } from '../../config.mjs';
+import { createToolDetector, cliDefinitions } from '../../cli-tools.mjs';
+import { TerminalSessions } from '../../pty-sessions.mjs';
+import { UPDATE_PROMPT } from '../../update.mjs';
+import { creationDestination, creationPrompt, installCompanion } from '../../companion-create.mjs';
+import { withSchedules, loadScheduleSources, scheduleLocations } from '../../schedules.mjs';
+import { createReleaseChecker, updateStatus } from '../../releases.mjs';
+import { createDoctorCare } from '../../doctor-care.mjs';
+import { previewDecision, acceptDecision } from '../../decision-receipts.mjs';
+import { decisionMessage } from '../../decision-delivery.mjs';
+import { createTransmissions, createTerminalEngine } from '../../transmissions.mjs';
+import { prepareHealthRepair } from '../../health-repair.mjs';
+import { prepareMistakeProposal } from '../../mistake-proposal.mjs';
+import { host } from './host.js';
+import { curlFetch, downloadTemplate } from './network.js';
+import { posixCommand, posixToolDetector } from './posix.js';
+import { codexThreadCwds } from './codex-threads.js';
+
+export function userDataDirectory() {
+  const { platform, env, homedir } = host;
+  if (platform === 'win32') return path.join(env.APPDATA || path.join(homedir, 'AppData', 'Roaming'), 'Compagnon-AIOS');
+  if (platform === 'darwin') return path.join(homedir, 'Library', 'Application Support', 'Compagnon-AIOS');
+  return path.join(env.XDG_CONFIG_HOME || path.join(homedir, '.config'), 'Compagnon-AIOS');
+}
+
+export async function createBackend({ copyText }) {
+  const win = host.platform === 'win32';
+  const base = userDataDirectory();
+  // Même emplacement que l'exe Electron installé : les deux habillages partagent réglages et dossier de soins.
+  const configFile = path.join(base, 'config.local.json');
+  const doctor = createDoctorCare(path.join(base, 'doctor-state.json'));
+  const checkTools = win ? createToolDetector(host.env) : posixToolDetector();
+  const checkRelease = createReleaseChecker(curlFetch);
+  const listeners = new Set();
+  const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand);
+  let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
+  let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map();
+  const result = async work => { try { return { ok: true, ...(await work()) }; } catch (e) { return { ok: false, error: e.message }; } };
+  const serial = async work => {
+    if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
+    saving = true;
+    try { return await result(work); } finally { saving = false; }
+  };
+  const agentFor = directory => {
+    if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Agent hors du périmètre parcouru.');
+    const agent = knownAgents.get(path.resolve(directory).toLowerCase());
+    if (!agent) throw Error('Agent hors du périmètre parcouru.');
+    return agent;
+  };
+  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor });
+  const schedules = () => loadScheduleSources(scheduleLocations(host.env, host.homedir), { openThreads: codexThreadCwds });
+
+  const proposal = (kind, prepare, refName, previewFirst) => async (action, directory, reference, revision) => {
+    if (!['preview', 'start', 'copy'].includes(action)) return { ok: false, error: 'Action inconnue.' };
+    return result(async () => {
+      const agent = agentFor(directory);
+      if (action === 'start') return transmissions.deliver({ agent, kind, ref: { [refName]: reference, revision } });
+      if (action === 'copy' && !/^[a-f0-9]{64}$/.test(revision || '')) throw Error(previewFirst);
+      const prepared = await prepare([...roots], agent.path, reference, action === 'preview' ? undefined : revision);
+      if (action === 'preview') return { proposal: prepared };
+      // Bouton « Copier » explicite : seul chemin qui écrit dans le presse-papiers.
+      await copyText(prepared.message);
+      return {};
+    });
+  };
+  const mistake = proposal('mistake', prepareMistakeProposal, 'sourceId', 'Prévisualisez l’erreur avant de continuer.');
+  const health = proposal('health', prepareHealthRepair, 'id', 'Prévisualisez le constat avant de continuer.');
+
+  async function openClaude(directory, mode = 'session', createdVersion = '') {
+    if (transmissions.opening) return { ok: false, error: 'Une ouverture est déjà en cours.' };
+    let updateRecorded = false;
+    try {
+      return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+        if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
+        if (!['session', 'update', 'create'].includes(mode)) throw Error('Action non reconnue.');
+        const agent = knownAgents.get(path.resolve(directory).toLowerCase());
+        if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
+        if (mode === 'update') {
+          const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
+          const release = await checkRelease();
+          if (updateStatus(installed, release) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
+          if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
+        }
+        const chosen = await transmissions.provider();
+        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : '';
+        return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
+      });
+    } catch (e) {
+      if (updateRecorded) await doctor.launchFailed(directory).catch(() => {});
+      return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message };
+    }
+  }
+
+  function snapshot(forceRelease = false) {
+    if (!pending) {
+      const scannedRoots = roots;
+      const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
+        applyAgentDisplayNames(data, agentDisplayNames);
+        data.release = release;
+        data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
+        data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
+        try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
+        await withSchedules(data, schedules);
+        if (roots === scannedRoots) knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a]));
+        return data;
+      });
+      pending = scan;
+      scan.finally(() => { if (pending === scan) pending = null; }).catch(() => {});
+    }
+    return pending;
+  }
+
+  const api = {
+    initialTheme: theme,
+    saveTheme: next => serial(async () => { theme = await saveTheme(configFile, next, roots); return { theme }; }),
+    saveTool: tool => serial(async () => {
+      if (!(await checkTools(true)).some(t => t.id === tool && t.available && t.supported)) throw Error('Ce CLI n’est pas disponible sur ce poste.');
+      preferredTool = await savePreferredTool(configFile, tool, roots); return { preferredTool };
+    }),
+    snapshot,
+    saveRoots: nextRoots => serial(async () => { roots = await saveConfig(configFile, nextRoots); knownAgents.clear(); pending = null; return { roots }; }),
+    renameAgent: (directory, name) => serial(async () => {
+      if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier de compagnon invalide.');
+      const agent = knownAgents.get(path.resolve(directory).toLowerCase());
+      if (!agent) throw Error('Ce compagnon n’est plus dans le périmètre parcouru. Actualisez.');
+      agentDisplayNames = await saveAgentDisplayName(configFile, agent.path, name, roots);
+      applyAgentDisplayNames({ agents: [agent] }, agentDisplayNames); pending = null;
+      return { name: agent.name, folderName: agent.folderName };
+    }),
+    openClaude: directory => openClaude(directory),
+    startNewCompanion: (directory, version) => openClaude(directory, 'create', version),
+    updateCompanion: directory => openClaude(directory, 'update'),
+    createCompanion: async (selectedRoot, folderName, displayName) => {
+      if (creatingCompanion) return { ok: false, error: 'Une création est déjà en cours.' };
+      creatingCompanion = true;
+      try {
+        return await result(async () => {
+          const shown = typeof displayName === 'string' ? displayName.trim() : '';
+          if (shown.length > 80 || /[\u0000-\u001f\u007f-\u009f]/u.test(shown)) throw Error('Le nom doit tenir sur une ligne de 80 caractères maximum.');
+          const { destination, name } = creationDestination(roots, selectedRoot, folderName);
+          const release = await checkRelease(true);
+          if (!release?.version) throw Error(release?.error || 'La version publiée du gabarit n’est pas confirmée.');
+          const version = await downloadTemplate(release.version, source => installCompanion(source, destination));
+          if (shown) agentDisplayNames = await saveAgentDisplayName(configFile, destination, shown, roots);
+          pending = null; knownAgents.clear();
+          return { path: destination, version, name, prompt: creationPrompt(version) };
+        });
+      } finally { creatingCompanion = false; }
+    },
+    previewDecision: (directory, key, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key, revision) })),
+    acceptDecision: (directory, key, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key, revision) })),
+    previewDecisionTransmission: (directory, key, revision) => result(async () => {
+      const agent = agentFor(directory), decision = await previewDecision(agent.path, key, revision);
+      return { decision: { ...decision, message: decisionMessage(decision.existing, decision), terminalSession: terminals.findRunning(agent.path) } };
+    }),
+    transmitDecision: (directory, key, revision) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: 'decision', ref: { key, revision } }) })),
+    prepareDecisionReply: (directory, key, revision) => result(async () => ({ reply: await transmissions.deliver({ agent: agentFor(directory), kind: 'reply', ref: { key, revision } }) })),
+    sendTransmission: (kind, sessionId, directory, ref) => result(async () => {
+      const agent = kind === 'closure' ? null : agentFor(directory);
+      const sent = await transmissions.send({ kind, sessionId, agent, ref: ref && typeof ref === 'object' ? ref : {} });
+      return { status: sent.status, message: sent.message };
+    }),
+    previewHealthRepair: (directory, id) => health('preview', directory, id),
+    startHealthRepair: (directory, id, revision) => health('start', directory, id, revision),
+    copyHealthRepair: (directory, id, revision) => health('copy', directory, id, revision),
+    recordDoctorAgreement: (directory, text) => result(async () => { await doctor.noteAgreement(agentFor(directory).path, text); return {}; }),
+    previewMistakeProposal: (directory, sourceId) => mistake('preview', directory, sourceId),
+    startMistakeProposal: (directory, sourceId, revision) => mistake('start', directory, sourceId, revision),
+    copyMistakeProposal: (directory, sourceId, revision) => mistake('copy', directory, sourceId, revision),
+    terminalState: async id => terminals.state(id),
+    terminalInput: async (id, data) => terminals.write(id, data),
+    terminalResize: async (id, cols, rows) => terminals.resize(id, cols, rows),
+    terminalStop: async id => terminals.stop(id),
+    onTerminalEvent: callback => { listeners.add(callback); return () => listeners.delete(callback); }
+  };
+  return { api, terminals, checkRelease, cliDefinitions };
+}
