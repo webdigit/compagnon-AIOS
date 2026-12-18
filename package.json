@@ -1,6 +1,7 @@
 {
   "name": "compagnon-aios",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "version": "0.3.0",
   "description": "Supervision locale des compagnons et accords explicites",
   "main": "desktop/main.cjs",

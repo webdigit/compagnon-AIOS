@@ -65,3 +65,7 @@ Limites : extraction partielle des tableaux de points chauds et demandes, et des
 Le mode navigateur conserve une configuration manuelle à la racine du projet et nécessite un redémarrage du serveur après modification ; la sélection graphique est réservée à l’application de bureau.
 
 Vérification : `npm test` et `npm run test:desktop`. Le second vérifie la vue, l’isolation et le parcours de réglages avec un sélecteur simulé et une configuration de test séparée. Aucun réglage utilisateur réel n’est modifié par ce test.
+
+## Licence
+
+Utilisation gratuite autorisée ; modification et redistribution interdites sans accord écrit de WEBDIGIT srl. Détails dans [LICENSE](LICENSE). Le gabarit [compagnon](https://github.com/webdigit/compagnon) reste sous CC BY 4.0.

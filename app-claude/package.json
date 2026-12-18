@@ -1,6 +1,7 @@
 {
   "name": "compagnon-aios-app-claude",
   "private": true,
+  "license": "SEE LICENSE IN ../LICENSE",
   "type": "module",
   "description": "Habillage « app Claude installable » de Compagnon AIOS : bundle navigateur des modules au-dessus de l'API desktop des artifacts.",
   "scripts": {
