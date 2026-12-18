@@ -17,7 +17,8 @@ process.env.SHELL = '/bin/sh';
 
 const { page, browser, server, errors } = await import('./emulate.mjs');
 const step = async (label, fn) => { try { await fn(); console.log('ok   ', label); } catch (e) { console.log('ÉCHEC', label, '-', e.message.split('\n')[0]); process.exitCode = 1; } };
-await step('interface chargée et compagnon listé', () => page.waitForSelector('.agent-card', { timeout: 20000 }));
+await step('Plateau affiché à l’arrivée', () => page.waitForSelector('#office .office-root', { timeout: 20000 }));
+await step('interface chargée et compagnon listé', async () => { await page.locator('#navigation button', { hasText: 'Bureau' }).click(); await page.waitForSelector('.agent-card', { timeout: 20000 }); });
 await step('aucun écran d’accueil restant', async () => { if (await page.locator('#aios-gate').isVisible()) throw Error('écran visible'); });
 const shot = process.argv[2];
 if (shot) await page.screenshot({ path: shot });
