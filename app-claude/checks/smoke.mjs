@@ -39,6 +39,13 @@ await step('délégations dans les réglages du compagnon, demande envoyée au t
   if (!t.includes('Intégration') || !t.includes('+100 %')) throw Error('délégations absentes : ' + t);
   if (!t.includes('1 dépôt en attente d’intégration') || !t.includes('learned-rules.md')) throw Error('compteurs absents : ' + t);
   if (process.env.DELEG_SHOT) await page.locator('#companionSettings').screenshot({ path: process.env.DELEG_SHOT });
+  await page.locator('#companionSettingsClose').click();
+  if (await page.evaluate(() => document.querySelector('#companionSettings').open)) throw Error('la croix ne ferme pas les réglages');
+  await page.locator('#companionCog').click();
+  await page.mouse.click(5, 5);
+  if (await page.evaluate(() => document.querySelector('#companionSettings').open)) throw Error('un clic hors de la fenêtre ne la ferme pas');
+  await page.locator('#companionCog').click();
+  await page.waitForSelector('#companionDelegations .delegation-row');
   await page.locator('#companionDelegations [data-delegation="Intégration"] button', { hasText: 'Retirer' }).click();
   await page.waitForFunction(() => !document.querySelector('#companionSettings').open, null, { timeout: 10000 });
   const running = await page.evaluate(() => window.aiosTerminal.runningSessions());

@@ -88,7 +88,14 @@ companionButtons.append(companionCancel, companionReset, companionSave);
 companionForm.append(companionTitle, companionLabel, companionName, companionFolder, el('p', 'Ce nom est propre à AIOS. Le dossier, les fichiers et les instructions du compagnon restent inchangés.', 'muted'), companionFeedback, companionButtons);
 const companionUpdate = el('section'); companionUpdate.id = 'companionUpdate';
 const companionDelegations = el('section'); companionDelegations.id = 'companionDelegations';
-companionSettings.append(companionForm, companionUpdate, companionDelegations); document.body.append(companionSettings);
+const companionClose = button('×', () => companionSettings.close(), 'dialog-close'); companionClose.type = 'button'; companionClose.id = 'companionSettingsClose'; companionClose.title = 'Fermer'; companionClose.setAttribute('aria-label', 'Fermer les réglages du compagnon');
+companionSettings.append(companionClose, companionForm, companionUpdate, companionDelegations); document.body.append(companionSettings);
+// Un clic hors de la fenêtre (sur le fond assombri) la ferme.
+companionSettings.addEventListener('click', event => {
+  if (event.target !== companionSettings) return;
+  const r = companionSettings.getBoundingClientRect();
+  if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) companionSettings.close();
+});
 const freshCompanions = new Map();
 const companionCreate = el('dialog'); companionCreate.id = 'companionCreate'; companionCreate.setAttribute('aria-labelledby', 'companionCreateTitle');
 const companionCreateTitle = el('h2', 'Nouveau compagnon'); companionCreateTitle.id = 'companionCreateTitle';
