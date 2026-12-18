@@ -7,7 +7,7 @@
   const COLUMNS = [1.2, 4.4, 7.6];
   const PALETTE = ['#c1d990', '#dfbd80', '#8fc1bd', '#e0a98a', '#9db4d8', '#d6a0b6', '#e2cf8a', '#9fcfc4', '#a9c1e0', '#d9b3c6', '#b5c98f', '#e3b994', '#c2b2dc', '#9ccfd9', '#e3a8a3'];
   const BOOKS = ['#c1d990', '#dfbd80', '#8fb3b0', '#c9a38a', '#8da2c0', '#c493a8', '#a9b98c', '#b8a6cf'];
-  const LABELS = { work: 'Au travail', rest: 'Au repos', dec: 'Attend ta décision' };
+  const LABELS = { work: 'Au travail', rest: 'Au repos', dec: 'Attend ta décision', sick: 'Signalé par le Docteur' };
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   // Géométrie isométrique : gx vers la droite-bas, gy vers la gauche-bas, h vers le haut.
@@ -34,6 +34,10 @@
   const waitSpot = k => k < 15 ? [WAIT_X[k % 3] + 0.35, WAIT_Y[Math.floor(k / 3)]] : [16.6 + ((k - 15) % 4) * 1.4, 8.9 + Math.floor((k - 15) / 4) * 1.2];
   // Le visiteur du pilote : debout à l'angle de son bureau, de dos, derrière la paroi vitrée.
   const VISIT = [12.0, 3.1];
+  // Infirmerie, devant la salle d'attente du pilote : deux bancs de trois places, puis la salle de soins.
+  const SICK_X = [16.8, 18.0], SICK_Y = [9.6, 11.2, 12.8], CARE_END = [21.8, 14.4];
+  const sickSpot = k => k < 6 ? [SICK_X[k % 2] + 0.35, SICK_Y[Math.floor(k / 2)]] : [16.6 + ((k - 6) % 4) * 1.4, 14.9 + Math.floor((k - 6) / 4) * 1.2];
+  const CARE = [20.85, 10.3], DOCTOR = [21.6, 8.65];
   // Places 11 et 12 : de part et d'autre du baby-foot, côté poignées, réservées aux joueurs.
   const FOOS = [11, 12];
   const spotsFor = D => {
@@ -83,10 +87,31 @@
     return `<g data-lamp="${i}"><ellipse cx="${fx}" cy="${fy}" rx="46" ry="20" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${dx}" cy="${dy}" rx="30" ry="13" fill="#e9c98a" class="office-pool" opacity="0"/><ellipse cx="${lx}" cy="${ly + 8}" rx="9" ry="3" fill="#e9c98a" class="office-bulb"/></g>`;
   }
   // Salle d'attente : une annexe du plateau, à droite du bureau du pilote, séparée par une vitre.
+  // Infirmerie : bancs à gauche, salle de soins vitrée à droite (lit, bureau du Docteur, croix).
+  function infirmary() {
+    const [X1, Y1] = CARE_END, Y0 = WAIT_END[1], care = 'stroke="#e07a6f" stroke-opacity=".6" stroke-width="1.5"';
+    let s = poly([p(19.2, Y0), p(X1, Y0), p(X1, Y1), p(19.2, Y1)], '#232022');
+    for (const g of SICK_X) {
+      s += box(g - 0.2, 9.0, g - 0.08, 13.6, 34, '#5c4a4f', '#40343a', '#4a3d43');
+      s += box(g - 0.2, 9.0, g + 0.32, 13.6, 14, '#6a555b', '#4a3c42', '#56464c');
+    }
+    // Le lit de soins au fond, contre la cloison, et le bureau du Docteur à l'avant.
+    s += box(19.9, 9.0, 21.5, 10.7, 18, '#e4e8eb', '#AEB7C2', '#C9D1D9') + box(19.9, 9.0, 21.5, 9.5, 24, '#f1f3f5', '#C9D1D9', '#dfe3e7', 18);
+    s += box(20.2, 13.3, 21.5, 14.1, 34, '#3b4149', '#24292f', '#2b3037') + box(20.5, 13.6, 20.7, 13.8, 42, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34);
+    // La croix, sur un panneau posé sur la cloison du fond, au-dessus de la porte de la salle de soins.
+    s += line(p(19.6, Y0, 40), p(19.6, Y0, 64), '#30363e', 2) + line(p(20.4, Y0, 40), p(20.4, Y0, 64), '#30363e', 2);
+    s += panelGy(Y0 + 0.02, 19.45, 20.55, 62, 104, '#2a2f36', 'stroke="#e07a6f" stroke-opacity=".7" stroke-width="1.5"');
+    s += panelGy(Y0 + 0.03, 19.92, 20.08, 68, 98, '#e07a6f') + panelGy(Y0 + 0.03, 19.72, 20.28, 79, 87, '#e07a6f');
+    // La paroi vitrée de la salle de soins, une porte côté bancs.
+    s += panelGx(19.2, Y0, 10.9, 0, 112, 'rgba(224,122,111,.05)', care) + panelGx(19.2, 12.1, Y1, 0, 112, 'rgba(224,122,111,.05)', care);
+    s += line(p(19.2, 10.9, 112), p(19.2, 12.1, 112), '#e07a6f', 1.5, 'stroke-opacity=".6"');
+    s += textOn(p(16.4, Y1 - 0.1, 2), 'INFIRMERIE', 12, '#e07a6f', 'office-title');
+    return s;
+  }
   function waitingRoom() {
-    const [X1, Y1] = WAIT_END;
+    const X1 = WAIT_END[0], Y1 = CARE_END[1];
     let s = poly([p(16, Y1), p(X1, Y1), p(X1, Y1, -14), p(16, Y1, -14)], '#0A0E13') + poly([p(X1, 0), p(X1, Y1), p(X1, Y1, -14), p(X1, 0, -14)], '#080B10');
-    s += poly([p(16, 0), p(X1, 0), p(X1, Y1), p(16, Y1)], '#201e1c');
+    s += poly([p(16, 0), p(X1, 0), p(X1, WAIT_END[1]), p(16, WAIT_END[1])], '#201e1c') + poly([p(16, WAIT_END[1]), p(X1, WAIT_END[1]), p(X1, Y1), p(16, Y1)], '#1c2022');
     let grid = '';
     for (let i = 17; i < X1; i++) { const a = p(i, 0), b = p(i, Y1); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
     for (let j = 1; j < Y1; j++) { const a = p(16, j), b = p(X1, j); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
@@ -102,11 +127,14 @@
       s += box(g - 0.2, 0.4, g - 0.08, 8.0, 34, '#3d4a5c', '#2e3846', '#354150');
       s += box(g - 0.2, 0.4, g + 0.32, 8.0, 14, '#46546a', '#334052', '#3b4859');
     }
+    s += infirmary();
     // La vitre entre le bureau du pilote et la salle d'attente, ouverte d'une porte au milieu.
     const glass = 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"';
     s += panelGx(16, 0, 1.6, 0, 112, 'rgba(223,189,128,.05)', glass) + panelGx(16, 2.8, 4, 0, 112, 'rgba(223,189,128,.05)', glass);
     // Côté plateau, une cloison basse ferme la salle jusqu'à l'avant.
     s += panelGx(16, 4, Y1, 0, 40, 'rgba(223,189,128,.05)', glass);
+    // Une cloison basse sépare la salle d'attente du pilote de l'infirmerie, une porte côté plateau.
+    s += panelGy(WAIT_END[1], 17.4, X1, 0, 40, 'rgba(223,189,128,.05)', glass);
     s += line(p(16, 1.6, 112), p(16, 2.8, 112), '#dfbd80', 1.5, 'stroke-opacity=".6"');
     return s;
   }
@@ -160,7 +188,7 @@
     s += box(12, 9 + L, 14.4, 9.8 + L, 14, '#3b4149', '#24292f', '#2b3037') + box(12.6, 9.2 + L, 12.8, 9.4 + L, 20, '#e4e8eb', '#C9D1D9', '#AEB7C2', 14);
     const [bx, by] = p(11, 10 + L); s += `<ellipse cx="${bx}" cy="${by - 8}" rx="26" ry="15" fill="#3a4436"/>`;
     s += plant(10.2, 9 + L, 1.1) + textOn(p(11, 10.62 + L, 2), 'SALON', 12, '#c1d990', 'office-title');
-    s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(WAIT_END[0], 0), p(...WAIT_END), p(16, WAIT_END[1])], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(WAIT_END[0], 0), p(WAIT_END[0], 0, WALL), p(16, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
+    s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(CARE_END[0], 0), p(...CARE_END), p(16, CARE_END[1])], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(WAIT_END[0], 0), p(WAIT_END[0], 0, WALL), p(16, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
     for (let i = 0; i < count; i++) s += lampLight(i);
     return s;
   }
@@ -185,14 +213,18 @@
     arm: c => `<path d="M41 56L51 28" stroke="${c}" stroke-width="7" stroke-linecap="round"/><circle cx="51.5" cy="25" r="5" fill="${c}"/>`,
     rest: c => `<rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><path d="M23 36q2.5-2.5 5 0M32 36q2.5-2.5 5 0M25 42q5 4 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="36" y="60" width="10" height="11" rx="2" fill="#e4e8eb"/><path d="M39 56q-2-3 0-6M43 56q-2-3 0-6" class="office-steam" stroke="#97a2ae" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
     wait: c => `<rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M26 43h8" stroke="#0D1117" stroke-width="2" stroke-linecap="round"/><ellipse cx="19" cy="74" rx="5" ry="4" fill="${c}"/><ellipse cx="41" cy="74" rx="5" ry="4" fill="${c}"/>`,
+    // Un pansement en croix sur le front : le Docteur l'a signalé.
+    plaster: '<g transform="rotate(-20 36 28)"><rect x="30" y="25.5" width="12" height="5" rx="2" fill="#f1e3d3"/><rect x="33.5" y="22" width="5" height="12" rx="2" fill="#f1e3d3"/></g>',
     walk: c => `<g class="office-hop"><rect class="office-leg-l" x="21" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect class="office-leg-r" x="32" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect x="17" y="48" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="35" r="13" fill="${c}"/><circle cx="25" cy="34" r="2" fill="#0D1117"/><circle cx="35" cy="34" r="2" fill="#0D1117"/></g>`
   };
+  // Le Docteur, en blouse, une croix sur la poitrine. Il n'est pas un compagnon : un clic ouvre son bilan.
+  const DOCTOR_SVG = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#f1f3f5"/><path d="M30 50v36" stroke="#C9D1D9" stroke-width="1.5"/><rect x="34" y="60" width="7" height="2.4" fill="#e07a6f"/><rect x="36.3" y="57.7" width="2.4" height="7" fill="#e07a6f"/><circle cx="30" cy="37" r="13" fill="#e9d4c0"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M20 52q-2 14 6 16" stroke="#30363e" stroke-width="2" fill="none"/><circle cx="26" cy="68" r="2.5" fill="#97a2ae"/>';
   const PILOT = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#e4e8eb"/><path d="M25 50L30 60L35 50z" fill="#c1d990"/><circle cx="30" cy="37" r="13" fill="#e4e8eb"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M16 36a14 14 0 0 1 28 0" stroke="#c1d990" stroke-width="3" fill="none"/><rect x="13" y="33" width="5" height="9" rx="2" fill="#c1d990"/>';
 
   const svg = (w, h, vb, cls) => { const n = document.createElementNS(NS, 'svg'); n.setAttribute('width', w); n.setAttribute('height', h); n.setAttribute('viewBox', vb); n.setAttribute('aria-hidden', 'true'); n.setAttribute('class', cls); return n; };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
-  const scene = { root: null, count: -1, players: [], visitor: '', seats: new Map(), figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
+  const scene = { root: null, count: -1, players: [], visitor: '', seats: new Map(), patient: '', sickSeats: new Map(), figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
 
   function build(container) {
     const root = node('div', 'office-root');
@@ -207,12 +239,16 @@
     const pilotSvg = svg(60, 96, '0 0 60 96', 'office-body'); pilotSvg.innerHTML = PILOT;
     pilot.append(pilotTag, pilotSvg);
     const fg = svg(1420, 840, '-330 0 1420 840', 'office-fg'); fg.innerHTML = foreground();
+    const doctor = node('button', 'office-figure office-doctor'); doctor.type = 'button';
+    const doctorTags = node('span', 'office-tags'); doctorTags.append(node('span', 'office-tag office-tag-doctor', 'Docteur'));
+    const doctorSvg = svg(60, 96, '0 0 60 96', 'office-body'); doctorSvg.innerHTML = DOCTOR_SVG;
+    doctor.append(doctorTags, doctorSvg); people.append(doctor);
     cam.append(bg, people, pilot, fg); stage.append(cam);
     const legend = node('div', 'office-legend');
-    for (const [cls, text] of [['work', 'Au travail : une session de terminal est ouverte'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
+    for (const [cls, text] of [['work', 'Au travail : une session de terminal est ouverte'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour le soigner'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
     root.append(stage, legend);
     container.replaceChildren(root);
-    Object.assign(scene, { root, stage, cam, bg, people, pilot, count: -1, figures: new Map() });
+    Object.assign(scene, { root, stage, cam, bg, people, pilot, doctor, count: -1, figures: new Map() });
     new ResizeObserver(() => frame()).observe(stage);
     return root;
   }
@@ -220,7 +256,7 @@
   function frame() {
     if (!scene.root) return;
     const D = depthFor(rowsFor(scene.count));
-    const x0 = OX - 32 * D - 20, x1 = 1110, y0 = 30, y1 = OY + Math.max(16 + D, WAIT_END[0] + WAIT_END[1]) * 16 + 30;
+    const x0 = OX - 32 * D - 20, x1 = 1110, y0 = 30, y1 = OY + Math.max(16 + D, CARE_END[0] + CARE_END[1]) * 16 + 30;
     const W = scene.stage.clientWidth || 1000, H = scene.stage.clientHeight || 660;
     const z = Math.min(W / (x1 - x0), H / (y1 - y0), 1.25);
     const tx = (W - (x1 - x0) * z) / 2 - x0 * z, ty = (H - (y1 - y0) * z) / 2 - y0 * z;
@@ -257,15 +293,21 @@
     scene.players = players;
     // Salle d'attente : chaque compagnon en attente garde sa place. Celui qu'on a cliqué entre chez le
     // pilote ; s'il en remplace un autre, les deux échangent leur place.
-    const waiting = model.agents.filter(a => a.state === 'dec').map(a => a.key);
-    for (const key of [...scene.seats.keys()]) if (!waiting.includes(key)) scene.seats.delete(key);
-    for (const key of waiting) if (!scene.seats.has(key)) { const used = new Set(scene.seats.values()); let k = 0; while (used.has(k)) k++; scene.seats.set(key, k); }
-    const visitor = waiting.includes(model.selected) ? model.selected : '';
-    if (visitor && scene.visitor && scene.visitor !== visitor && waiting.includes(scene.visitor)) {
-      const a = scene.seats.get(scene.visitor), b = scene.seats.get(visitor);
-      scene.seats.set(scene.visitor, b); scene.seats.set(visitor, a);
-    }
-    scene.visitor = visitor;
+    // Même règle à l'infirmerie : le compagnon cliqué entre en salle de soins, et échange sa place avec
+    // celui qui en sort.
+    const seat = (state, seats, current) => {
+      const waiting = model.agents.filter(a => a.state === state).map(a => a.key);
+      for (const key of [...seats.keys()]) if (!waiting.includes(key)) seats.delete(key);
+      for (const key of waiting) if (!seats.has(key)) { const used = new Set(seats.values()); let k = 0; while (used.has(k)) k++; seats.set(key, k); }
+      const inside = waiting.includes(model.selected) ? model.selected : '';
+      if (inside && current && current !== inside && waiting.includes(current)) {
+        const a = seats.get(current), b = seats.get(inside);
+        seats.set(current, b); seats.set(inside, a);
+      }
+      return inside;
+    };
+    const visitor = scene.visitor = seat('dec', scene.seats, scene.visitor);
+    const patient = scene.patient = seat('sick', scene.sickSeats, scene.patient);
     for (const [key, f] of scene.figures) if (!keep.has(key)) { f.el.remove(); scene.figures.delete(key); scene.spots.delete(key); }
     model.agents.forEach((a, i) => {
       let f = scene.figures.get(a.key);
@@ -286,22 +328,23 @@
       f.el.setAttribute('aria-label', `${a.name}, ${LABELS[a.state]}. Voir ce qu’il attend`);
       if (a.state === 'rest') { if (!scene.spots.has(a.key)) scene.spots.set(a.key, freeSpot(model, a.key)[0]); }
       else scene.spots.delete(a.key);
-      const where = a.state === 'rest' ? `s${scene.spots.get(a.key)}` : a.state === 'dec' ? (a.key === visitor ? 'v' : `w${scene.seats.get(a.key)}`) : `d${i}`;
+      const where = a.state === 'rest' ? `s${scene.spots.get(a.key)}` : a.state === 'dec' ? (a.key === visitor ? 'v' : `w${scene.seats.get(a.key)}`) : a.state === 'sick' ? (a.key === patient ? 'c' : `i${scene.sickSeats.get(a.key)}`) : `d${i}`;
       if (f.where && f.where !== where && !reduced()) walk(a.key);
       f.where = where;
-      const [gx, gy] = a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : seatOf(i);
+      const [gx, gy] = a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : a.state === 'sick' ? (a.key === patient ? CARE : sickSpot(scene.sickSeats.get(a.key))) : seatOf(i);
       place(f.el, gx, gy);
       // Le visiteur est dans le bureau du pilote, derrière sa paroi vitrée.
       if (where === 'v') f.el.style.zIndex = 150;
       // Le joueur du côté le plus proche nous tourne le dos : il regarde la table.
-      const pose = scene.walking.has(a.key) ? 'walk' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state;
+      const pose = scene.walking.has(a.key) ? 'walk' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? 'sick' : a.state;
       if (pose + color !== f.pose) {
         f.pose = pose + color;
-        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'rest' ? FIGURES.rest(color) : pose === 'wait' ? FIGURES.wait(color) : FIGURES.desk(color));
+        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'rest' ? FIGURES.rest(color) : pose === 'wait' ? FIGURES.wait(color) : pose === 'sick' ? FIGURES.wait(color) + FIGURES.plaster : FIGURES.desk(color));
       }
       f.el.classList.toggle('office-selected', model.selected === a.key);
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
-      f.ask.hidden = a.state !== 'dec' && !a.pending;
+      f.ask.hidden = a.state !== 'dec' && a.state !== 'sick' && !a.pending;
+      f.ask.textContent = a.state === 'sick' ? '+' : '?'; f.ask.classList.toggle('is-sick', a.state === 'sick');
       f.talk.hidden = !(a.state === 'rest' && !players.includes(a.key) && scene.talking.has(a.key));
       // Bureau vide (compagnon au salon, ou en salle d'attente) : lampe éteinte.
       scene.bg.querySelector(`[data-lamp="${i}"]`)?.setAttribute('display', a.state === 'work' ? 'inline' : 'none');
@@ -402,11 +445,14 @@
     }
     draw(model);
     const pilot = model.pilot || null, everyone = pilot ? [...model.agents, pilot] : model.agents;
-    const counts = { work: 0, rest: 0, dec: 0 };
+    const counts = { work: 0, rest: 0, dec: 0, sick: 0 };
     for (const a of everyone) counts[a.state]++;
     scene.bg.querySelector('.office-line1').textContent = `${counts.work} au travail · ${counts.rest} au repos`;
+    place(scene.doctor, ...DOCTOR);
+    scene.doctor.onclick = () => model.onDoctor?.();
+    scene.doctor.title = 'Docteur · ouvrir le bilan de santé'; scene.doctor.setAttribute('aria-label', 'Docteur. Ouvrir le bilan de santé');
     scene.bg.querySelector('.office-line2').textContent = `${counts.dec} ${counts.dec > 1 ? 'attendent' : 'attend'} ta décision`;
-    scene.bg.querySelector('.office-line3').textContent = `${everyone.length} compagnon${everyone.length > 1 ? 's' : ''} dans l’instance`;
+    scene.bg.querySelector('.office-line3').textContent = `${everyone.length} compagnon${everyone.length > 1 ? 's' : ''}${counts.sick ? ` · ${counts.sick} à l’infirmerie` : ' dans l’instance'}`;
     place(scene.pilot, 13.6, 0.95); scene.pilot.style.zIndex = 145;
     // Le compagnon désigné pilote (paire.md) s'assoit au bureau du pilote ; sinon c'est toi.
     const who = pilot ? pilot.name : 'Toi';

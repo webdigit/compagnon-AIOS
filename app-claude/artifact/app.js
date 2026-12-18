@@ -918,12 +918,16 @@ function renderCoordination(isMissions = false) {
   }
   panel.append(el('p', isMissions ? 'AIOS lit les dossiers handoff. Il n’ouvre, ne répond et ne range aucune mission.' : 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
 }
+const healthProblems = agent => (snapshot.health?.agents || []).find(a => a.agentPath === agent.path)?.findings.filter(f => f.severity === 'confirmed') || [];
 function officeState(agent, running) {
   const key = value => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
   const decisions = agent.items.filter(item => matchesKind(item, 'pending:decisions'));
   // Un terminal ouvert l'emporte : le compagnon est à son bureau, même avec des décisions en attente.
   const sessions = running.filter(s => key(s.directory) === key(agent.path));
   if (sessions.length) return { state: 'work', pending: decisions.length, detail: `Terminal ouvert : ${[...new Set(sessions.map(s => s.toolName || 'CLI'))].join(', ')}` };
+  // Un problème « à régler » du Docteur passe avant les décisions : l'agent va d'abord à l'infirmerie.
+  const problems = healthProblems(agent);
+  if (problems.length) return { state: 'sick', pending: decisions.length, detail: problems[0].title };
   if (decisions.length) return { state: 'dec', detail: decisions[0].title };
   return { state: 'rest', detail: '' };
 }
@@ -946,14 +950,15 @@ function renderOffice() {
   const pilot = pilotGroup ? all.find(a => a.key === pilotGroup.coordinatorPath) : null;
   const agents = all.filter(a => a !== pilot);
   if (officeFocus && !all.some(a => a.key === officeFocus)) officeFocus = '';
-  if (!officeFocus) officeFocus = all.find(a => a.state === 'dec')?.key || '';
+  if (!officeFocus) officeFocus = (all.find(a => a.state === 'sick') || all.find(a => a.state === 'dec'))?.key || '';
   window.aiosOffice.render(host, {
     agents,
     pilot,
     selected: officeFocus,
     decisions: all.filter(a => a.state === 'dec').length,
     onOpen: path => { officeFocus = path; renderOffice(); },
-    onPilot: () => openPending('pending:decisions')
+    onPilot: () => openPending('pending:decisions'),
+    onDoctor: () => go('health')
   });
   renderOfficeSide(side, all, pilot);
 }
@@ -999,11 +1004,20 @@ function renderOfficeSide(side, agents, pilot) {
   // « Attend ta décision » devient un bouton quand des recommandations peuvent être suivies d'un coup.
   const followable = pending.filter(i => i.decisionKey && i.revision && i.recommendation && !i.acceptanceReason);
   if (state?.state === 'dec' && followable.length && window.aios?.acceptDecision && window.aios?.transmitDecisions) head.append(acceptAllButton(agent, followable));
-  else head.append(el('span', state?.state === 'dec' ? 'Attend ta décision' : state?.state === 'work' ? 'Au travail' : 'Au repos', `office-side-state ${state?.state || ''}`));
+  else head.append(el('span', state?.state === 'sick' ? 'À l’infirmerie' : state?.state === 'dec' ? 'Attend ta décision' : state?.state === 'work' ? 'Au travail' : 'Au repos', `office-side-state ${state?.state || ''}`));
   side.append(head);
+  const problems = healthProblems(agent);
+  if (problems.length) {
+    const box = el('section', undefined, 'office-side-health');
+    box.append(el('h3', `Le Docteur a signalé ${problems.length} problème${problems.length > 1 ? 's' : ''} à régler`));
+    for (const f of problems.slice(0, 4)) box.append(el('p', `${f.title} · ${f.file}`, 'muted'));
+    if (problems.length > 4) box.append(el('p', `et ${problems.length - 4} autre${problems.length - 4 > 1 ? 's' : ''}.`, 'muted'));
+    box.append(button('Voir le bilan de santé', () => go('health', agent.path), 'office-side-open'));
+    side.append(box);
+  }
   const bulk = acceptAllMessages.get(agent.path);
   if (bulk) { const note = el('p', bulk.text, bulk.error ? 'warning' : 'decision-transmission-status'); note.setAttribute('role', bulk.error ? 'alert' : 'status'); side.append(note); }
-  if (state?.detail && state.state !== 'dec') side.append(el('p', state.detail, 'muted'));
+  if (state?.detail && state.state !== 'dec' && state.state !== 'sick') side.append(el('p', state.detail, 'muted'));
   const others = agent.items.filter(i => !matchesKind(i, 'pending:decisions')).length;
   if (!pending.length) side.append(el('p', 'Rien n’attend ta décision.', 'office-side-empty'));
   for (const item of pending) {
