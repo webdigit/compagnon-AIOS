@@ -1,4 +1,4 @@
-let snapshot, selected = '', query = '', kind = '', interventionAgent = '', missionSelection = '', busy = false, view = 'desktop';
+let snapshot, selected = '', query = '', kind = '', interventionAgent = '', missionSelection = '', busy = false, view = 'office';
 let draftRoots = null, settingsBusy = false, settingsMessage = '', settingsError = false;
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
@@ -364,8 +364,8 @@ function renderAgentActions(agent) {
   if (message) { const text = el('p', message.text, message.error ? 'warning' : 'muted'); text.setAttribute('role', message.error ? 'alert' : 'status'); agentActions.append(text); }
 }
 const modules = [
-  { id: 'desktop', icon: '▦', name: 'Bureau' },
   { id: 'office', icon: '◈', name: 'Plateau', description: 'Vos compagnons à leur poste quand une session tourne, au salon quand ils se reposent. Toi, au bureau du pilote.' },
+  { id: 'desktop', icon: '▦', name: 'Bureau' },
   { id: 'interventions', icon: '◷', name: 'Interventions' },
   { id: 'files', icon: '▤', name: 'Dossiers' },
   { id: 'missions', icon: '⚑', name: 'Missions', description: 'Le pilote et les agents qu’il pilote, d’après les fichiers paire.md.' },
@@ -833,7 +833,7 @@ function render() {
   breadcrumb.replaceChildren();
   breadcrumb.setAttribute('role', 'navigation');
   breadcrumb.setAttribute('aria-label', 'Fil d’Ariane');
-  breadcrumb.append(button('Espace personnel', () => go('desktop'), 'crumb'));
+  breadcrumb.append(button('Espace personnel', () => go('office'), 'crumb'));
   const separator = () => { const span = el('span', '/', 'crumb-separator'); span.setAttribute('aria-hidden', 'true'); return span; };
   breadcrumb.append(separator());
   if (selected) {

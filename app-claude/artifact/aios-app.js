@@ -6806,17 +6806,20 @@ async function checkAiosRelease(current2) {
   bar.className = "aios-update";
   bar.setAttribute("role", "status");
   const text = document.createElement("span");
-  text.textContent = `AIOS ${latest} est disponible (vous avez ${current2}). Pour mettre à jour, demandez à Claude : « Mets à jour mon app Compagnon AIOS depuis GitHub ».`;
-  const copy = document.createElement("button");
-  copy.textContent = "Copier la demande";
-  copy.onclick = () => navigator.clipboard.writeText("Mets à jour mon app Compagnon AIOS depuis GitHub (webdigit/compagnon-AIOS, dossier app-claude/artifact).").then(() => {
-    copy.textContent = "Copié";
+  text.textContent = `AIOS ${latest} est disponible (vous avez ${current2}).`;
+  const request = `Mets à jour mon artifact « Compagnon AIOS » avec la version ${latest} : prends tous les fichiers du dossier app-claude/artifact/ de l'étiquette v${latest} du dépôt GitHub webdigit/compagnon-AIOS (vendor/ compris, en gardant leurs chemins) et republie-les dans le même artifact.`;
+  const update = document.createElement("button");
+  update.textContent = "Mettre à jour";
+  update.onclick = () => navigator.clipboard.writeText(request).then(() => {
+    text.textContent = `Demande de mise à jour vers ${latest} copiée. Collez-la dans une conversation Claude (Cowork ou Code) : Claude republie l'app, puis relancez-la.`;
+    update.textContent = "Copiée";
   }, () => {
+    text.textContent = request;
   });
   const close = document.createElement("button");
   close.textContent = "Plus tard";
   close.onclick = () => bar.remove();
-  bar.append(text, copy, close);
+  bar.append(text, update, close);
   document.body.append(bar);
   return latest;
 }
