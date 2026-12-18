@@ -1,0 +1,38 @@
+Compagnon AIOS
+Copyright (c) 2026 WEBDIGIT srl (Belgique). Tous droits réservés.
+
+Licence d'utilisation
+
+1. Ce que vous pouvez faire
+   Vous pouvez gratuitement télécharger Compagnon AIOS, l'installer et l'utiliser,
+   à titre personnel ou professionnel, sur autant de postes que vous le souhaitez.
+   Vous pouvez lire son code source pour comprendre son fonctionnement.
+
+2. Ce que vous ne pouvez pas faire sans accord écrit de WEBDIGIT srl
+   - modifier le code, l'adapter, le traduire ou en tirer une œuvre dérivée ;
+   - redistribuer le logiciel ou une partie de son code, modifié ou non,
+     y compris en le republiant sous un autre nom ou dans un autre produit ;
+   - le vendre, le louer ou le proposer comme service à des tiers ;
+   - retirer ou masquer les mentions de droits d'auteur.
+   Partager le lien vers le dépôt officiel reste libre.
+
+   Republier l'app depuis votre propre compte Claude, avec les fichiers de
+   app-claude/artifact/ tels quels et pour votre propre usage, comme le décrit
+   app-claude/README.md, est une installation autorisée au sens du point 1.
+
+3. Gabarit Compagnon
+   Le gabarit compagnon (https://github.com/webdigit/compagnon) que AIOS
+   télécharge reste sous sa propre licence, Creative Commons Attribution 4.0.
+
+4. Composants tiers
+   Les bibliothèques tierces incluses (par exemple xterm.js, node-pty, Electron)
+   restent sous leurs licences respectives.
+
+5. Garantie
+   Le logiciel est fourni « tel quel », sans garantie d'aucune sorte. WEBDIGIT srl
+   ne peut être tenue responsable d'un dommage résultant de son utilisation.
+
+6. Droit applicable
+   Cette licence est régie par le droit belge.
+
+Pour toute autre utilisation : contact via https://compagnon-aios.be/
