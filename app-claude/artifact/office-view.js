@@ -37,12 +37,14 @@
   // Infirmerie, devant la salle d'attente du pilote : deux bancs de trois places, puis la salle de soins.
   const SICK_X = [16.8, 18.0], SICK_Y = [9.6, 11.2, 12.8], CARE_END = [21.8, 14.4];
   const sickSpot = k => k < 6 ? [SICK_X[k % 2] + 0.35, SICK_Y[Math.floor(k / 2)]] : [16.6 + ((k - 6) % 4) * 1.4, 14.9 + Math.floor((k - 6) / 4) * 1.2];
-  const CARE = [20.85, 10.3], DOCTOR = [21.6, 8.65];
+  const CARE = [20.75, 10.05], DOCTOR = [21.6, 8.65];
   // Places 11 et 12 : de part et d'autre du baby-foot, côté poignées, réservées aux joueurs.
   const FOOS = [11, 12];
+  // Places 0 et 1 : le bout du canapé, à côté de la télé, réservé aux deux joueurs de la console.
+  const GAME = [0, 1];
   const spotsFor = D => {
     const L = D - 11;
-    const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.55, 5.5], [11.0, 10.0 + L], [15.4, 9.1 + L], [11.4, 8.8 + L], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [12.35, 4.2], [11.65, 6.3], [15.5, 7.6 + L], [15.3, 6.6]];
+    const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.55, 5.5], [11.0, 10.0 + L], [15.4, 9.1 + L], [13.6, 5.9], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [12.35, 4.2], [11.65, 6.3], [15.5, 7.6 + L], [15.3, 6.6]];
     // Au-delà de 15 compagnons au repos, ils se tiennent en grappe devant le salon.
     for (let k = 0; spots.length < 60; k++) spots.push([10.9 + (k % 5) * 1.0, 5.2 + Math.floor(k / 5) * 0.9 + (k % 2) * 0.3]);
     return spots;
@@ -188,6 +190,16 @@
     s += box(12, 9 + L, 14.4, 9.8 + L, 14, '#3b4149', '#24292f', '#2b3037') + box(12.6, 9.2 + L, 12.8, 9.4 + L, 20, '#e4e8eb', '#C9D1D9', '#AEB7C2', 14);
     const [bx, by] = p(11, 10 + L); s += `<ellipse cx="${bx}" cy="${by - 8}" rx="26" ry="15" fill="#3a4436"/>`;
     s += plant(10.2, 9 + L, 1.1) + textOn(p(11, 10.62 + L, 2), 'SALON', 12, '#c1d990', 'office-title');
+    // Coin console : un meuble bas, la télé tournée vers le salon, la console posée à côté.
+    // L'écran s'anime seulement quand deux compagnons au repos y jouent.
+    s += box(10.7, 7.5 + L, 11.05, 9.8 + L, 18, '#3b4149', '#24292f', '#2b3037');
+    s += box(10.82, 8.15 + L, 10.9, 8.55 + L, 26, '#1a1e23', '#15181d', '#1a1e23', 18);
+    s += box(10.8, 7.6 + L, 10.9, 9.1 + L, 66, '#1a1e23', '#121519', '#1a1e23', 26);
+    s += panelGx(10.905, 7.68 + L, 9.02 + L, 30, 62, '#101317', 'class="office-tv"');
+    s += `<g class="office-game" display="none">${panelGx(10.91, 7.68 + L, 9.02 + L, 30, 62, '#1b3140')}${panelGx(10.915, 7.68 + L, 9.02 + L, 30, 33, '#2c4a3a')}${panelGx(10.92, 7.8 + L, 7.88 + L, 40, 52, '#c1d990')}${panelGx(10.92, 8.82 + L, 8.9 + L, 40, 52, '#dfbd80')}`;
+    { const [bx2, by2] = p(10.92, 7.98 + L, 46); s += `<circle cx="${bx2}" cy="${by2}" r="2.4" fill="#e4e8eb" class="office-tvball"/></g>`; }
+    s += box(10.78, 9.2 + L, 11.0, 9.7 + L, 25, '#30363e', '#202429', '#262b31', 18);
+    s += panelGx(11.005, 9.3 + L, 9.6 + L, 21, 22, '#c1d990', 'class="office-consoleled"');
     s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(CARE_END[0], 0), p(...CARE_END), p(16, CARE_END[1])], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(WAIT_END[0], 0), p(WAIT_END[0], 0, WALL), p(16, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
     for (let i = 0; i < count; i++) s += lampLight(i);
     return s;
@@ -210,9 +222,13 @@
   const FIGURES = {
     play: c => `<g class="office-play"><rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><ellipse cx="13" cy="64" rx="5" ry="5" fill="${c}"/><ellipse cx="47" cy="64" rx="5" ry="5" fill="${c}"/></g>`,
     desk: c => `<g class="office-bob"><ellipse cx="16" cy="60" rx="5" ry="8" fill="${c}"/><ellipse cx="44" cy="60" rx="5" ry="8" fill="${c}"/><rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><rect x="17" y="50" width="26" height="34" rx="12" fill="#0D1117" opacity=".18"/><circle cx="30" cy="37" r="13" fill="${c}"/><path d="M17 36a13 13 0 0 1 26 0z" fill="#0D1117" opacity=".22"/></g>`,
+    // Assis au canapé, le regard tourné vers la télé, une manette dans les mains.
+    game: c => `<g class="office-bob"><rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><circle cx="22.5" cy="35" r="2" fill="#0D1117"/><circle cx="31.5" cy="35" r="2" fill="#0D1117"/><path d="M23 42q4 2.5 8 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="19" y="61" width="22" height="8" rx="4" fill="#30363e"/><circle cx="24" cy="65" r="1.5" fill="#c1d990"/><circle cx="36" cy="65" r="1.5" fill="#dfbd80"/><ellipse cx="19" cy="66" rx="4.5" ry="4.5" fill="${c}"/><ellipse cx="41" cy="66" rx="4.5" ry="4.5" fill="${c}"/></g>`,
     arm: c => `<path d="M41 56L51 28" stroke="${c}" stroke-width="7" stroke-linecap="round"/><circle cx="51.5" cy="25" r="5" fill="${c}"/>`,
     rest: c => `<rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><path d="M23 36q2.5-2.5 5 0M32 36q2.5-2.5 5 0M25 42q5 4 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="36" y="60" width="10" height="11" rx="2" fill="#e4e8eb"/><path d="M39 56q-2-3 0-6M43 56q-2-3 0-6" class="office-steam" stroke="#97a2ae" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
     wait: c => `<rect x="17" y="50" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="37" r="13" fill="${c}"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M26 43h8" stroke="#0D1117" stroke-width="2" stroke-linecap="round"/><ellipse cx="19" cy="74" rx="5" ry="4" fill="${c}"/><ellipse cx="41" cy="74" rx="5" ry="4" fill="${c}"/>`,
+    // Allongé sur le lit de soins, la tête sur l'oreiller, sous une couverture, le pansement au front.
+    lie: c => `<g transform="translate(28 70) rotate(-26.57) scale(1.15)"><rect x="-26" y="-10" width="34" height="20" rx="10" fill="${c}"/><circle cx="17" cy="0" r="11" fill="${c}"/><path d="M14 -5.5q2 2 0 4M14 1.5q2 2 0 4" stroke="#0D1117" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M20.5 -2.5v5" stroke="#0D1117" stroke-width="1.8" stroke-linecap="round"/><rect x="-28" y="-12" width="20" height="24" rx="6" fill="#e07a6f" opacity=".85"/><path d="M-8 -12v24" stroke="#c9645a" stroke-width="2"/><g transform="translate(23 -1) rotate(90)"><rect x="-6" y="-2.5" width="12" height="5" rx="2" fill="#f1e3d3"/><rect x="-2.5" y="-6" width="5" height="12" rx="2" fill="#f1e3d3"/></g></g>`,
     // Un pansement en croix sur le front : le Docteur l'a signalé.
     plaster: '<g transform="rotate(-20 36 28)"><rect x="30" y="25.5" width="12" height="5" rx="2" fill="#f1e3d3"/><rect x="33.5" y="22" width="5" height="12" rx="2" fill="#f1e3d3"/></g>',
     walk: c => `<g class="office-hop"><rect class="office-leg-l" x="21" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect class="office-leg-r" x="32" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect x="17" y="48" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="35" r="13" fill="${c}"/><circle cx="25" cy="34" r="2" fill="#0D1117"/><circle cx="35" cy="34" r="2" fill="#0D1117"/></g>`
@@ -224,7 +240,7 @@
   const svg = (w, h, vb, cls) => { const n = document.createElementNS(NS, 'svg'); n.setAttribute('width', w); n.setAttribute('height', h); n.setAttribute('viewBox', vb); n.setAttribute('aria-hidden', 'true'); n.setAttribute('class', cls); return n; };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
-  const scene = { root: null, count: -1, players: [], visitor: '', seats: new Map(), patient: '', sickSeats: new Map(), figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
+  const scene = { root: null, count: -1, players: [], gamers: [], visitor: '', seats: new Map(), patient: '', sickSeats: new Map(), figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
 
   function build(container) {
     const root = node('div', 'office-root');
@@ -270,7 +286,7 @@
 
   function freeSpot(model, except) {
     const used = new Set([...scene.spots].filter(([key]) => key !== except && model.agents.some(a => a.key === key && a.state === 'rest')).map(([, v]) => v));
-    const free = []; for (let k = 0; k < 60; k++) if (!used.has(k) && !FOOS.includes(k)) free.push(k);
+    const free = []; for (let k = 0; k < 60; k++) if (!used.has(k) && !FOOS.includes(k) && !GAME.includes(k)) free.push(k);
     return free;
   }
 
@@ -291,6 +307,13 @@
     for (const [key, spot] of scene.spots) if (FOOS.includes(spot) && !players.includes(key)) scene.spots.delete(key);
     players.forEach((k, n) => scene.spots.set(k, FOOS[n]));
     scene.players = players;
+    // Console : les deux suivants au repos prennent les manettes, devant la télé.
+    let gamers = (scene.gamers || []).filter(k => resting.includes(k) && !players.includes(k));
+    for (const k of resting) if (gamers.length < 2 && !gamers.includes(k) && !players.includes(k)) gamers.push(k);
+    if (gamers.length < 2) gamers = [];
+    for (const [key, spot] of scene.spots) if (GAME.includes(spot) && !gamers.includes(key)) scene.spots.delete(key);
+    gamers.forEach((k, n) => scene.spots.set(k, GAME[n]));
+    scene.gamers = gamers;
     // Salle d'attente : chaque compagnon en attente garde sa place. Celui qu'on a cliqué entre chez le
     // pilote ; s'il en remplace un autre, les deux échangent leur place.
     // Même règle à l'infirmerie : le compagnon cliqué entre en salle de soins, et échange sa place avec
@@ -336,16 +359,16 @@
       // Le visiteur est dans le bureau du pilote, derrière sa paroi vitrée.
       if (where === 'v') f.el.style.zIndex = 150;
       // Le joueur du côté le plus proche nous tourne le dos : il regarde la table.
-      const pose = scene.walking.has(a.key) ? 'walk' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? 'sick' : a.state;
+      const pose = scene.walking.has(a.key) ? 'walk' : gamers.includes(a.key) ? 'game' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? (a.key === patient ? 'lie' : 'sick') : a.state;
       if (pose + color !== f.pose) {
         f.pose = pose + color;
-        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'rest' ? FIGURES.rest(color) : pose === 'wait' ? FIGURES.wait(color) : pose === 'sick' ? FIGURES.wait(color) + FIGURES.plaster : FIGURES.desk(color));
+        f.body.innerHTML = (pose === 'lie' ? '' : '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>') + (pose === 'lie' ? FIGURES.lie(color) : pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'game' ? FIGURES.game(color) : pose === 'rest' ? FIGURES.rest(color) : pose === 'wait' ? FIGURES.wait(color) : pose === 'sick' ? FIGURES.wait(color) + FIGURES.plaster : FIGURES.desk(color));
       }
       f.el.classList.toggle('office-selected', model.selected === a.key);
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
       f.ask.hidden = a.state !== 'dec' && a.state !== 'sick' && !a.pending;
       f.ask.textContent = a.state === 'sick' ? '+' : '?'; f.ask.classList.toggle('is-sick', a.state === 'sick');
-      f.talk.hidden = !(a.state === 'rest' && !players.includes(a.key) && scene.talking.has(a.key));
+      f.talk.hidden = !(a.state === 'rest' && !players.includes(a.key) && !gamers.includes(a.key) && scene.talking.has(a.key));
       // Bureau vide (compagnon au salon, ou en salle d'attente) : lampe éteinte.
       scene.bg.querySelector(`[data-lamp="${i}"]`)?.setAttribute('display', a.state === 'work' ? 'inline' : 'none');
       const deskNode = scene.bg.querySelector(`[data-desk="${i}"]`);
@@ -356,6 +379,7 @@
     });
     const ball = scene.bg.querySelector('.office-ball');
     if (ball) ball.setAttribute("display", players.length === 2 && !players.some(k => scene.walking.has(k)) ? "inline" : "none");
+    scene.bg.querySelector('.office-game')?.setAttribute('display', gamers.length === 2 && !gamers.some(k => scene.walking.has(k)) ? 'inline' : 'none');
   }
 
   // Hauteur du soleil (formules NOAA). Faute de position connue, AIOS prend la Belgique.
@@ -420,7 +444,7 @@
   function ambient() {
     const model = scene.model;
     if (!model || reduced() || !scene.root?.isConnected || !scene.root.offsetParent) return;
-    const resting = model.agents.filter(a => a.state === 'rest' && !scene.walking.has(a.key) && !(scene.players || []).includes(a.key));
+    const resting = model.agents.filter(a => a.state === 'rest' && !scene.walking.has(a.key) && !(scene.players || []).includes(a.key) && !(scene.gamers || []).includes(a.key));
     if (!resting.length) return;
     const a = resting[Math.floor(Math.random() * resting.length)];
     if (Math.random() < 0.5) {
