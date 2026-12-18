@@ -240,10 +240,11 @@
       f.where = where;
       const [gx, gy] = a.state === 'rest' ? spots[scene.spots.get(a.key)] : seatOf(i);
       place(f.el, gx, gy);
-      const pose = scene.walking.has(a.key) ? 'walk' : players.includes(a.key) ? 'play' : a.state;
+      // Le joueur du côté le plus proche nous tourne le dos : il regarde la table.
+      const pose = scene.walking.has(a.key) ? 'walk' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state;
       if (pose + color !== f.pose) {
         f.pose = pose + color;
-        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'rest' ? FIGURES.rest(color) : FIGURES.desk(color) + (pose === 'dec' ? FIGURES.arm(color) : ''));
+        f.body.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + (pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'rest' ? FIGURES.rest(color) : FIGURES.desk(color) + (pose === 'dec' ? FIGURES.arm(color) : ''));
       }
       f.el.classList.toggle('office-selected', model.selected === a.key);
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
