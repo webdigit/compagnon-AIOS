@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard, shell } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const { mkdir, writeFile, mkdtemp, readFile } = require('node:fs/promises');
@@ -115,6 +115,21 @@ async function createWindow() {
       } catch (e) { return { ok: false, error: e.message }; }
     });
   }
+  // Suppression d'un compagnon : code à recopier, puis corbeille du système (voir agent-delete.mjs).
+  const { createAgentDeletion } = await import('../agent-delete.mjs');
+  const deletion = createAgentDeletion({ trash: target => shell.trashItem(target), findRunning: directory => terminals.findRunning(directory) });
+  ipcMain.handle('aios:delete-agent', async (event, action, directory, token, folder, code) => {
+    checkSender(event);
+    if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
+    try {
+      const agent = decisionAgent(directory);
+      if (action === 'prepare') return { ok: true, ...(await deletion.prepare(agent, [...roots], [...knownAgents.values()])) };
+      if (action !== 'confirm') throw Error('Action inconnue.');
+      saving = true;
+      try { const done = await deletion.confirm(agent, [...roots], token, folder, code); knownAgents.delete(path.resolve(agent.path).toLowerCase()); pending = null; return { ok: true, ...done }; }
+      finally { saving = false; }
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
   const { instructionsText } = await import('../instructions.mjs');
   // Bouton « Copier le pointeur » / « Copier les Instructions complètes » : copie explicite, contrôlée.
   ipcMain.handle('aios:copy-instructions', async (event, directory, kind) => {

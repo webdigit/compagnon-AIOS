@@ -11,4 +11,10 @@ export function createHash(algorithm) {
   return api;
 }
 export const randomUUID = () => globalThis.crypto.randomUUID();
-export default { createHash, randomUUID };
+// Entier aléatoire uniforme dans [min, max), par rejet, comme crypto.randomInt de Node.
+export function randomInt(min, max) {
+  const range = max - min, limit = Math.floor(0x100000000 / range) * range, buffer = new Uint32Array(1);
+  do globalThis.crypto.getRandomValues(buffer); while (buffer[0] >= limit);
+  return min + (buffer[0] % range);
+}
+export default { createHash, randomUUID, randomInt };

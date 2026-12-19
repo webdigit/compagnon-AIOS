@@ -90,8 +90,9 @@ const companionUpdate = el('section'); companionUpdate.id = 'companionUpdate';
 const companionDelegations = el('section'); companionDelegations.id = 'companionDelegations';
 const companionInstructions = el('section'); companionInstructions.id = 'companionInstructions';
 const companionPilot = el('section'); companionPilot.id = 'companionPilot';
+const companionDelete = el('section', undefined, 'companion-delete'); companionDelete.id = 'companionDelete';
 const companionClose = button('×', () => companionSettings.close(), 'dialog-close'); companionClose.type = 'button'; companionClose.id = 'companionSettingsClose'; companionClose.title = 'Fermer'; companionClose.setAttribute('aria-label', 'Fermer les réglages du compagnon');
-companionSettings.append(companionClose, companionForm, companionUpdate, companionDelegations, companionPilot, companionInstructions); document.body.append(companionSettings);
+companionSettings.append(companionClose, companionForm, companionUpdate, companionDelegations, companionPilot, companionInstructions, companionDelete); document.body.append(companionSettings);
 // Un clic hors de la fenêtre (sur le fond assombri) la ferme.
 companionSettings.addEventListener('click', event => {
   if (event.target !== companionSettings) return;
@@ -181,7 +182,7 @@ let settingsCompanion = null, renamingCompanion = false;
 const companionCog = button('⚙', () => {
   if (renamingCompanion) return;
   const agent = snapshot.agents.find(a => a.path === selected); if (!agent) return;
-  settingsCompanion = agent; companionName.value = agent.name; companionFeedback.textContent = '';
+  settingsCompanion = agent; deletingCompanion = null; companionName.value = agent.name; companionFeedback.textContent = '';
   companionFolder.textContent = `Dossier : ${agent.folderName || agent.name}`;
   renderCompanionUpdate();
   companionSettings.showModal(); companionName.focus(); companionName.select();
@@ -204,8 +205,47 @@ async function saveCompanionName(value) {
   finally { renamingCompanion = false; companionCog.disabled = false; for (const b of [companionSave, companionReset, companionCancel]) b.disabled = false; if (companionSettings.open) renderCompanionUpdate(); }
 }
 const updateStatusLabels = { current: 'À jour', ahead: 'Version supérieure à la dernière publiée', 'unknown-version': 'Version installée à vérifier', unverified: 'Vérification GitHub indisponible' };
+// Supprimer le compagnon : en deux temps. AIOS donne un code à 4 chiffres ; il faut recopier le nom du
+// dossier et ce code. Le dossier entier part dans la corbeille du système, jamais effacé.
+let deletingCompanion = null;
+function renderCompanionDelete() {
+  const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
+  companionDelete.replaceChildren(); if (!agent || !window.aios?.prepareAgentDeletion) return;
+  companionDelete.append(el('h3', 'Supprimer ce compagnon'), el('p', 'Le dossier entier du compagnon, sa mémoire comprise, part dans la corbeille de l’ordinateur. Vous pouvez l’en sortir tant qu’elle n’est pas vidée.', 'muted'));
+  const feedback = el('p'); feedback.setAttribute('role', 'status');
+  const plan = deletingCompanion?.path === agent.path ? deletingCompanion : null;
+  if (!plan) {
+    companionDelete.append(button('Supprimer ce compagnon…', async () => {
+      feedback.textContent = 'Vérification…';
+      const result = await window.aios.prepareAgentDeletion(agent.path);
+      if (!result.ok) { feedback.textContent = result.error; feedback.className = 'warning'; return; }
+      deletingCompanion = { ...result, path: agent.path }; renderCompanionDelete();
+    }, 'danger delete-companion'), feedback);
+    return;
+  }
+  companionDelete.append(el('p', `Dossier : ${plan.path}`, 'muted'));
+  if (plan.references.length) companionDelete.append(el('p', `Attention : ${plan.references.map(r => `${r.name} (${r.file})`).join(', ')} cite encore ce compagnon. AIOS ne modifie pas ces fichiers : demandez ensuite au pilote de retirer la ligne.`, 'warning'));
+  const codeLine = el('p'); codeLine.append('Code à recopier : ', el('strong', plan.code, 'delete-code'), ' (valable 3 minutes, une seule fois)');
+  const folderLabel = el('label', `Recopiez le nom du dossier : ${plan.folder}`), folderInput = el('input'); folderInput.id = 'deleteFolder'; folderLabel.htmlFor = folderInput.id; folderInput.autocomplete = 'off'; folderInput.spellcheck = false;
+  const codeLabel = el('label', 'Recopiez le code'), codeInput = el('input'); codeInput.id = 'deleteCode'; codeLabel.htmlFor = codeInput.id; codeInput.autocomplete = 'off'; codeInput.inputMode = 'numeric'; codeInput.maxLength = 4;
+  const confirm = button('Mettre à la corbeille', async () => {
+    confirm.disabled = cancel.disabled = true; feedback.className = ''; feedback.textContent = 'Mise à la corbeille…';
+    const result = await window.aios.deleteAgent(agent.path, plan.token, folderInput.value, codeInput.value);
+    deletingCompanion = null;
+    if (!result.ok) { renderCompanionDelete(); const note = companionDelete.querySelector('[role="status"]'); if (note) { note.textContent = result.error; note.className = 'warning'; } return; }
+    companionSettings.close(); if (selected === agent.path) selected = '';
+    go('office'); await load(); $('status').textContent = `${result.folder} est dans la corbeille de l’ordinateur.`;
+  }, 'danger delete-confirm');
+  confirm.disabled = true;
+  const check = () => { confirm.disabled = folderInput.value.trim() !== plan.folder || codeInput.value.trim() !== plan.code; };
+  folderInput.oninput = codeInput.oninput = check;
+  const cancel = button('Annuler', () => { deletingCompanion = null; renderCompanionDelete(); });
+  const actions = el('div', undefined, 'settings-actions'); actions.append(cancel, confirm);
+  companionDelete.append(codeLine, folderLabel, folderInput, codeLabel, codeInput, feedback, actions);
+  folderInput.focus();
+}
 function renderCompanionUpdate() {
-  renderCompanionDelegations(); renderCompanionInstructions(); renderCompanionPilot();
+  renderCompanionDelegations(); renderCompanionInstructions(); renderCompanionPilot(); renderCompanionDelete();
   const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
   companionUpdate.replaceChildren(); if (!agent) return;
   companionUpdate.append(el('h3', 'Mise à jour du compagnon'), el('p', agent.version ? `Version installée : ${agent.version}` : 'Version installée non renseignée.', 'muted'));
