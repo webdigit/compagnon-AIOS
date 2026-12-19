@@ -121,3 +121,15 @@ test('santé : la maintenance de base reste à regarder, et dit quand l’agent 
   const below = auditAgent({ ...agent, delegations: [{ name: 'Tri de volume', state: 'active', value: 400, threshold: '+400 %' }], delegationProgress: { ...facts, cuts: [], duplicates: [], queue: 0 } }, records(), tables).findings;
   assert.match(below[0].action, /Sous le seuil/);
 });
+test('santé : chaque fichier exigé par un profil est lu, dont les modules 0.46 et 0.48', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'aios-health-048-'));
+  const agentDir = path.join(root, 'agent'), memory = path.join(agentDir, 'ai-memory');
+  await mkdir(path.join(memory, 'noyau'), { recursive: true });
+  for (const file of files) {
+    const text = file === 'VERSION.md' ? '| | |\n|---|---|\n| Version courante | 0.48.0 |\n[fin de VERSION.md]\n' : `# Exemple\n[fin de ${file}]\n`;
+    await writeFile(path.join(file === 'README.md' ? agentDir : memory, file), text);
+  }
+  for (const name of ['recollage', 'delegations', 'maintenance-pilote']) await writeFile(path.join(memory, 'noyau', `${name}.md`), `# Module\n[fin de ${name}.md]\n`);
+  const report = await buildHealthReport({ scannedAt: new Date().toISOString(), agents: [{ path: agentDir, version: '0.48.0', texts: {} }], coordination: { groups: [] }, missions: { groups: [], unresolved: [] } }, tables);
+  assert.deepEqual(report.agents[0].findings.filter(f => f.rule === 'FILE_MISSING').map(f => f.file), []);
+});

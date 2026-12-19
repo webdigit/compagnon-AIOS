@@ -90,7 +90,8 @@ function maintenanceFindings(agent, profile, add) {
 // Constats qu'une demande à l'agent peut traiter, en plus des anomalies confirmées.
 const repairableRules = new Set(['RECOMMENDATION_MISSING']);
 export const isRepairable = finding => finding.severity === 'confirmed' || repairableRules.has(finding.rule);
-const watched = [...new Set([...required, 'noyau/recollage.md', 'noyau/delegations.md', ...optional])];
+// Tout fichier qu'un profil exige est lu : la liste se déduit des profils, pour ne jamais en oublier un.
+const watched = [...new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48].flatMap(minor => healthProfile(`0.${minor}.0`).required), ...optional])];
 
 export function auditAgent(agent, records, parseTables) {
   const findings = []; let checks = 0;

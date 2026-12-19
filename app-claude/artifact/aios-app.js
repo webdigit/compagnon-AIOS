@@ -4787,7 +4787,7 @@ var init_health = __esm({
     kb = (bytes) => `${(bytes / 1e3).toLocaleString("fr-BE", { maximumFractionDigits: 1 })} Ko`;
     repairableRules = /* @__PURE__ */ new Set(["RECOMMENDATION_MISSING"]);
     isRepairable = (finding) => finding.severity === "confirmed" || repairableRules.has(finding.rule);
-    watched = [.../* @__PURE__ */ new Set([...required, "noyau/recollage.md", "noyau/delegations.md", ...optional])];
+    watched = [.../* @__PURE__ */ new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48].flatMap((minor) => healthProfile(`0.${minor}.0`).required), ...optional])];
   }
 });
 
