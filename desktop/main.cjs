@@ -126,9 +126,9 @@ async function createWindow() {
   });
   const { setPilotMaintenance } = await import('../pilot-maintenance.mjs');
   // Interrupteur « <pilote> peut décider de sa maintenance » : AIOS pose un reçu chez le membre et chez le pilote.
-  ipcMain.handle('aios:pilot-maintenance', async (event, pilotDirectory, memberDirectories, status) => {
+  ipcMain.handle('aios:pilot-maintenance', async (event, pilotDirectory, memberDirectories, status, kind) => {
     checkSender(event);
-    try { return { ok: true, ...(await setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, decisionAgent(pilotDirectory).path, (memberDirectories || []).map(d => decisionAgent(d).path), status)) }; }
+    try { return { ok: true, ...(await setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, decisionAgent(pilotDirectory).path, (memberDirectories || []).map(d => decisionAgent(d).path), status, kind)) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('aios:doctor-agreement', async (event, directory, text) => {

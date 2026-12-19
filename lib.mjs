@@ -179,7 +179,7 @@ export async function discover(roots) {
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = 'Lecture des accords impossible : vérifier les diagnostics.';
       }
       parsed.delegationProgress = await delegationProgress(dir);
-      try { const { receipts, issues: bad } = await readPilotReceipts(dir); parsed.pilotMaintenance = pilotState(receipts, dir); issues.push(...bad); }
+      try { const { receipts, issues: bad } = await readPilotReceipts(dir); parsed.pilotMaintenance = pilotState(receipts, dir, 'maintenance'); parsed.pilotUpdate = pilotState(receipts, dir, 'update'); issues.push(...bad); }
       catch (e) { issues.push(`Reçus de maintenance : ${e.message}`); }
       agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }

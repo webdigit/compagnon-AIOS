@@ -260,13 +260,18 @@ function renderCompanionDelegations() {
   const message = delegationMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionDelegations.append(note); }
 }
-// Maintenance par le pilote (gabarit 0.48.0) : un interrupteur par membre, un bouton pour toute l'équipe.
-// AIOS pose seulement un reçu chez le membre et chez le pilote ; l'agent ouvre lui-même sa capacité.
+// Le pilote et ses membres (gabarit 0.48.0 et 0.49.0) : deux accords, chacun une case par membre et un
+// bouton pour toute l'équipe. AIOS pose seulement un reçu chez le membre et chez le pilote ; l'agent
+// ouvre lui-même sa capacité.
 const pilotMessages = new Map();
 let settingPilot = false;
 const versionAtLeast = (version, minor) => { const m = /^0\.(\d+)\./.exec(version || ''); return !!m && Number(m[1]) >= minor; };
 // Un chemin affiché garde le séparateur du dossier de l'agent (« \ » sous Windows).
 const nativePath = (base, relative) => { const sep = base.includes('\\') ? '\\' : '/'; return base + sep + relative.split('/').join(sep); };
+const PILOT_ACCORDS = {
+  maintenance: { state: 'pilotMaintenance', minor: 48, toggle: p => `${p} peut décider de sa maintenance`, granted: (p, who) => `C’est fait : ${p} décide de la maintenance de ${who}. Chacun l’inscrit à sa prochaine session.`, withdrawn: who => `C’est fait : tu reprends la maintenance de ${who}. Elle vaut dès leur prochaine session.`, count: (p, n, total) => `${p} décide de la maintenance de ${n} membre${n > 1 ? 's' : ''} sur ${total}` },
+  update: { state: 'pilotUpdate', minor: 49, toggle: p => `${p} peut le mettre à jour du gabarit`, granted: (p, who) => `C’est fait : ${p} pourra mettre ${who} à jour à chaque nouvelle version. Chacun l’inscrit à sa prochaine session.`, withdrawn: who => `C’est fait : tu reprends les mises à jour de ${who}.`, count: (p, n, total) => `${p} met à jour ${n} membre${n > 1 ? 's' : ''} sur ${total}` }
+};
 function pilotTeam(agent) {
   for (const g of snapshot?.coordination?.groups || []) {
     const member = g.members.find(m => m.status === 'resolved' && samePath(m.targetPath, agent.path));
@@ -274,19 +279,22 @@ function pilotTeam(agent) {
   }
   return null;
 }
-const pilotGranted = (agent, pilotPath) => { const r = agent?.pilotMaintenance?.asMember; return !!r && r.status === 'granted' && samePath(r.pilotPath, pilotPath); };
+const pilotGranted = (agent, pilotPath, kind = 'maintenance') => { const r = agent?.[PILOT_ACCORDS[kind].state]?.asMember; return !!r && r.status === 'granted' && samePath(r.pilotPath, pilotPath); };
 function pilotMemberControl(agent, rerender) {
   const team = pilotTeam(agent); if (!team?.pilot) return null;
-  const box = el('div', undefined, 'pilot-maintenance');
-  const label = el('label', undefined, 'pilot-toggle'), input = el('input'); input.type = 'checkbox';
-  input.checked = pilotGranted(agent, team.pilot.path);
-  input.disabled = settingPilot || !window.aios?.setPilotMaintenance;
-  input.addEventListener('change', () => setPilot(team.pilot, [agent], input.checked ? 'granted' : 'withdrawn', rerender));
-  label.append(input, el('span', `${team.pilot.name} peut décider de sa maintenance`));
-  box.append(label);
-  if (!versionAtLeast(agent.version, 48)) box.append(el('p', 'Il faudra que ce compagnon passe au gabarit 0.48.0 pour l’appliquer.', 'muted'));
+  const box = el('div', undefined, 'pilot-maintenance'), late = [];
+  for (const [kind, accord] of Object.entries(PILOT_ACCORDS)) {
+    const label = el('label', undefined, 'pilot-toggle'), input = el('input'); input.type = 'checkbox';
+    input.checked = pilotGranted(agent, team.pilot.path, kind); input.dataset.accord = kind;
+    input.disabled = settingPilot || !window.aios?.setPilotMaintenance;
+    input.addEventListener('change', () => setPilot(team.pilot, [agent], input.checked ? 'granted' : 'withdrawn', rerender, kind, agent.path));
+    label.append(input, el('span', accord.toggle(team.pilot.name)));
+    box.append(label);
+    if (!versionAtLeast(agent.version, accord.minor)) late.push(accord.minor);
+  }
+  if (late.length) box.append(el('p', `Il faudra que ce compagnon passe au gabarit 0.${Math.max(...late)}.0 pour appliquer ${late.length > 1 ? 'les deux cases' : 'la seconde case'}.`, 'muted'));
   if (team.member.decisions && team.member.decisions !== 'oui') box.append(el('p', `Le canal de décision est fermé dans equipe.md de ${team.pilot.name} : l’agent ne pourra pas l’appliquer.`, 'warning'));
-  const message = pilotMessages.get(agent.path) || pilotMessages.get(team.pilot.path);
+  const message = pilotMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); box.append(note); }
   return box;
 }
@@ -296,34 +304,44 @@ function renderCompanionPilot() {
   const own = (snapshot.coordination?.groups || []).find(g => samePath(g.coordinatorPath, agent.path));
   const member = pilotMemberControl(agent, renderCompanionPilot);
   if (!own && !member) return;
-  companionPilot.append(el('h3', 'Maintenance par le pilote'), el('p', 'Le pilote tranche, à la place de l’agent, ce qui reste de sa maintenance : ce qui sort d’un fichier trop lourd, un doublon qui diffère, les règles qui ne mûrissent pas. Il archive, il ne supprime jamais, et tout se défait d’un mot. Jamais un grade, ni sa propre maintenance.', 'muted'));
+  companionPilot.append(el('h3', 'Le pilote et ses membres'),
+    el('p', 'Maintenance : le pilote tranche, à la place de l’agent, ce qui reste de sa maintenance (ce qui sort d’un fichier trop lourd, un doublon qui diffère, les règles qui ne mûrissent pas). Il archive, il ne supprime jamais. Jamais un grade, ni sa propre maintenance.', 'muted'),
+    el('p', 'Mise à jour : à chaque nouvelle version du gabarit, le pilote demande à l’agent de migrer, et l’agent le fait seul. Il archive d’abord ce qu’il remplace, et ce qui attend ton accord t’attend toujours. Tout se défait d’un mot.', 'muted'));
   if (member) companionPilot.append(member);
   if (own) {
     const members = own.members.filter(m => m.status === 'resolved' && m.targetPath).map(m => snapshot.agents.find(a => samePath(a.path, m.targetPath))).filter(Boolean);
     if (!members.length) { companionPilot.append(el('p', 'Aucun membre de equipe.md n’est retrouvé dans les dossiers parcourus.', 'muted')); return; }
-    const granted = members.filter(m => pilotGranted(m, agent.path));
-    companionPilot.append(el('p', `${agent.name} décide de la maintenance de ${granted.length} membre${granted.length > 1 ? 's' : ''} sur ${members.length}${granted.length ? ` : ${granted.map(m => m.name).join(', ')}` : ''}.`));
-    const actions = el('div', undefined, 'delegation-actions');
-    const all = button('Pour toute l’équipe', () => setPilot(agent, members.filter(m => !pilotGranted(m, agent.path)), 'granted', renderCompanionPilot)); all.type = 'button'; all.id = 'pilotGrantAll';
-    const none = button('Tout reprendre', () => setPilot(agent, granted, 'withdrawn', renderCompanionPilot)); none.type = 'button'; none.id = 'pilotWithdrawAll';
-    all.disabled = settingPilot || !window.aios?.setPilotMaintenance || granted.length === members.length;
-    none.disabled = settingPilot || !window.aios?.setPilotMaintenance || !granted.length;
-    actions.append(all, none); companionPilot.append(actions);
+    for (const [kind, accord] of Object.entries(PILOT_ACCORDS)) {
+      const granted = members.filter(m => pilotGranted(m, agent.path, kind));
+      const row = el('div', undefined, 'pilot-maintenance');
+      row.append(el('p', `${accord.count(agent.name, granted.length, members.length)}${granted.length ? ` : ${granted.map(m => m.name).join(', ')}` : ''}.`));
+      const actions = el('div', undefined, 'delegation-actions');
+      const all = button('Pour toute l’équipe', () => setPilot(agent, members.filter(m => !pilotGranted(m, agent.path, kind)), 'granted', renderCompanionPilot, kind, agent.path)); all.type = 'button'; all.id = kind === 'maintenance' ? 'pilotGrantAll' : 'pilotUpdateGrantAll';
+      const none = button('Tout reprendre', () => setPilot(agent, granted, 'withdrawn', renderCompanionPilot, kind, agent.path)); none.type = 'button'; none.id = kind === 'maintenance' ? 'pilotWithdrawAll' : 'pilotUpdateWithdrawAll';
+      all.disabled = settingPilot || !window.aios?.setPilotMaintenance || granted.length === members.length;
+      none.disabled = settingPilot || !window.aios?.setPilotMaintenance || !granted.length;
+      actions.append(all, none); row.append(actions);
+      if (kind === 'update') {
+        const behind = members.filter(m => !m.version || m.version !== agent.version);
+        row.append(el('p', behind.length ? `Pas à la version de ${agent.name} (${agent.version || 'version inconnue'}) : ${behind.map(m => `${m.name} (${m.version || 'version inconnue'})`).join(', ')}.` : `Toute l’équipe est à la version de ${agent.name}${agent.version ? ` (${agent.version})` : ''}.`, 'muted'));
+      }
+      companionPilot.append(row);
+    }
     const message = pilotMessages.get(agent.path);
     if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionPilot.append(note); }
   }
   if (!window.aios?.setPilotMaintenance) companionPilot.append(el('p', 'Disponible dans l’application de bureau et dans l’app Claude.', 'muted'));
 }
-async function setPilot(pilot, members, status, rerender) {
+async function setPilot(pilot, members, status, rerender, kind = 'maintenance', key = pilot.path) {
   if (settingPilot || !members.length) return;
   settingPilot = true; pilotMessages.delete(pilot.path); for (const m of members) pilotMessages.delete(m.path); rerender();
   try {
-    const result = await window.aios.setPilotMaintenance(pilot.path, members.map(m => m.path), status);
+    const result = await window.aios.setPilotMaintenance(pilot.path, members.map(m => m.path), status, kind);
     if (!result.ok) throw Error(result.error);
-    const who = members.length === 1 ? members[0].name : `${members.length} compagnons`;
-    pilotMessages.set(members.length === 1 ? members[0].path : pilot.path, { error: false, text: status === 'granted' ? `C’est fait : ${pilot.name} décide de la maintenance de ${who}. Chacun l’inscrit à sa prochaine session.` : `C’est fait : tu reprends la maintenance de ${who}. Elle vaut dès leur prochaine session.` });
+    const who = members.length === 1 ? members[0].name : `${members.length} compagnons`, accord = PILOT_ACCORDS[kind];
+    pilotMessages.set(key, { error: false, text: status === 'granted' ? accord.granted(pilot.name, who) : accord.withdrawn(who) });
     await load();
-  } catch (e) { pilotMessages.set(members.length === 1 ? members[0].path : pilot.path, { error: true, text: e.message }); }
+  } catch (e) { pilotMessages.set(key, { error: true, text: e.message }); }
   finally { settingPilot = false; rerender(); }
 }
 const instructionsMessages = new Map();

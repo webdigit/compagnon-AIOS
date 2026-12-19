@@ -168,7 +168,7 @@ export async function createBackend({ copyText }) {
         });
       } finally { creatingCompanion = false; }
     },
-    setPilotMaintenance: (pilot, members, status) => result(async () => setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, agentFor(pilot).path, (members || []).map(d => agentFor(d).path), status)),
+    setPilotMaintenance: (pilot, members, status, kind) => result(async () => setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, agentFor(pilot).path, (members || []).map(d => agentFor(d).path), status, kind)),
     previewDecision: (directory, key, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key, revision) })),
     acceptDecision: (directory, key, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key, revision) })),
     previewDecisionTransmission: (directory, key, revision) => result(async () => {
