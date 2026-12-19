@@ -13,13 +13,14 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 
 async function createWindow() {
   const { discover, parseVersion } = await import('../lib.mjs');
-  const { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames } = await import('../config.mjs');
+  const { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds } = await import('../config.mjs');
   const { createToolDetector } = await import('../cli-tools.mjs');
   const checkTools = smoke ? async () => [{ id: 'claude', name: 'Claude CLI', supported: true, available: true, detected: true, version: 'Test' }, { id: 'codex', name: 'Codex CLI', supported: true, available: true, detected: true, version: 'Test' }] : createToolDetector();
   const { TerminalSessions } = await import('../pty-sessions.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
   const { parseDelegations, delegationPrompt } = await import('../delegations.mjs');
   const { teamChannelPrompt, memberChannelPrompt } = await import('../team-channel.mjs');
+  const { pilotRoundPrompt } = await import('../pilot-round.mjs');
   const { creationDestination, creationPrompt, installCompanion, installPublishedCompanion } = await import('../companion-create.mjs');
   const { withSchedules } = await import('../schedules.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
@@ -33,7 +34,7 @@ async function createWindow() {
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
   }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; if (mode === 'mistake') lastMistakePrompt = prompt; if (mode === 'create') lastCreatePrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
-  let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
+  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
@@ -191,13 +192,19 @@ async function createWindow() {
     let updateRecorded = false;
     try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel'].includes(mode)) throw Error('Action non reconnue.');
+      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       let delegationText = '';
       if (mode === 'delegation') {
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
         delegationText = delegationPrompt(parseDelegations(await readFile(path.join(agent.path, 'ai-memory', 'capabilities.md'), 'utf8')), createdVersion);
+      }
+      if (mode === 'pilot-round') {
+        if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
+        if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon : la tournée attendra.');
+        pilotRounds = await savePilotRound(configFile, agent.path, { last: new Date().toISOString() }, roots);
+        delegationText = pilotRoundPrompt(agent);
       }
       if (mode === 'member-channel') {
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
@@ -220,7 +227,7 @@ async function createWindow() {
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
       const chosen = await transmissions.provider();
-      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel'].includes(mode) ? delegationText : '';
+      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round'].includes(mode) ? delegationText : '';
       const session = await terminals.start(agent, mode, prompt, chosen);
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
       return { ok: true, session };
@@ -270,12 +277,22 @@ async function createWindow() {
     } catch (e) { return { ok: false, error: e.message }; }
     finally { saving = false; }
   });
+  ipcMain.handle('aios:pilot-round-settings', async (event, directory, patch) => {
+    checkSender(event);
+    try {
+      const agent = typeof directory === 'string' && knownAgents.get(path.resolve(directory).toLowerCase());
+      if (!agent?.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
+      const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'hours' in patch) clean.hours = Number(patch.hours);
+      pilotRounds = await savePilotRound(configFile, agent.path, clean, roots); pending = null;
+      return { ok: true };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('aios:snapshot', (event, forceRelease = false) => {
     checkSender(event);
     if (!pending) {
       const scannedRoots = roots;
       const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
-        applyAgentDisplayNames(data, agentDisplayNames);
+        applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds);
         data.release = release;
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });

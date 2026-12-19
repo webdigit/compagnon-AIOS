@@ -5445,6 +5445,24 @@ init_globals();
 init_fs_promises();
 init_path();
 init_crypto();
+
+// ../pilot-round.mjs
+init_globals();
+var ROUND_HOURS = [6, 12, 24, 48, 72, 168];
+var ROUND_DEFAULT = { enabled: true, hours: 24, last: null };
+function normalizeRound(value = {}) {
+  const v = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return {
+    enabled: typeof v.enabled === "boolean" ? v.enabled : ROUND_DEFAULT.enabled,
+    hours: ROUND_HOURS.includes(v.hours) ? v.hours : ROUND_DEFAULT.hours,
+    last: typeof v.last === "string" && Number.isFinite(Date.parse(v.last)) ? v.last : null
+  };
+}
+function pilotRoundPrompt(coordinator) {
+  return `Fais ta tournée maintenant : c'est ton passage de coordination (noyau/coordination.md), lancé par AIOS à son ouverture, à ma demande, une fois par intervalle. Pour chaque membre de equipe.md, dans l'ordre : lis son rapport, jamais sa mémoire. Réponds à ses missions D en attente, et tranche par consigne de maintenance ce que son reçu maintenance-pilote t'accorde (noyau/maintenance-pilote.md). Ouvre une mission U à un membre en retard de version si son reçu mise-a-jour-pilote le permet. Rien au-delà des accords déjà donnés, aucune relance de tâche programmée sans la capacité qui la permet, rien vers l'extérieur. Termine par ton rapport, puis dis-moi en quelques lignes, membre par membre, ce que tu as fait et ce qui m'attend, ${coordinator.name ? `en signant ${coordinator.name}` : "en signant de ton nom"}.`;
+}
+
+// ../config.mjs
 function agentDisplayKey(directory) {
   if (typeof directory !== "string" || !path_default.isAbsolute(directory) || directory.includes("\0")) throw Error("Chemin de compagnon invalide.");
   const resolved = path_default.resolve(directory);
@@ -5494,7 +5512,28 @@ async function loadConfig(file, defaults) {
     config = {};
   }
   if (!config || typeof config !== "object" || Array.isArray(config)) throw Error("Configuration AIOS invalide.");
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === "light" ? "light" : "dark", agentDisplayNames: displayNames(config.agentDisplayNames) };
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === "light" ? "light" : "dark", agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds) };
+}
+function pilotRounds(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key2, round] of Object.entries(value)) {
+    try {
+      out[agentDisplayKey(key2)] = normalizeRound(round);
+    } catch {
+    }
+  }
+  return out;
+}
+async function savePilotRound(file, directory, patch, defaults = []) {
+  const key2 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
+  const rounds = { ...current2.pilotRounds, [key2]: normalizeRound({ ...current2.pilotRounds[key2], ...patch }) };
+  await writeConfiguration(file, { ...current2, pilotRounds: rounds });
+  return rounds;
+}
+function applyPilotRounds(snapshot, rounds = {}) {
+  for (const agent of snapshot.agents) if (agent.team) agent.pilotRound = normalizeRound(rounds[agentDisplayKey(agent.path)]);
+  return snapshot;
 }
 async function saveConfig(file, roots) {
   const normalized2 = normalizeRoots(roots);
@@ -7256,7 +7295,7 @@ async function createBackend({ copyText }) {
       console.error(e);
     }
   }), win ? null : posixCommand);
-  let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
+  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds: pilotRounds2 } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = /* @__PURE__ */ new Map(), knownCoordination = null;
   const result = async (work) => {
     try {
@@ -7303,13 +7342,19 @@ async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive("Une ouverture est déjà en cours.", async () => {
         if (typeof directory !== "string" || !path_default.isAbsolute(directory)) throw Error("Dossier invalide.");
-        if (!["session", "update", "create", "delegation", "team-channel", "member-channel"].includes(mode)) throw Error("Action non reconnue.");
+        if (!["session", "update", "create", "delegation", "team-channel", "member-channel", "pilot-round"].includes(mode)) throw Error("Action non reconnue.");
         const agent = knownAgents.get(path_default.resolve(directory).toLowerCase());
         if (!agent) throw Error("Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.");
         let delegationText = "";
         if (mode === "delegation") {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
           delegationText = delegationPrompt(parseDelegations(await readFile(path_default.join(agent.path, "ai-memory", "capabilities.md"), "utf8")), createdVersion);
+        }
+        if (mode === "pilot-round") {
+          if (!agent.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
+          if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon : la tournée attendra.");
+          pilotRounds2 = await savePilotRound(configFile, agent.path, { last: (/* @__PURE__ */ new Date()).toISOString() }, roots);
+          delegationText = pilotRoundPrompt(agent);
         }
         if (mode === "member-channel") {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
@@ -7332,7 +7377,7 @@ async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider();
-        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : ["delegation", "team-channel", "member-channel"].includes(mode) ? delegationText : "";
+        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : ["delegation", "team-channel", "member-channel", "pilot-round"].includes(mode) ? delegationText : "";
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -7346,6 +7391,7 @@ async function createBackend({ copyText }) {
       const scannedRoots = roots;
       const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
         applyAgentDisplayNames(data, agentDisplayNames);
+        applyPilotRounds(data, pilotRounds2);
         data.release = release;
         data.tools = tools;
         data.preferredTool = preferredTool || tools.find((t) => t.available && t.supported)?.id || null;
@@ -7419,6 +7465,16 @@ async function createBackend({ copyText }) {
     updateCompanion: (directory) => openClaude(directory, "update"),
     changeDelegation: (directory, change) => openClaude(directory, "delegation", change),
     openTeamChannel: (directory, members) => openClaude(directory, "team-channel", { members }),
+    startPilotRound: (directory) => openClaude(directory, "pilot-round"),
+    savePilotRound: (directory, patch) => result(async () => {
+      const agent = typeof directory === "string" && knownAgents.get(path_default.resolve(directory).toLowerCase());
+      if (!agent?.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
+      const clean3 = {};
+      if (typeof patch?.enabled === "boolean") clean3.enabled = patch.enabled;
+      if (patch && "hours" in patch) clean3.hours = Number(patch.hours);
+      pilotRounds2 = await savePilotRound(configFile, agent.path, clean3, roots);
+      pending = null;
+    }),
     openMemberChannel: (directory, coordinator) => openClaude(directory, "member-channel", { coordinator }),
     // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.
     copyInstructions: (directory, kind) => result(async () => {
