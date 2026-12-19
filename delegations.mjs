@@ -1,6 +1,6 @@
-// Délégations d'un compagnon (gabarit 0.46.0, capabilities.md, section « Délégations »).
+// Délégations d'un compagnon (gabarit 0.46.0 et suivants, capabilities.md, section « Délégations »).
 // AIOS les lit et prépare une demande pour l'agent. Il n'écrit jamais dans capabilities.md.
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { tables } from './lib.mjs';
 
@@ -23,7 +23,7 @@ export function parseDelegations(text = '') {
     });
 }
 
-const LIMITS = { '%': [10, 1000], 'dépôts': [1, 100], '': [1, 1000] };
+const LIMITS = { '%': [0, 1000], 'dépôts': [1, 100], '': [1, 1000] };
 
 export function delegationPrompt(delegations, change) {
   if (!change || typeof change !== 'object') throw Error('Demande de délégation invalide.');
@@ -50,16 +50,46 @@ export function delegationPrompt(delegations, change) {
 
 // Plafonds du gabarit (NOYAU §5, « La lecture de run et son budget », 1 Ko = 1 000 octets).
 // noyau-local.md peut les abaisser : AIOS ne le lit pas et l'indique.
-export const CEILINGS = { 'operational-state.md': 16, 'learned-rules.md': 40, 'mistakes.md': 24, 'examples.md': 16, 'capabilities.md': 24, 'objectives.md': 12, 'procedures.md': 16, 'VERSION.md': 12, 'principles.md': 12, 'equipe.md': 12, 'paire.md': 12, 'report.md': 12 };
+// Les fichiers de mémoire relèvent de « Tri de volume » ; ceux que l'agent ne trie pas seul
+// (zone de l'opérateur, fiche d'hôte…) relèvent de « Découpe préparée » (gabarit 0.47.0).
+export const CEILINGS = { 'operational-state.md': 16, 'learned-rules.md': 40, 'mistakes.md': 24, 'examples.md': 16, 'capabilities.md': 24, 'objectives.md': 12, 'procedures.md': 16, 'VERSION.md': 12, 'report.md': 12 };
+export const CUT_CEILINGS = { 'noyau-local.md': 12, 'principles.md': 12, 'equipe.md': 12, 'paire.md': 12 };
+const HOST_CEILING = 12;
+// Variantes de nom qu'une synchronisation laisse (NOYAU §5, « Un nom altéré »).
+export const syncVariant = name => /\s\(\d+\)\.[a-z]+$/i.test(name) || /\((?:copie en conflit|conflicted copy)[^)]*\)/i.test(name);
+
+const utf8Bytes = text => new TextEncoder().encode(text).length;
+// La fiche d'hôte compte pour sa partie « Constaté ici » (gabarit 0.47.0) : « Du gabarit » vient du dépôt.
+export function hostLocalSize(text = '') {
+  const lines = text.split(/(?<=\n)/), start = lines.findIndex(l => /^##\s+Constaté ici/i.test(l));
+  return start < 0 ? utf8Bytes(text) : utf8Bytes(lines.slice(start).join(''));
+}
+
+async function sizes(dir, ceilings) {
+  const out = [];
+  for (const [file, ko] of Object.entries(ceilings)) {
+    try { const info = await stat(path.join(dir, file)); if (info.isFile()) out.push({ file, size: info.size, ceiling: ko * 1000, over: Math.round((info.size / (ko * 1000) - 1) * 100) }); } catch {}
+  }
+  return out;
+}
+const heaviest = list => list.sort((a, b) => b.size / b.ceiling - a.size / a.ceiling);
 
 export async function delegationProgress(agentDir) {
-  const memory = path.join(agentDir, 'ai-memory'), volumes = [];
-  for (const [file, ko] of Object.entries(CEILINGS)) {
-    try { const info = await stat(path.join(memory, file)); if (info.isFile()) volumes.push({ file, size: info.size, ceiling: ko * 1000, over: Math.round((info.size / (ko * 1000) - 1) * 100) }); } catch {}
-  }
-  volumes.sort((a, b) => b.size / b.ceiling - a.size / a.ceiling);
+  const memory = path.join(agentDir, 'ai-memory');
+  const volumes = heaviest(await sizes(memory, CEILINGS));
+  const cuts = await sizes(memory, CUT_CEILINGS), duplicates = [];
+  try {
+    for (const e of await readdir(path.join(memory, 'hotes'), { withFileTypes: true })) {
+      if (!e.isFile() || !e.name.endsWith('.md')) continue;
+      if (syncVariant(e.name)) { duplicates.push(`hotes/${e.name}`); continue; }
+      const size = hostLocalSize(await readFile(path.join(memory, 'hotes', e.name), 'utf8'));
+      cuts.push({ file: `hotes/${e.name}`, size, ceiling: HOST_CEILING * 1000, over: Math.round((size / (HOST_CEILING * 1000) - 1) * 100), part: 'Constaté ici' });
+    }
+  } catch {}
+  heaviest(cuts);
+  try { for (const e of await readdir(memory, { withFileTypes: true })) if (e.isFile() && syncVariant(e.name)) duplicates.push(e.name); } catch {}
   let queue = 0, queueReadable = true;
   try { queue = (await readdir(path.join(memory, '_a-integrer'), { withFileTypes: true })).filter(e => e.isFile() && e.name.endsWith('.md')).length; }
   catch (e) { if (e.code !== 'ENOENT') queueReadable = false; }
-  return { volumes, queue, queueReadable };
+  return { volumes, cuts, duplicates: duplicates.sort(), queue, queueReadable };
 }

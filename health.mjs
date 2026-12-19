@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const required = ['README.md', 'NOYAU-instructions-projet.md', 'noyau-local.md', 'principles.md', 'learned-rules.md', 'examples.md', 'mistakes.md', 'operational-state.md', 'objectives.md', 'capabilities.md', 'VERSION.md'];
 const optional = ['report.md', 'equipe.md', 'paire.md'];
-const titles = { FILE_MISSING: 'Fichier attendu absent', FILE_OUTSIDE: 'Fichier trouvé hors du dossier mémoire', FILE_UNREADABLE: 'Lecture impossible à vérifier', END_MARKER: 'Marqueur final absent ou différent', VERSION_PROFILE: 'Version hors des profils contrôlés', DUPLICATE_ID: 'Identifiant de point répété', RECOMMENDATION_MISSING: 'Décision sans recommandation écrite', RELATION_REVIEW: 'Relation à examiner', PAIR_CONFLICT: 'Rôles de paire contradictoires' };
+const titles = { FILE_MISSING: 'Fichier attendu absent', FILE_OUTSIDE: 'Fichier trouvé hors du dossier mémoire', FILE_UNREADABLE: 'Lecture impossible à vérifier', END_MARKER: 'Marqueur final absent ou différent', VERSION_PROFILE: 'Version hors des profils contrôlés', DUPLICATE_ID: 'Identifiant de point répété', RECOMMENDATION_MISSING: 'Décision sans recommandation écrite', RELATION_REVIEW: 'Relation à examiner', PAIR_CONFLICT: 'Rôles de paire contradictoires', VOLUME_OVER: 'Fichier au-dessus de son plafond', QUEUE_PENDING: 'Dépôts en attente d’intégration', SYNC_DUPLICATE: 'Doublon de synchronisation', DELEGATIONS_INCOMPLETE: 'Délégations de la version absentes' };
 
 // Écarts assumés (VERSION.md) : un fichier du gabarit que l'instance a renommé, par choix écrit.
 // Ex. « E1 : operational-state.md s'appelle business-state.md ». Le Docteur lit alors le fichier renommé,
@@ -23,12 +23,17 @@ export function declaredRenames(text = '') {
 
 export function healthProfile(version) {
   // 0.44 et 0.45 gardent les fichiers et marqueurs de la 0.43 (CHANGELOG du gabarit compagnon).
-  const match = /^0\.(41|42|43|44|45)\.\d+$/.exec(version || '');
+  // 0.46 ajoute le module noyau/delegations.md ; 0.47 garde les mêmes fichiers.
+  const match = /^0\.(41|42|43|44|45|46|47)\.\d+$/.exec(version || '');
   if (!match) return null;
-  const files = [...required];
-  if (Number(match[1]) >= 43) files.push('noyau/recollage.md');
-  return { required: files, optional, hotPointRecommendation: match[1] !== '41' };
+  const minor = Number(match[1]), files = [...required];
+  if (minor >= 43) files.push('noyau/recollage.md');
+  if (minor >= 46) files.push('noyau/delegations.md');
+  return { required: files, optional, hotPointRecommendation: minor !== 41, delegations: minor >= 47 ? DELEGATIONS_047 : minor >= 46 ? DELEGATIONS_046 : [] };
 }
+// Lignes de « Délégations » que chaque version pose (MIGRATIONS du gabarit compagnon).
+const DELEGATIONS_046 = ['Intégration', 'Tri de volume'];
+const DELEGATIONS_047 = ['Doublons de synchro', 'Intégration de la file', 'Règles dormantes', 'Tri de volume', 'Découpe préparée', 'Intégration'];
 // Ce que l'opérateur fait d'un constat, dit en clair sous chaque carte du Docteur.
 const actions = {
   FILE_MISSING: 'Cliquez sur « Proposer un correctif avec l’IA » : l’agent prépare le fichier manquant depuis le gabarit, et rien n’est écrit sans votre accord.',
@@ -39,18 +44,58 @@ const actions = {
   DUPLICATE_ID: 'Demandez à l’agent, à sa prochaine session, de renuméroter le point en double.',
   RECOMMENDATION_MISSING: 'Cliquez sur « Demander sa recommandation à l’agent » : il la prépare dans le terminal et ne l’écrit qu’après votre accord.',
   RELATION_REVIEW: 'Rien d’urgent. Si ce compagnon fait bien partie de l’équipe, ajoutez son dossier aux dossiers parcourus dans Réglages ; sinon, corrigez la déclaration avec l’agent.',
-  PAIR_CONFLICT: 'Décidez lequel des deux compagnons pilote la paire, puis demandez à l’autre de corriger sa déclaration dans paire.md.'
+  PAIR_CONFLICT: 'Décidez lequel des deux compagnons pilote la paire, puis demandez à l’autre de corriger sa déclaration dans paire.md.',
+  VOLUME_OVER: 'Demandez une séance de volume à l’agent, ou mettez-le à jour vers le gabarit 0.47.0 : il triera seul, en archivant sans rien perdre.',
+  QUEUE_PENDING: 'Ouvrez une session avec l’agent : il intègre la file au démarrage. Avec le gabarit 0.47.0, il le fait aussi la nuit.',
+  SYNC_DUPLICATE: 'Ne supprimez rien. Demandez à l’agent de comparer les deux fichiers : avec le gabarit 0.47.0, il archive seul une copie identique.',
+  DELEGATIONS_INCOMPLETE: 'Demandez à l’agent de reprendre l’étape « capabilities.md » de sa dernière migration (MIGRATIONS.md du gabarit) : il ajoute les lignes manquantes, à active.'
 };
+const activeDelegation = (agent, name) => (agent.delegations || []).find(d => d.name === name && d.state === 'active');
+const kb = bytes => `${(bytes / 1000).toLocaleString('fr-BE', { maximumFractionDigits: 1 })} Ko`;
+// Maintenance de base (gabarit 0.47.0) : poids, file à intégrer, doublons. Des constats « à regarder »,
+// jamais « à régler » : quand une délégation est active, l'agent s'en charge seul.
+function maintenanceFindings(agent, profile, add) {
+  const facts = agent.delegationProgress; if (!facts) return 0;
+  let checks = 0;
+  const volume = (item, delegation) => {
+    checks++; if (item.over <= 0) return;
+    const d = activeDelegation(agent, delegation);
+    const due = d && (d.value === null || item.over >= d.value);
+    const part = item.part ? ` (partie « ${item.part} »)` : '';
+    const action = !d ? undefined : due
+      ? `Rien à faire maintenant : la délégation « ${delegation} » est active, l’agent ${delegation === 'Tri de volume' ? 'archive ce qui peut sortir' : 'archive les recopies du NOYAU et vous prépare le reste en une décision'} à son prochain démarrage. Ce qui reste au-dessus est vivant : il vous le présentera en séance.`
+      : `Sous le seuil de la délégation « ${delegation} » (${d.threshold}). Rien à faire.`;
+    add('VOLUME_OVER', 'review', item.file, 1, `${item.file}${part} : ${kb(item.size)} pour un plafond de ${kb(item.ceiling)}, soit +${item.over} %.`, '', action);
+  };
+  for (const item of facts.volumes || []) volume(item, 'Tri de volume');
+  for (const item of facts.cuts || []) volume(item, 'Découpe préparée');
+  checks++;
+  if (facts.queue >= 3) {
+    const d = activeDelegation(agent, 'Intégration de la file');
+    add('QUEUE_PENDING', 'review', '_a-integrer/', 1, `${facts.queue} dépôts attendent d’être intégrés dans _a-integrer/.`, '', d ? 'La délégation « Intégration de la file » est active : l’agent intègre seul, même la nuit, et vous laisse en points chauds ce qui demande votre avis. Si la file ne baisse pas d’un jour à l’autre, demandez-lui ce qui bloque (souvent un hôte qui ne sait pas renommer).' : undefined);
+  }
+  for (const name of facts.duplicates || []) {
+    checks++;
+    add('SYNC_DUPLICATE', 'review', name, 1, `${name} ressemble à une copie laissée par la synchronisation (Google Drive, OneDrive).`, '', activeDelegation(agent, 'Doublons de synchro') ? 'La délégation « Doublons de synchro » est active : l’agent archive seul une copie identique, et la plus ancienne des deux pour report.md. Si les deux versions diffèrent, il vous demandera laquelle garder.' : undefined);
+  }
+  if (profile?.delegations.length) {
+    checks++;
+    const names = new Set((agent.delegations || []).map(d => d.name));
+    const missing = profile.delegations.filter(n => !names.has(n));
+    if (missing.length) add('DELEGATIONS_INCOMPLETE', 'review', 'capabilities.md', 1, `La version ${agent.version} pose ${profile.delegations.length} lignes dans « Délégations ». Absentes ici : ${missing.join(', ')}.`);
+  }
+  return checks;
+}
 // Constats qu'une demande à l'agent peut traiter, en plus des anomalies confirmées.
 const repairableRules = new Set(['RECOMMENDATION_MISSING']);
 export const isRepairable = finding => finding.severity === 'confirmed' || repairableRules.has(finding.rule);
-const watched = [...new Set([...required, 'noyau/recollage.md', ...optional])];
+const watched = [...new Set([...required, 'noyau/recollage.md', 'noyau/delegations.md', ...optional])];
 
 export function auditAgent(agent, records, parseTables) {
   const findings = []; let checks = 0;
   const profile = healthProfile(agent.version);
   const shown = file => records[file]?.name || file;
-  const add = (rule, severity, file, line, detail, evidence = '') => findings.push({ id: `${agent.path}|${rule}|${file}|${line}`, agentPath: agent.path, rule, severity, title: titles[rule], action: actions[rule], file, line, detail, evidence: evidence.length > 280 ? evidence.slice(0, 277) + '…' : evidence });
+  const add = (rule, severity, file, line, detail, evidence = '', action = actions[rule]) => findings.push({ id: `${agent.path}|${rule}|${file}|${line}`, agentPath: agent.path, rule, severity, title: titles[rule], action, file, line, detail, evidence: evidence.length > 280 ? evidence.slice(0, 277) + '…' : evidence });
   checks++;
   if (!profile) add('VERSION_PROFILE', 'review', 'VERSION.md', 1, `Version déclarée : ${agent.version || 'non reconnue'}. Les obligations de fichiers et de marqueurs ne sont pas déduites pour cette version.`);
   for (const file of profile ? [...profile.required, ...profile.optional] : [...required, ...optional]) {
@@ -90,6 +135,7 @@ export function auditAgent(agent, records, parseTables) {
     }
   }
   for (const issue of agent.issues || []) if (issue.startsWith('Accords AIOS :')) add('FILE_UNREADABLE', 'review', 'decisions-operateur-aios/', 1, issue);
+  checks += maintenanceFindings(agent, profile, add);
   return { agentPath: agent.path, profile: profile ? `Fichiers et marqueurs — version déclarée ${agent.version}` : 'Profil limité : version non couverte', checks, findings };
 }
 
@@ -136,5 +182,5 @@ export async function buildHealthReport(data, parseTables) {
     const group = grouped.get(f.rule) || { rule: f.rule, title: f.title, agents: new Set(), occurrences: 0 };
     group.agents.add(a.agentPath); group.occurrences++; grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter(g => g.agents.size >= 2).map(g => ({ ...g, agents: [...g.agents] })), scope: 'Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.45, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.' };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter(g => g.agents.size >= 2).map(g => ({ ...g, agents: [...g.agents] })), scope: 'Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.47, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.' };
 }

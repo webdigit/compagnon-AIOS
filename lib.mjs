@@ -177,7 +177,7 @@ export async function discover(roots) {
         issues.push(`Accords AIOS : ${e.message}`);
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = 'Lecture des accords impossible : vérifier les diagnostics.';
       }
-      if (parsed.delegations.length) parsed.delegationProgress = await delegationProgress(dir);
+      parsed.delegationProgress = await delegationProgress(dir);
       agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;
