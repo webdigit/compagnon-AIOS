@@ -20,7 +20,7 @@ await writeFile(path.join(memory, 'learned-rules.md'), '# learned-rules.md\n' + 
 const vincent = path.join(root, 'Vincent');
 await mkdir(path.join(vincent, 'ai-memory'), { recursive: true });
 await writeFile(path.join(vincent, 'ai-memory', 'VERSION.md'), '# Version\nVersion courante : 0.49.0\n[fin de VERSION.md]\n');
-await writeFile(path.join(vincent, 'ai-memory', 'equipe.md'), `# Équipe\n\n## Les membres\n| Membre | Projet | Rapport | Décisions |\n|---|---|---|---|\n| Alice | Alice, ${agent} | report.md | oui |\n\n[fin de equipe.md]\n`);
+await writeFile(path.join(vincent, 'ai-memory', 'equipe.md'), `# Équipe\n\n## Les membres\n| Membre | Projet | Rapport | Décisions |\n|---|---|---|---|\n| Alice | Alice, ${agent} | report.md | non |\n\n[fin de equipe.md]\n`);
 process.env.PATH = `${bin}:${process.env.PATH}`;
 process.env.AIOS_TEST_HOME = home;
 process.env.SHELL = '/bin/sh';
@@ -114,6 +114,17 @@ await step('Plateau : « Accepter toutes les recos » ouvre le terminal avec un 
   const session = (await page.evaluate(() => window.aiosTerminal.runningSessions())).find(s => s.directory === agent);
   if (!session) throw Error('aucun terminal ouvert');
   await page.evaluate(id => window.aios.terminalStop(id), session.id);
+});
+await step('coordination : « Ouvrir le canal » envoie la demande dans le terminal du pilote', async () => {
+  await page.locator('#navigation button', { hasText: 'Coordination' }).click();
+  await page.waitForSelector('.coord-group .channel-open', { timeout: 10000 });
+  const t = await page.textContent('.coord-group'); if (!t.includes('Canal de décision fermé') || !t.includes('Alice')) throw Error('avertissement absent : ' + t);
+  await page.locator('.coord-group .channel-open').click();
+  let session;
+  for (let i = 0; i < 50 && !session; i++) { session = (await page.evaluate(() => window.aiosTerminal.runningSessions())).find(s => s.directory === vincent); if (!session) await page.waitForTimeout(100); }
+  if (!session) throw Error('aucun terminal ouvert chez Vincent');
+  await page.evaluate(id => window.aios.terminalStop(id), session.id);
+  for (let i = 0; i < 50 && (await page.evaluate(() => window.aiosTerminal.runningSessions().length)); i++) await page.waitForTimeout(100);
 });
 await step('pilote : « Pour toute l’équipe » pose les reçus de mise à jour chez le membre et chez le pilote', async () => {
   await page.locator('#navigation button', { hasText: 'Bureau' }).click();

@@ -20,6 +20,7 @@ import { createTransmissions, createTerminalEngine } from '../../transmissions.m
 import { prepareHealthRepair } from '../../health-repair.mjs';
 import { prepareMistakeProposal } from '../../mistake-proposal.mjs';
 import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
+import { teamChannelPrompt } from '../../team-channel.mjs';
 import { instructionsText } from '../../instructions.mjs';
 import { host } from './host.js';
 import { curlFetch, downloadTemplate } from './network.js';
@@ -82,13 +83,18 @@ export async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
         if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-        if (!['session', 'update', 'create', 'delegation'].includes(mode)) throw Error('Action non reconnue.');
+        if (!['session', 'update', 'create', 'delegation', 'team-channel'].includes(mode)) throw Error('Action non reconnue.');
         const agent = knownAgents.get(path.resolve(directory).toLowerCase());
         if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
         let delegationText = '';
         if (mode === 'delegation') {
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
           delegationText = delegationPrompt(parseDelegations(await readFile(path.join(agent.path, 'ai-memory', 'capabilities.md'), 'utf8')), createdVersion);
+        }
+        if (mode === 'team-channel') {
+          if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
+          if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
+          delegationText = teamChannelPrompt(await readFile(path.join(agent.path, 'ai-memory', 'equipe.md'), 'utf8'), createdVersion?.members);
         }
         if (mode === 'update') {
           const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
@@ -97,7 +103,7 @@ export async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider();
-        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : mode === 'delegation' ? delegationText : '';
+        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : (mode === 'delegation' || mode === 'team-channel') ? delegationText : '';
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -146,6 +152,7 @@ export async function createBackend({ copyText }) {
     startNewCompanion: (directory, version) => openClaude(directory, 'create', version),
     updateCompanion: directory => openClaude(directory, 'update'),
     changeDelegation: (directory, change) => openClaude(directory, 'delegation', change),
+    openTeamChannel: (directory, members) => openClaude(directory, 'team-channel', { members }),
     // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.
     copyInstructions: (directory, kind) => result(async () => {
       const agent = agentFor(directory), text = await instructionsText(agent.path, kind, agent.name);

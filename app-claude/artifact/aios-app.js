@@ -6761,6 +6761,22 @@ function createTransmissions({
 // src/backend.mjs
 init_delegations();
 
+// ../team-channel.mjs
+init_globals();
+init_lib();
+function teamChannelPrompt(equipeText, names) {
+  if (!Array.isArray(names) || !names.length || names.length > 50 || names.some((n) => typeof n !== "string" || !n.trim())) throw Error("Aucun membre choisi.");
+  const members = parse3({ "equipe.md": equipeText }).team?.members || [];
+  const wanted = [...new Set(names)];
+  for (const name of wanted) {
+    const found = members.filter((m) => m.name === name);
+    if (found.length !== 1) throw Error(`« ${name} » est introuvable ou en double dans equipe.md. Actualisez la vue.`);
+    if (found[0].decisions === "oui") throw Error(`Le canal de décision de « ${name} » est déjà ouvert.`);
+  }
+  const list = wanted.map((n) => `« ${n} »`).join(", ");
+  return `Je change ai-memory/equipe.md, section « Les membres » : passe la colonne « Décisions » à « oui » pour ${wanted.length > 1 ? "les membres" : "le membre"} ${list}. C'est ma zone manuelle et c'est moi, ton opérateur, qui te le dicte, par AIOS dans ton terminal : je veux que tu puisses trancher leur maintenance et leur mise à jour par le canal de décision. Ne touche à rien d'autre : ni « Consignes », ni « Relançable », ni aucune autre ligne. Montre chaque ligne avant et après, et inscris ma demande dans « Décisions de l'opérateur » du journal de la session. Si une ligne manque, ou n'a pas de colonne « Décisions », n'écris rien pour elle et dis-moi ce que tu vois. Rappelle-moi enfin, membre par membre, si sa ligne « Coordonné par » te nomme : sans elle, le canal ne s'ouvre pas.`;
+}
+
 // ../instructions.mjs
 init_globals();
 init_fs_promises();
@@ -7036,13 +7052,18 @@ async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive("Une ouverture est déjà en cours.", async () => {
         if (typeof directory !== "string" || !path_default.isAbsolute(directory)) throw Error("Dossier invalide.");
-        if (!["session", "update", "create", "delegation"].includes(mode)) throw Error("Action non reconnue.");
+        if (!["session", "update", "create", "delegation", "team-channel"].includes(mode)) throw Error("Action non reconnue.");
         const agent = knownAgents.get(path_default.resolve(directory).toLowerCase());
         if (!agent) throw Error("Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.");
         let delegationText = "";
         if (mode === "delegation") {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
           delegationText = delegationPrompt(parseDelegations(await readFile(path_default.join(agent.path, "ai-memory", "capabilities.md"), "utf8")), createdVersion);
+        }
+        if (mode === "team-channel") {
+          if (!agent.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
+          if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
+          delegationText = teamChannelPrompt(await readFile(path_default.join(agent.path, "ai-memory", "equipe.md"), "utf8"), createdVersion?.members);
         }
         if (mode === "update") {
           const installed = parseVersion(await readFile(path_default.join(agent.path, "ai-memory", "VERSION.md"), "utf8"));
@@ -7051,7 +7072,7 @@ async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider();
-        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : mode === "delegation" ? delegationText : "";
+        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : mode === "delegation" || mode === "team-channel" ? delegationText : "";
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -7123,6 +7144,7 @@ async function createBackend({ copyText }) {
     startNewCompanion: (directory, version) => openClaude(directory, "create", version),
     updateCompanion: (directory) => openClaude(directory, "update"),
     changeDelegation: (directory, change) => openClaude(directory, "delegation", change),
+    openTeamChannel: (directory, members) => openClaude(directory, "team-channel", { members }),
     // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.
     copyInstructions: (directory, kind) => result(async () => {
       const agent = agentFor(directory), text = await instructionsText(agent.path, kind, agent.name);
