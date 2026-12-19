@@ -4517,7 +4517,7 @@ async function currentDecision(agent, key, revision) {
   return item;
 }
 function findReceipt(receipts, item) {
-  return receipts.find((r) => r.decisionKey === item.decisionKey) || item.file === "operational-state.md" && receipts.find((r) => r.source?.file === item.file && r.source?.section === item.sourceSection && r.source?.sectionId === item.sourceId && typeof item.recommendation === "string" && r.recommendation.trim() === item.recommendation.trim()) || null;
+  return receipts.find((r) => r.decisionKey === item.decisionKey) || item.sourceId && receipts.find((r) => r.source?.file === item.file && r.source?.section === item.sourceSection && r.source?.sectionId === item.sourceId && same(r.recommendation, item.recommendation) && (item.file === "operational-state.md" || same(r.question, item.title))) || null;
 }
 async function previewDecision(agent, key, revision) {
   const item = await currentDecision(agent, key, revision), memory = await memoryPath(agent);
@@ -4565,7 +4565,7 @@ async function acceptDecision(agent, key, revision) {
     locks.delete(agent);
   }
 }
-var folder, schema, locks;
+var folder, schema, locks, same;
 var init_decision_receipts = __esm({
   "../decision-receipts.mjs"() {
     init_globals();
@@ -4577,6 +4577,7 @@ var init_decision_receipts = __esm({
     folder = "decisions-operateur-aios";
     schema = "compagnon-aios.operator-decision.v1";
     locks = /* @__PURE__ */ new Set();
+    same = (a, b) => typeof a === "string" && typeof b === "string" && a.trim() === b.trim();
   }
 });
 
