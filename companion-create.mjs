@@ -12,7 +12,9 @@ const run = promisify(execFile);
 const entryFiles = ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md'];
 
 export function tarExecutable() {
-  return process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  if (process.platform === 'win32') return path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  // macOS : chemin complet, une app lancée depuis le Dock n'a qu'un PATH minimal.
+  return process.platform === 'darwin' ? '/usr/bin/tar' : 'tar';
 }
 
 export function companionFolderName(value) {

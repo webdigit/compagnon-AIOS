@@ -6,8 +6,12 @@ import { fileURLToPath } from 'node:url';
 const stateRank = { Active: 0, 'En pause': 1, 'Partie dans le cloud': 2, Désactivée: 3, 'Déjà passée': 4, 'État non reconnu': 5 };
 const cloudDetail = 'Copie locale arrêtée. La suite active n’est pas lisible depuis ce PC.';
 
-export function scheduleLocations(env = process.env, home = os.homedir()) {
-  const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming');
+// Dossier de données de l'app Claude pour ordinateur : %APPDATA% sous Windows,
+// ~/Library/Application Support sous macOS, ~/.config sous Linux.
+export function scheduleLocations(env = process.env, home = os.homedir(), platform = process.platform) {
+  const appData = platform === 'darwin' ? path.join(home, 'Library', 'Application Support')
+    : platform === 'win32' ? env.APPDATA || path.join(home, 'AppData', 'Roaming')
+    : env.XDG_CONFIG_HOME || path.join(home, '.config');
   return {
     claudeRoots: [path.join(appData, 'Claude', 'local-agent-mode-sessions'), path.join(appData, 'Claude', 'claude-code-sessions')],
     claudeFiles: [path.join(home, '.claude', 'scheduled_tasks.json')],

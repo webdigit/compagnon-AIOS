@@ -53,4 +53,4 @@ Après toute modification de `public/` ou des modules de la racine, relancez `np
 - Fermer la fenêtre arrête les sessions de terminal sans demander de confirmation.
 - Le choix d'un dossier se fait dans une fenêtre propre à AIOS, où l'on peut aussi coller un chemin.
 - Les tâches Codex planifiées ne sont lues que si Node ou sqlite3 est installé sur le poste.
-- macOS et Linux fonctionnent ici (shell de connexion), alors que l'exe Electron ne vise que Windows.
+- macOS et Linux fonctionnent ici, alors que l'exe Electron ne vise que Windows. Une app lancée depuis le Dock n'a qu'un PATH minimal : AIOS reconstitue celui de l'utilisateur (shell de connexion, `~/.zshrc`) et ajoute les dossiers des installeurs (`~/.local/bin` de l'installeur officiel de Claude, `/opt/homebrew/bin`, `/usr/local/bin`, npm, nvm, bun, volta). **Actualiser** relit ce PATH. Les réglages sont dans `~/Library/Application Support/Compagnon-AIOS/` sous macOS.
