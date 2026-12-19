@@ -1,6 +1,7 @@
 import { lstat, readdir } from 'node:fs/promises';
 import { randomInt, randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { IGNORED_DIRS } from './lib.mjs';
 
 // Suppression d'un compagnon, demandée par l'opérateur depuis sa fiche. Le dossier entier part dans la
 // corbeille du système (récupérable), jamais effacé. Deux temps : prepare() donne un code à 4 chiffres
@@ -10,6 +11,19 @@ const TTL = 3 * 60 * 1000;
 const key = value => path.resolve(value).replace(/[\\/]+$/, '').toLowerCase();
 const inside = (root, target) => { const r = path.relative(path.resolve(root), path.resolve(target)); return !!r && !r.startsWith('..') && !path.isAbsolute(r); };
 
+async function findNested(dir, depth) {
+  if (depth >= 5) return null;
+  for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (!entry.isDirectory() || entry.name === 'ai-memory' || IGNORED_DIRS.has(entry.name)) continue;
+    const child = path.join(dir, entry.name);
+    const memory = await lstat(path.join(child, 'ai-memory')).catch(() => null);
+    if (memory?.isDirectory() && !memory.isSymbolicLink()) return child;
+    const deeper = await findNested(child, depth + 1);
+    if (deeper) return deeper;
+  }
+  return null;
+}
+
 export async function checkDeletable(agent, roots) {
   if (!agent?.path || !path.isAbsolute(agent.path)) throw Error('Compagnon hors du périmètre parcouru. Actualisez.');
   if (roots.some(root => key(root) === key(agent.path))) throw Error('Ce dossier est un dossier parcouru par AIOS : il ne peut pas être supprimé d’ici.');
@@ -18,12 +32,10 @@ export async function checkDeletable(agent, roots) {
   if (!info.isDirectory() || info.isSymbolicLink()) throw Error('Le dossier du compagnon est un lien ou n’est pas un dossier : suppression refusée.');
   const memory = await lstat(path.join(agent.path, 'ai-memory')).catch(() => null);
   if (!memory?.isDirectory() || memory.isSymbolicLink()) throw Error('Le dossier ne contient pas de mémoire ai-memory : ce n’est pas un compagnon, suppression refusée.');
-  // Un compagnon qui en contient un autre emporterait aussi celui-là : refusé.
-  for (const entry of await readdir(agent.path, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name === 'ai-memory') continue;
-    const nested = await lstat(path.join(agent.path, entry.name, 'ai-memory')).catch(() => null);
-    if (nested?.isDirectory()) throw Error(`Le dossier contient un autre compagnon (${entry.name}) : déplacez-le d’abord.`);
-  }
+  // Un compagnon qui en contient un autre emporterait aussi celui-là : refusé. On cherche comme AIOS
+  // découvre les compagnons, donc sans entrer dans _archive (sauvegardes de migration), _ecran, etc.
+  const nested = await findNested(agent.path, 0);
+  if (nested) throw Error(`Le dossier contient un autre compagnon (${path.relative(agent.path, nested)}) : déplacez-le d’abord.`);
 }
 
 // Les autres compagnons qui citent ce dossier dans leur équipe ou leur paire : à corriger par eux.

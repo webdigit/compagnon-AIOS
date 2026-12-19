@@ -5149,6 +5149,7 @@ var init_pilot_maintenance = __esm({
 // ../lib.mjs
 var lib_exports = {};
 __export(lib_exports, {
+  IGNORED_DIRS: () => IGNORED_DIRS,
   coordinationGraph: () => coordinationGraph,
   discover: () => discover,
   files: () => files,
@@ -5319,7 +5320,7 @@ function coordinationGraph(agents) {
 }
 async function discover(roots) {
   const agents = [], warnings = [];
-  const ignored = /* @__PURE__ */ new Set([".git", "node_modules", "_archive", "template", ".local", ".venv", "venv", "_ecran"]);
+  const ignored = IGNORED_DIRS;
   async function visit(dir, depth) {
     let entries;
     try {
@@ -5372,7 +5373,7 @@ async function discover(roots) {
   data.health = await buildHealthReport(data, tables);
   return data;
 }
-var files, clean2, normalized;
+var files, clean2, normalized, IGNORED_DIRS;
 var init_lib = __esm({
   "../lib.mjs"() {
     init_globals();
@@ -5389,6 +5390,7 @@ var init_lib = __esm({
     files = ["operational-state.md", "capabilities.md", "mistakes.md", "learned-rules.md", "VERSION.md", "objectives.md", "equipe.md", "principles.md", "paire.md", "report.md"];
     clean2 = (s) => s.replace(/[*`]/g, "").trim();
     normalized = (value) => value.normalize("NFKC").replace(/\\/g, "/").replace(/\s+/gu, " ").trim().toLowerCase();
+    IGNORED_DIRS = /* @__PURE__ */ new Set([".git", "node_modules", "_archive", "template", ".local", ".venv", "venv", "_ecran"]);
   }
 });
 
@@ -6837,12 +6839,25 @@ init_globals();
 init_fs_promises();
 init_crypto();
 init_path();
+init_lib();
 var TTL = 3 * 60 * 1e3;
 var key = (value) => path_default.resolve(value).replace(/[\\/]+$/, "").toLowerCase();
 var inside = (root, target) => {
   const r = path_default.relative(path_default.resolve(root), path_default.resolve(target));
   return !!r && !r.startsWith("..") && !path_default.isAbsolute(r);
 };
+async function findNested(dir, depth) {
+  if (depth >= 5) return null;
+  for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (!entry.isDirectory() || entry.name === "ai-memory" || IGNORED_DIRS.has(entry.name)) continue;
+    const child = path_default.join(dir, entry.name);
+    const memory = await lstat(path_default.join(child, "ai-memory")).catch(() => null);
+    if (memory?.isDirectory() && !memory.isSymbolicLink()) return child;
+    const deeper = await findNested(child, depth + 1);
+    if (deeper) return deeper;
+  }
+  return null;
+}
 async function checkDeletable(agent, roots) {
   if (!agent?.path || !path_default.isAbsolute(agent.path)) throw Error("Compagnon hors du périmètre parcouru. Actualisez.");
   if (roots.some((root) => key(root) === key(agent.path))) throw Error("Ce dossier est un dossier parcouru par AIOS : il ne peut pas être supprimé d’ici.");
@@ -6851,11 +6866,8 @@ async function checkDeletable(agent, roots) {
   if (!info.isDirectory() || info.isSymbolicLink()) throw Error("Le dossier du compagnon est un lien ou n’est pas un dossier : suppression refusée.");
   const memory = await lstat(path_default.join(agent.path, "ai-memory")).catch(() => null);
   if (!memory?.isDirectory() || memory.isSymbolicLink()) throw Error("Le dossier ne contient pas de mémoire ai-memory : ce n’est pas un compagnon, suppression refusée.");
-  for (const entry of await readdir(agent.path, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name === "ai-memory") continue;
-    const nested = await lstat(path_default.join(agent.path, entry.name, "ai-memory")).catch(() => null);
-    if (nested?.isDirectory()) throw Error(`Le dossier contient un autre compagnon (${entry.name}) : déplacez-le d’abord.`);
-  }
+  const nested = await findNested(agent.path, 0);
+  if (nested) throw Error(`Le dossier contient un autre compagnon (${path_default.relative(agent.path, nested)}) : déplacez-le d’abord.`);
 }
 function teamReferences(agent, agents) {
   const folder3 = path_default.basename(agent.path).toLowerCase(), refs = [];

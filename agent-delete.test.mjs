@@ -38,6 +38,14 @@ test('suppression : refusée pour un dossier parcouru, hors périmètre, sans m�
   await mkdir(path.join(dir, 'Enfant', 'ai-memory'), { recursive: true });
   await assert.rejects(deletion.prepare(agent, [root], []), /autre compagnon/);
   await rm(path.join(dir, 'Enfant'), { recursive: true });
+  await mkdir(path.join(dir, 'Clients', 'Petit', 'ai-memory'), { recursive: true });
+  await assert.rejects(deletion.prepare(agent, [root], []), /autre compagnon \(Clients.Petit\)/);
+  await rm(path.join(dir, 'Clients'), { recursive: true });
+  // Les sauvegardes de migration du compagnon lui-même ne sont pas un autre compagnon.
+  await mkdir(path.join(dir, '_archive', 'migration', '0.47-vers-0.48', 'ai-memory'), { recursive: true });
+  await mkdir(path.join(dir, '_archive', 'ai-memory'), { recursive: true });
+  await mkdir(path.join(dir, '_ecran', 'ai-memory'), { recursive: true });
+  assert.match((await deletion.prepare(agent, [root], [])).code, /^\d{4}$/);
   const busy = createAgentDeletion({ trash: async () => {}, findRunning: () => true });
   await assert.rejects(busy.prepare(agent, [root], []), /terminal est ouvert/);
 });
