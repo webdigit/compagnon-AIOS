@@ -761,6 +761,7 @@ function renderSettings() {
   for (const t of snapshot.tools || []) {
     const option = new Option(`${t.name}${t.available ? '' : ' · indisponible'}`, t.id); option.disabled = !t.available || !t.supported; toolChoice.append(option);
     toolsSection.append(el('p', `${t.name} : ${t.available ? t.version || 'détecté' : t.reason || 'non installé'}`, 'muted'));
+    if (t.install && window.aios?.installTool) toolsSection.append(installOffer(t));
   }
   toolChoice.value = snapshot.preferredTool || '';
   toolChoice.disabled = !window.aios?.saveTool;
@@ -1388,6 +1389,24 @@ function render() {
   }
   if (!filtered.length) $('items').append(el('p', 'Aucun point extrait pour cette sélection. Les fichiers sources restent consultables ; du texte libre peut contenir d’autres demandes.', 'empty'));
 }
+// CLI absent : l'installeur officiel, dont la commande exacte est affichée, s'exécute dans le terminal d'AIOS.
+function installOffer(tool) {
+  const box = el('div', undefined, 'cli-install');
+  const command = el('code', tool.install.command);
+  const feedback = el('p', '', 'muted'); feedback.setAttribute('role', 'status');
+  const go = button(`Installer ${tool.name}`, async () => {
+    go.disabled = true; feedback.textContent = 'Ouverture du terminal…';
+    try {
+      const result = await window.aios.installTool(tool.id); if (!result.ok) throw Error(result.error);
+      await window.aiosTerminal?.open(result.session);
+      feedback.textContent = 'Installation lancée dans le terminal. AIOS relance la détection quand elle se termine.';
+    } catch (e) { feedback.textContent = e.message; go.disabled = false; }
+  });
+  box.append(el('p', `Installer ${tool.name} avec la commande officielle :`, 'muted'), command, go, feedback);
+  return box;
+}
+window.addEventListener('aios-cli-installed', () => { load(true).catch(() => {}); });
+
 async function load(forceRelease = false) {
   if (busy) return; busy = true; $('refresh').disabled = true;
   try {

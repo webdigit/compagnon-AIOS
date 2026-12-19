@@ -24,6 +24,7 @@
   const closureStatus = document.createElement('p'); closureStatus.setAttribute('role', 'status');
   async function requestClosure() {
     const s = sessions.get(active); if (!s?.running || s.closureBusy) return;
+    if (s.mode === 'install') { await window.aios.terminalStop(s.id).catch(() => {}); return; }
     if (s.closureRequested) {
       closure.dataset.sessionId = s.id; closure.hidden = false; finished.checked = false;
       closureStatus.textContent = 'Demande déjà envoyée dans le terminal. Vérifiez le compte rendu avant d’arrêter.';
@@ -177,14 +178,14 @@
   function refresh() {
     tabs.replaceChildren();
     for (const s of sessions.values()) {
-      const b = control(`${s.name} · ${s.toolName || 'CLI'}${s.mode === 'update' ? ' · Mise à jour' : s.mode === 'decision' ? ' · Accord' : ''}${s.running ? '' : ' · Arrêtée'}`, '', () => show(s.id));
+      const b = control(`${s.name} · ${s.toolName || 'CLI'}${s.mode === 'update' ? ' · Mise à jour' : s.mode === 'decision' ? ' · Accord' : s.mode === 'install' ? (s.running ? ' · En cours' : s.exitCode === 0 ? ' · Terminée' : ' · Échec') : ''}${s.running || s.mode === 'install' ? '' : ' · Arrêtée'}`, '', () => show(s.id));
       b.className = s.id === active ? 'active' : ''; b.setAttribute('aria-pressed', String(s.id === active)); tabs.append(b);
     }
     const s = sessions.get(active);
     title.textContent = s ? `TERMINAL · ${s.toolName || 'CLI'}` : 'TERMINAL IA';
     status.textContent = s ? s.running ? 'Session en cours' : `Session terminée${s.exitCode == null ? '' : ` · code ${s.exitCode}`}` : '';
     stop.disabled = !s?.running;
-    stop.textContent = s?.closureRequested ? 'Finaliser la clôture' : 'Clôturer la session';
+    stop.textContent = s?.mode === 'install' ? 'Arrêter l’installation' : s?.closureRequested ? 'Finaliser la clôture' : 'Clôturer la session';
     renderClosure();
     renderComposer();
     refreshReplyPicker();
@@ -199,7 +200,12 @@
   function deliver(s, message) {
     if (sessions.get(s.id) !== s) return;
     if (message.type === 'data' && message.seq > s.seq) { s.seq = message.seq; s.term.write(message.data); }
-    if (message.type === 'exit') closeSession(s.id);
+    if (message.type !== 'exit') return;
+    // Installation d'un CLI : le terminal reste lisible après la fin, et la détection est relancée.
+    if (s.mode === 'install') {
+      s.running = false; s.exitCode = message.exitCode; refresh();
+      window.dispatchEvent(new CustomEvent('aios-cli-installed', { detail: { provider: s.provider, exitCode: message.exitCode } }));
+    } else closeSession(s.id);
   }
   window.aios.onTerminalEvent(message => {
     if (closed.has(message.id)) return;

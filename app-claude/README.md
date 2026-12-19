@@ -16,7 +16,7 @@ Claude n'accorde l'accès complet (fichiers et terminal) qu'à une app publiée 
 3. Ouvrez l'artifact créé, menu de l'artifact, **Install as app**.
 4. Lancez « Compagnon AIOS » depuis vos applications et cliquez sur **Autoriser et démarrer**.
 
-Prérequis sur le poste : Claude CLI ou Codex CLI installé. Sous Windows, `curl.exe` et `tar.exe` (présents depuis Windows 10) servent à vérifier les versions et à télécharger le gabarit Compagnon.
+Prérequis sur le poste : Claude CLI ou Codex CLI. S'il manque, **Réglages** propose de l'installer : AIOS affiche la commande officielle (`curl -fsSL https://claude.ai/install.sh | bash` sous macOS, `irm https://claude.ai/install.ps1 | iex` sous Windows, et leurs équivalents pour Codex), la lance dans son terminal quand vous cliquez, puis relance la détection. Sous Windows, `curl.exe` et `tar.exe` (présents depuis Windows 10) servent à vérifier les versions et à télécharger le gabarit Compagnon.
 
 ## Mettre à jour
 
