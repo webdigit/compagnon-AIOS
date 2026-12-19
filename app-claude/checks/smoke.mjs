@@ -157,6 +157,23 @@ await step('pilote : « Pour toute l’équipe » pose les reçus de mise à jou
   if ((await readdir(path.join(agent, 'ai-memory', 'decisions-operateur-aios'))).some(n => n.startsWith('maintenance-pilote-'))) throw Error('la maintenance s’est ouverte aussi');
   await page.locator('#companionSettingsClose').click();
 });
+await step('tournée du pilote : réglage enregistré, « Tournée maintenant » ouvre son terminal', async () => {
+  await page.locator('#companionCog').click();
+  await page.waitForSelector('#pilotRound', { timeout: 10000 });
+  if (!await page.isChecked('#pilotRoundEnabled')) throw Error('tournée coupée par défaut');
+  await page.selectOption('#pilotRoundHours', '48');
+  await page.waitForTimeout(300);
+  const saved = JSON.parse(await readFile(path.join(home, '.config', 'Compagnon-AIOS', 'config.local.json'), 'utf8').catch(() => '{}'));
+  const round = Object.values(saved.pilotRounds || {})[0];
+  if (!round || round.hours !== 48) throw Error('réglage non enregistré : ' + JSON.stringify(saved.pilotRounds));
+  if (process.env.ROUND_SHOT) await page.locator('#companionPilot').screenshot({ path: process.env.ROUND_SHOT });
+  await page.locator('#pilotRoundNow').click();
+  let session;
+  for (let i = 0; i < 50 && !session; i++) { session = (await page.evaluate(() => window.aiosTerminal.runningSessions())).find(s => s.directory === vincent); if (!session) await page.waitForTimeout(100); }
+  if (!session) throw Error('aucun terminal de tournée chez Vincent');
+  await page.evaluate(id => window.aios.terminalStop(id), session.id);
+  for (let i = 0; i < 50 && (await page.evaluate(() => window.aiosTerminal.runningSessions().length)); i++) await page.waitForTimeout(100);
+});
 await step('sélecteur de dossier', async () => {
   const p = page.evaluate(() => window.aios.chooseDirectory());
   await page.waitForSelector('.aios-picker-list button');

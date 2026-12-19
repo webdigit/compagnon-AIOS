@@ -403,10 +403,63 @@ function renderCompanionPilot() {
       }
       companionPilot.append(row);
     }
+    companionPilot.append(pilotRoundControl(agent));
     const message = pilotMessages.get(agent.path);
     if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionPilot.append(note); }
   }
   if (!window.aios?.setPilotMaintenance) companionPilot.append(el('p', 'Disponible dans l’application de bureau et dans l’app Claude.', 'muted'));
+}
+// La tournée du pilote : AIOS lance son passage de coordination, à l'ouverture, une fois par intervalle.
+// Seulement pour un pilote qui a reçu au moins un accord, sans terminal ouvert chez lui.
+let roundsChecked = false, startingRound = false;
+const ROUND_CHOICES = [[6, 'toutes les 6 h'], [12, 'toutes les 12 h'], [24, '1 fois par jour'], [48, 'tous les 2 jours'], [72, 'tous les 3 jours'], [168, '1 fois par semaine']];
+const teamMembers = pilot => ((snapshot?.coordination?.groups || []).find(g => samePath(g.coordinatorPath, pilot.path))?.members || []).filter(m => m.status === 'resolved' && m.targetPath).map(m => snapshot.agents.find(a => samePath(a.path, m.targetPath))).filter(Boolean);
+const pilotHasAccord = pilot => teamMembers(pilot).some(m => Object.keys(PILOT_ACCORDS).some(kind => pilotGranted(m, pilot.path, kind)));
+const roundDue = (r, now = Date.now()) => !!r?.enabled && (!r.last || now - Date.parse(r.last) >= r.hours * 3600000);
+async function autoPilotRounds() {
+  if (!window.aios?.startPilotRound || !activeTool()) return;
+  const running = new Set((window.aiosTerminal?.runningSessions?.() || []).map(s => s.directory.toLowerCase()));
+  for (const pilot of (snapshot?.agents || []).filter(a => a.team && roundDue(a.pilotRound) && pilotHasAccord(a) && !running.has(a.path.toLowerCase()))) await startPilotRound(pilot, true);
+}
+async function startPilotRound(pilot, auto = false) {
+  if (startingRound) return;
+  startingRound = true; pilotMessages.delete(pilot.path); if (companionSettings.open) renderCompanionPilot();
+  try {
+    const result = await window.aios.startPilotRound(pilot.path);
+    if (!result.ok) throw Error(result.error);
+    await window.aiosTerminal.open(result.session);
+    pilot.pilotRound = { ...pilot.pilotRound, last: new Date().toISOString() };
+    pilotMessages.set(pilot.path, { error: false, text: `${auto ? 'Tournée lancée à l’ouverture d’AIOS' : 'Tournée lancée'} dans le terminal de ${pilot.name}.` });
+    if (companionSettings.open && !auto) companionSettings.close();
+  } catch (e) { pilotMessages.set(pilot.path, { error: true, text: e.message }); }
+  finally { startingRound = false; if (companionSettings.open) renderCompanionPilot(); }
+}
+async function savePilotRound(pilot, patch) {
+  try {
+    const result = await window.aios.savePilotRound(pilot.path, patch);
+    if (!result.ok) throw Error(result.error);
+    pilot.pilotRound = { ...pilot.pilotRound, ...patch };
+  } catch (e) { pilotMessages.set(pilot.path, { error: true, text: e.message }); }
+  renderCompanionPilot();
+}
+function pilotRoundControl(pilot) {
+  const r = pilot.pilotRound || { enabled: true, hours: 24, last: null };
+  const box = el('div', undefined, 'pilot-maintenance'); box.id = 'pilotRound';
+  box.append(el('p', `Tournée de ${pilot.name} : son passage de coordination, lancé par AIOS dans son terminal. Il lit le rapport de chaque membre, tranche dans la limite des accords cochés et demande les mises à jour.`));
+  const label = el('label', undefined, 'pilot-toggle'), input = el('input'); input.type = 'checkbox'; input.checked = r.enabled; input.id = 'pilotRoundEnabled';
+  input.disabled = !window.aios?.savePilotRound;
+  input.addEventListener('change', () => savePilotRound(pilot, { enabled: input.checked }));
+  const select = el('select'); select.id = 'pilotRoundHours'; select.disabled = !window.aios?.savePilotRound;
+  for (const [hours, text] of ROUND_CHOICES) select.append(new Option(text, String(hours)));
+  select.value = String(r.hours); select.addEventListener('change', () => savePilotRound(pilot, { hours: Number(select.value) }));
+  label.append(input, el('span', 'Automatique à l’ouverture d’AIOS,'));
+  const line = el('div', undefined, 'delegation-actions'); line.append(label, select); box.append(line);
+  box.append(el('p', r.last ? `Dernière tournée : ${new Date(r.last).toLocaleString('fr-FR')}.` : 'Aucune tournée encore.', 'muted'));
+  if (!pilotHasAccord(pilot)) box.append(el('p', 'Elle ne part toute seule que si au moins un membre lui a été confié (cases ci-dessus).', 'muted'));
+  const now = button('Tournée maintenant', () => startPilotRound(pilot)); now.type = 'button'; now.id = 'pilotRoundNow';
+  now.disabled = startingRound || !window.aios?.startPilotRound || !activeTool();
+  box.append(now);
+  return box;
 }
 async function setPilot(pilot, members, status, rerender, kind = 'maintenance', key = pilot.path) {
   if (settingPilot || !members.length) return;
@@ -1407,6 +1460,7 @@ async function load(forceRelease = false) {
       $('kind').value = old; kind = $('kind').value; render();
     }
     $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString('fr-FR')} · toutes les 15 s`;
+    if (!roundsChecked) { roundsChecked = true; setTimeout(autoPilotRounds, 0); }
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }
 }

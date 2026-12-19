@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { discover, parseVersion } from '../../lib.mjs';
-import { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames } from '../../config.mjs';
+import { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds } from '../../config.mjs';
 import { createToolDetector, cliDefinitions } from '../../cli-tools.mjs';
 import { TerminalSessions } from '../../pty-sessions.mjs';
 import { UPDATE_PROMPT } from '../../update.mjs';
@@ -21,6 +21,7 @@ import { prepareHealthRepair } from '../../health-repair.mjs';
 import { prepareMistakeProposal } from '../../mistake-proposal.mjs';
 import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
 import { teamChannelPrompt, memberChannelPrompt } from '../../team-channel.mjs';
+import { pilotRoundPrompt } from '../../pilot-round.mjs';
 import { instructionsText } from '../../instructions.mjs';
 import { createAgentDeletion } from '../../agent-delete.mjs';
 import { moveToTrash } from './trash.js';
@@ -46,7 +47,7 @@ export async function createBackend({ copyText }) {
   const checkRelease = createReleaseChecker(curlFetch);
   const listeners = new Set();
   const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand);
-  let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
+  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map(), knownCoordination = null;
   const result = async work => { try { return { ok: true, ...(await work()) }; } catch (e) { return { ok: false, error: e.message }; } };
   const serial = async work => {
@@ -86,13 +87,19 @@ export async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
         if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel'].includes(mode)) throw Error('Action non reconnue.');
+        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round'].includes(mode)) throw Error('Action non reconnue.');
         const agent = knownAgents.get(path.resolve(directory).toLowerCase());
         if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
         let delegationText = '';
         if (mode === 'delegation') {
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
           delegationText = delegationPrompt(parseDelegations(await readFile(path.join(agent.path, 'ai-memory', 'capabilities.md'), 'utf8')), createdVersion);
+        }
+        if (mode === 'pilot-round') {
+          if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
+          if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon : la tournée attendra.');
+          pilotRounds = await savePilotRound(configFile, agent.path, { last: new Date().toISOString() }, roots);
+          delegationText = pilotRoundPrompt(agent);
         }
         if (mode === 'member-channel') {
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
@@ -115,7 +122,7 @@ export async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider();
-        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel'].includes(mode) ? delegationText : '';
+        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round'].includes(mode) ? delegationText : '';
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -128,7 +135,7 @@ export async function createBackend({ copyText }) {
     if (!pending) {
       const scannedRoots = roots;
       const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
-        applyAgentDisplayNames(data, agentDisplayNames);
+        applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds);
         data.release = release;
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
@@ -171,6 +178,13 @@ export async function createBackend({ copyText }) {
     updateCompanion: directory => openClaude(directory, 'update'),
     changeDelegation: (directory, change) => openClaude(directory, 'delegation', change),
     openTeamChannel: (directory, members) => openClaude(directory, 'team-channel', { members }),
+    startPilotRound: directory => openClaude(directory, 'pilot-round'),
+    savePilotRound: (directory, patch) => result(async () => {
+      const agent = typeof directory === 'string' && knownAgents.get(path.resolve(directory).toLowerCase());
+      if (!agent?.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
+      const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'hours' in patch) clean.hours = Number(patch.hours);
+      pilotRounds = await savePilotRound(configFile, agent.path, clean, roots); pending = null;
+    }),
     openMemberChannel: (directory, coordinator) => openClaude(directory, 'member-channel', { coordinator }),
     // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.
     copyInstructions: (directory, kind) => result(async () => {
