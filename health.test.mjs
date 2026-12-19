@@ -77,7 +77,7 @@ test('santé : 0.44 et 0.45 gardent le profil 0.43 ; chaque constat dit quoi fai
     assert.deepEqual(findings.map(f => [f.rule, f.file]), [['FILE_MISSING', 'noyau/recollage.md']]);
     assert.match(findings[0].action, /Proposer un correctif/);
   }
-  const unknown = auditAgent({ ...agent, version: '0.46.0' }, records(), tables).findings;
+  const unknown = auditAgent({ ...agent, version: '0.48.0' }, records(), tables).findings;
   assert.equal(unknown[0].rule, 'VERSION_PROFILE'); assert.match(unknown[0].action, /Rien à faire/);
 });
 test('santé : un fichier renommé par un écart assumé de VERSION.md est lu sous son nom', async () => {
@@ -97,4 +97,27 @@ test('santé : un fichier renommé par un écart assumé de VERSION.md est lu so
   await writeFile(path.join(memory, 'business-state.md'), '# État\n[fin de operational-state.md]\n');
   const cut = (await buildHealthReport({ agents: [{ path: root, version: '0.45.1', texts }] }, tables)).agents[0].findings;
   assert.deepEqual(cut.map(f => [f.rule, f.file]), [['END_MARKER', 'business-state.md']]);
+});
+test('santé : profils 0.46 et 0.47, module des délégations et lignes attendues', async () => {
+  const { healthProfile } = await import('./health.mjs');
+  assert.ok(healthProfile('0.46.0').required.includes('noyau/delegations.md'));
+  assert.equal(healthProfile('0.47.0').delegations.length, 6);
+  assert.equal(healthProfile('0.45.1').required.includes('noyau/delegations.md'), false);
+  const data = records(); data['noyau/recollage.md'] = { text: '[fin de recollage.md]\n' }; data['noyau/delegations.md'] = { text: '[fin de delegations.md]\n' };
+  const agent47 = { path: 'C:/a', version: '0.47.0', delegations: [{ name: 'Tri de volume', state: 'active' }], delegationProgress: { volumes: [], cuts: [], duplicates: [], queue: 0, queueReadable: true } };
+  const findings = auditAgent(agent47, data, tables).findings;
+  assert.deepEqual(findings.map(f => f.rule), ['DELEGATIONS_INCOMPLETE']);
+  assert.match(findings[0].detail, /Doublons de synchro/);
+});
+test('santé : la maintenance de base reste à regarder, et dit quand l’agent s’en charge seul', () => {
+  const facts = { volumes: [{ file: 'mistakes.md', size: 105800, ceiling: 24000, over: 341 }], cuts: [{ file: 'hotes/claude.md', size: 24000, ceiling: 12000, over: 100, part: 'Constaté ici' }], duplicates: ['report (1).md'], queue: 26, queueReadable: true };
+  const without = auditAgent({ ...agent, delegationProgress: facts }, records(), tables).findings;
+  assert.deepEqual(without.map(f => f.rule).sort(), ['QUEUE_PENDING', 'SYNC_DUPLICATE', 'VOLUME_OVER', 'VOLUME_OVER']);
+  assert.ok(without.every(f => f.severity === 'review'));
+  assert.match(without.find(f => f.file === 'hotes/claude.md').detail, /Constaté ici/);
+  const delegations = ['Tri de volume', 'Découpe préparée', 'Intégration de la file', 'Doublons de synchro'].map(name => ({ name, state: 'active', value: 0, threshold: '+0 %' }));
+  const withDelegations = auditAgent({ ...agent, delegations, delegationProgress: facts }, records(), tables).findings;
+  for (const f of withDelegations) assert.match(f.action, /délégation/);
+  const below = auditAgent({ ...agent, delegations: [{ name: 'Tri de volume', state: 'active', value: 400, threshold: '+400 %' }], delegationProgress: { ...facts, cuts: [], duplicates: [], queue: 0 } }, records(), tables).findings;
+  assert.match(below[0].action, /Sous le seuil/);
 });

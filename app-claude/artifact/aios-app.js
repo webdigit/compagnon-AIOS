@@ -4617,18 +4617,51 @@ function declaredRenames(text = "") {
   return renames;
 }
 function healthProfile(version) {
-  const match = /^0\.(41|42|43|44|45)\.\d+$/.exec(version || "");
+  const match = /^0\.(41|42|43|44|45|46|47)\.\d+$/.exec(version || "");
   if (!match) return null;
-  const files2 = [...required];
-  if (Number(match[1]) >= 43) files2.push("noyau/recollage.md");
-  return { required: files2, optional, hotPointRecommendation: match[1] !== "41" };
+  const minor = Number(match[1]), files2 = [...required];
+  if (minor >= 43) files2.push("noyau/recollage.md");
+  if (minor >= 46) files2.push("noyau/delegations.md");
+  return { required: files2, optional, hotPointRecommendation: minor !== 41, delegations: minor >= 47 ? DELEGATIONS_047 : minor >= 46 ? DELEGATIONS_046 : [] };
+}
+function maintenanceFindings(agent, profile, add) {
+  const facts = agent.delegationProgress;
+  if (!facts) return 0;
+  let checks = 0;
+  const volume = (item, delegation) => {
+    checks++;
+    if (item.over <= 0) return;
+    const d = activeDelegation(agent, delegation);
+    const due = d && (d.value === null || item.over >= d.value);
+    const part = item.part ? ` (partie « ${item.part} »)` : "";
+    const action = !d ? void 0 : due ? `Rien à faire maintenant : la délégation « ${delegation} » est active, l’agent ${delegation === "Tri de volume" ? "archive ce qui peut sortir" : "archive les recopies du NOYAU et vous prépare le reste en une décision"} à son prochain démarrage. Ce qui reste au-dessus est vivant : il vous le présentera en séance.` : `Sous le seuil de la délégation « ${delegation} » (${d.threshold}). Rien à faire.`;
+    add("VOLUME_OVER", "review", item.file, 1, `${item.file}${part} : ${kb(item.size)} pour un plafond de ${kb(item.ceiling)}, soit +${item.over} %.`, "", action);
+  };
+  for (const item of facts.volumes || []) volume(item, "Tri de volume");
+  for (const item of facts.cuts || []) volume(item, "Découpe préparée");
+  checks++;
+  if (facts.queue >= 3) {
+    const d = activeDelegation(agent, "Intégration de la file");
+    add("QUEUE_PENDING", "review", "_a-integrer/", 1, `${facts.queue} dépôts attendent d’être intégrés dans _a-integrer/.`, "", d ? "La délégation « Intégration de la file » est active : l’agent intègre seul, même la nuit, et vous laisse en points chauds ce qui demande votre avis. Si la file ne baisse pas d’un jour à l’autre, demandez-lui ce qui bloque (souvent un hôte qui ne sait pas renommer)." : void 0);
+  }
+  for (const name of facts.duplicates || []) {
+    checks++;
+    add("SYNC_DUPLICATE", "review", name, 1, `${name} ressemble à une copie laissée par la synchronisation (Google Drive, OneDrive).`, "", activeDelegation(agent, "Doublons de synchro") ? "La délégation « Doublons de synchro » est active : l’agent archive seul une copie identique, et la plus ancienne des deux pour report.md. Si les deux versions diffèrent, il vous demandera laquelle garder." : void 0);
+  }
+  if (profile?.delegations.length) {
+    checks++;
+    const names = new Set((agent.delegations || []).map((d) => d.name));
+    const missing = profile.delegations.filter((n) => !names.has(n));
+    if (missing.length) add("DELEGATIONS_INCOMPLETE", "review", "capabilities.md", 1, `La version ${agent.version} pose ${profile.delegations.length} lignes dans « Délégations ». Absentes ici : ${missing.join(", ")}.`);
+  }
+  return checks;
 }
 function auditAgent(agent, records, parseTables) {
   const findings = [];
   let checks = 0;
   const profile = healthProfile(agent.version);
   const shown = (file) => records[file]?.name || file;
-  const add = (rule, severity, file, line, detail, evidence = "") => findings.push({ id: `${agent.path}|${rule}|${file}|${line}`, agentPath: agent.path, rule, severity, title: titles[rule], action: actions[rule], file, line, detail, evidence: evidence.length > 280 ? evidence.slice(0, 277) + "…" : evidence });
+  const add = (rule, severity, file, line, detail, evidence = "", action = actions[rule]) => findings.push({ id: `${agent.path}|${rule}|${file}|${line}`, agentPath: agent.path, rule, severity, title: titles[rule], action, file, line, detail, evidence: evidence.length > 280 ? evidence.slice(0, 277) + "…" : evidence });
   checks++;
   if (!profile) add("VERSION_PROFILE", "review", "VERSION.md", 1, `Version déclarée : ${agent.version || "non reconnue"}. Les obligations de fichiers et de marqueurs ne sont pas déduites pour cette version.`);
   for (const file of profile ? [...profile.required, ...profile.optional] : [...required, ...optional]) {
@@ -4671,6 +4704,7 @@ function auditAgent(agent, records, parseTables) {
     }
   }
   for (const issue of agent.issues || []) if (issue.startsWith("Accords AIOS :")) add("FILE_UNREADABLE", "review", "decisions-operateur-aios/", 1, issue);
+  checks += maintenanceFindings(agent, profile, add);
   return { agentPath: agent.path, profile: profile ? `Fichiers et marqueurs — version déclarée ${agent.version}` : "Profil limité : version non couverte", checks, findings };
 }
 async function buildHealthReport(data, parseTables) {
@@ -4720,9 +4754,9 @@ async function buildHealthReport(data, parseTables) {
     group.occurrences++;
     grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.45, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.47, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
 }
-var required, optional, titles, actions, repairableRules, isRepairable, watched;
+var required, optional, titles, DELEGATIONS_046, DELEGATIONS_047, actions, activeDelegation, kb, repairableRules, isRepairable, watched;
 var init_health = __esm({
   "../health.mjs"() {
     init_globals();
@@ -4730,7 +4764,9 @@ var init_health = __esm({
     init_path();
     required = ["README.md", "NOYAU-instructions-projet.md", "noyau-local.md", "principles.md", "learned-rules.md", "examples.md", "mistakes.md", "operational-state.md", "objectives.md", "capabilities.md", "VERSION.md"];
     optional = ["report.md", "equipe.md", "paire.md"];
-    titles = { FILE_MISSING: "Fichier attendu absent", FILE_OUTSIDE: "Fichier trouvé hors du dossier mémoire", FILE_UNREADABLE: "Lecture impossible à vérifier", END_MARKER: "Marqueur final absent ou différent", VERSION_PROFILE: "Version hors des profils contrôlés", DUPLICATE_ID: "Identifiant de point répété", RECOMMENDATION_MISSING: "Décision sans recommandation écrite", RELATION_REVIEW: "Relation à examiner", PAIR_CONFLICT: "Rôles de paire contradictoires" };
+    titles = { FILE_MISSING: "Fichier attendu absent", FILE_OUTSIDE: "Fichier trouvé hors du dossier mémoire", FILE_UNREADABLE: "Lecture impossible à vérifier", END_MARKER: "Marqueur final absent ou différent", VERSION_PROFILE: "Version hors des profils contrôlés", DUPLICATE_ID: "Identifiant de point répété", RECOMMENDATION_MISSING: "Décision sans recommandation écrite", RELATION_REVIEW: "Relation à examiner", PAIR_CONFLICT: "Rôles de paire contradictoires", VOLUME_OVER: "Fichier au-dessus de son plafond", QUEUE_PENDING: "Dépôts en attente d’intégration", SYNC_DUPLICATE: "Doublon de synchronisation", DELEGATIONS_INCOMPLETE: "Délégations de la version absentes" };
+    DELEGATIONS_046 = ["Intégration", "Tri de volume"];
+    DELEGATIONS_047 = ["Doublons de synchro", "Intégration de la file", "Règles dormantes", "Tri de volume", "Découpe préparée", "Intégration"];
     actions = {
       FILE_MISSING: "Cliquez sur « Proposer un correctif avec l’IA » : l’agent prépare le fichier manquant depuis le gabarit, et rien n’est écrit sans votre accord.",
       FILE_OUTSIDE: "Ne recréez pas le fichier. Déplacez-le dans le dossier ai-memory du compagnon, ou demandez-le à l’agent à sa prochaine session.",
@@ -4740,11 +4776,17 @@ var init_health = __esm({
       DUPLICATE_ID: "Demandez à l’agent, à sa prochaine session, de renuméroter le point en double.",
       RECOMMENDATION_MISSING: "Cliquez sur « Demander sa recommandation à l’agent » : il la prépare dans le terminal et ne l’écrit qu’après votre accord.",
       RELATION_REVIEW: "Rien d’urgent. Si ce compagnon fait bien partie de l’équipe, ajoutez son dossier aux dossiers parcourus dans Réglages ; sinon, corrigez la déclaration avec l’agent.",
-      PAIR_CONFLICT: "Décidez lequel des deux compagnons pilote la paire, puis demandez à l’autre de corriger sa déclaration dans paire.md."
+      PAIR_CONFLICT: "Décidez lequel des deux compagnons pilote la paire, puis demandez à l’autre de corriger sa déclaration dans paire.md.",
+      VOLUME_OVER: "Demandez une séance de volume à l’agent, ou mettez-le à jour vers le gabarit 0.47.0 : il triera seul, en archivant sans rien perdre.",
+      QUEUE_PENDING: "Ouvrez une session avec l’agent : il intègre la file au démarrage. Avec le gabarit 0.47.0, il le fait aussi la nuit.",
+      SYNC_DUPLICATE: "Ne supprimez rien. Demandez à l’agent de comparer les deux fichiers : avec le gabarit 0.47.0, il archive seul une copie identique.",
+      DELEGATIONS_INCOMPLETE: "Demandez à l’agent de reprendre l’étape « capabilities.md » de sa dernière migration (MIGRATIONS.md du gabarit) : il ajoute les lignes manquantes, à active."
     };
+    activeDelegation = (agent, name) => (agent.delegations || []).find((d) => d.name === name && d.state === "active");
+    kb = (bytes) => `${(bytes / 1e3).toLocaleString("fr-BE", { maximumFractionDigits: 1 })} Ko`;
     repairableRules = /* @__PURE__ */ new Set(["RECOMMENDATION_MISSING"]);
     isRepairable = (finding) => finding.severity === "confirmed" || repairableRules.has(finding.rule);
-    watched = [.../* @__PURE__ */ new Set([...required, "noyau/recollage.md", ...optional])];
+    watched = [.../* @__PURE__ */ new Set([...required, "noyau/recollage.md", "noyau/delegations.md", ...optional])];
   }
 });
 
@@ -4925,25 +4967,51 @@ function delegationPrompt(delegations, change) {
   }
   throw Error("Action de délégation non reconnue.");
 }
-async function delegationProgress(agentDir) {
-  const memory = path_default.join(agentDir, "ai-memory"), volumes = [];
-  for (const [file, ko] of Object.entries(CEILINGS)) {
+function hostLocalSize(text = "") {
+  const lines = text.split(/(?<=\n)/), start2 = lines.findIndex((l) => /^##\s+Constaté ici/i.test(l));
+  return start2 < 0 ? utf8Bytes(text) : utf8Bytes(lines.slice(start2).join(""));
+}
+async function sizes(dir, ceilings) {
+  const out = [];
+  for (const [file, ko] of Object.entries(ceilings)) {
     try {
-      const info = await stat(path_default.join(memory, file));
-      if (info.isFile()) volumes.push({ file, size: info.size, ceiling: ko * 1e3, over: Math.round((info.size / (ko * 1e3) - 1) * 100) });
+      const info = await stat(path_default.join(dir, file));
+      if (info.isFile()) out.push({ file, size: info.size, ceiling: ko * 1e3, over: Math.round((info.size / (ko * 1e3) - 1) * 100) });
     } catch {
     }
   }
-  volumes.sort((a, b) => b.size / b.ceiling - a.size / a.ceiling);
+  return out;
+}
+async function delegationProgress(agentDir) {
+  const memory = path_default.join(agentDir, "ai-memory");
+  const volumes = heaviest(await sizes(memory, CEILINGS));
+  const cuts = await sizes(memory, CUT_CEILINGS), duplicates = [];
+  try {
+    for (const e of await readdir(path_default.join(memory, "hotes"), { withFileTypes: true })) {
+      if (!e.isFile() || !e.name.endsWith(".md")) continue;
+      if (syncVariant(e.name)) {
+        duplicates.push(`hotes/${e.name}`);
+        continue;
+      }
+      const size = hostLocalSize(await readFile(path_default.join(memory, "hotes", e.name), "utf8"));
+      cuts.push({ file: `hotes/${e.name}`, size, ceiling: HOST_CEILING * 1e3, over: Math.round((size / (HOST_CEILING * 1e3) - 1) * 100), part: "Constaté ici" });
+    }
+  } catch {
+  }
+  heaviest(cuts);
+  try {
+    for (const e of await readdir(memory, { withFileTypes: true })) if (e.isFile() && syncVariant(e.name)) duplicates.push(e.name);
+  } catch {
+  }
   let queue = 0, queueReadable = true;
   try {
     queue = (await readdir(path_default.join(memory, "_a-integrer"), { withFileTypes: true })).filter((e) => e.isFile() && e.name.endsWith(".md")).length;
   } catch (e) {
     if (e.code !== "ENOENT") queueReadable = false;
   }
-  return { volumes, queue, queueReadable };
+  return { volumes, cuts, duplicates: duplicates.sort(), queue, queueReadable };
 }
-var clean, LIMITS, CEILINGS;
+var clean, LIMITS, CEILINGS, CUT_CEILINGS, HOST_CEILING, syncVariant, utf8Bytes, heaviest;
 var init_delegations = __esm({
   "../delegations.mjs"() {
     init_globals();
@@ -4951,8 +5019,13 @@ var init_delegations = __esm({
     init_path();
     init_lib();
     clean = (value) => String(value || "").replace(/[*`]/g, "").trim();
-    LIMITS = { "%": [10, 1e3], "dépôts": [1, 100], "": [1, 1e3] };
-    CEILINGS = { "operational-state.md": 16, "learned-rules.md": 40, "mistakes.md": 24, "examples.md": 16, "capabilities.md": 24, "objectives.md": 12, "procedures.md": 16, "VERSION.md": 12, "principles.md": 12, "equipe.md": 12, "paire.md": 12, "report.md": 12 };
+    LIMITS = { "%": [0, 1e3], "dépôts": [1, 100], "": [1, 1e3] };
+    CEILINGS = { "operational-state.md": 16, "learned-rules.md": 40, "mistakes.md": 24, "examples.md": 16, "capabilities.md": 24, "objectives.md": 12, "procedures.md": 16, "VERSION.md": 12, "report.md": 12 };
+    CUT_CEILINGS = { "noyau-local.md": 12, "principles.md": 12, "equipe.md": 12, "paire.md": 12 };
+    HOST_CEILING = 12;
+    syncVariant = (name) => /\s\(\d+\)\.[a-z]+$/i.test(name) || /\((?:copie en conflit|conflicted copy)[^)]*\)/i.test(name);
+    utf8Bytes = (text) => new TextEncoder().encode(text).length;
+    heaviest = (list) => list.sort((a, b) => b.size / b.ceiling - a.size / a.ceiling);
   }
 });
 
@@ -5161,7 +5234,7 @@ async function discover(roots) {
         issues.push(`Accords AIOS : ${e.message}`);
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = "Lecture des accords impossible : vérifier les diagnostics.";
       }
-      if (parsed.delegations.length) parsed.delegationProgress = await delegationProgress(dir);
+      parsed.delegationProgress = await delegationProgress(dir);
       agents.push({ name: path_default.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;

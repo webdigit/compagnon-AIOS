@@ -245,7 +245,7 @@ function renderCompanionDelegations() {
     const toggle = button(d.state === 'active' ? 'Retirer' : 'Activer', () => sendDelegation(agent, { name: d.name, action: d.state === 'active' ? 'retire' : 'activate' }));
     toggle.type = 'button'; toggle.disabled = !canSend || !['active', 'retirée'].includes(d.state); actions.append(toggle);
     if (d.value !== null) {
-      const input = el('input'); input.type = 'number'; input.min = d.unit === '%' ? '10' : '1'; input.max = d.unit === '%' ? '1000' : '100'; input.step = '1'; input.value = String(d.value);
+      const input = el('input'); input.type = 'number'; input.min = d.unit === '%' ? '0' : '1'; input.max = d.unit === '%' ? '1000' : '100'; input.step = '1'; input.value = String(d.value);
       input.setAttribute('aria-label', `Nouveau seuil pour ${d.name}${d.unit ? ` (${d.unit})` : ''}`); input.className = 'delegation-value';
       const change = button('Changer le seuil', () => sendDelegation(agent, { name: d.name, action: 'threshold', value: Number(input.value) }));
       change.type = 'button'; change.disabled = !canSend;
@@ -292,21 +292,30 @@ async function copyInstructions(agent, kind) {
 const ko = bytes => `${(bytes / 1000).toLocaleString('fr-BE', { maximumFractionDigits: 1 })} Ko`;
 function delegationProgressText(d, progress) {
   if (!progress) return null;
-  if (/volume/i.test(d.name)) {
-    const top = progress.volumes[0]; if (!top) return null;
+  if (/volume|découpe/i.test(d.name)) {
+    const top = (/volume/i.test(d.name) ? progress.volumes : progress.cuts || [])[0]; if (!top) return null;
     const where = `${top.file}, ${ko(top.size)} sur ${ko(top.ceiling)}`;
     if (top.over <= 0) return { text: `Aujourd’hui : tous les fichiers sont sous leur plafond. Le plus chargé : ${where}.` };
     const reached = d.value !== null && top.over >= d.value;
     return { reached, text: `Aujourd’hui : ${where}, soit +${top.over} %.${reached ? ' Seuil atteint : tri au prochain démarrage.' : ''}` };
   }
-  if (/int[ée]gration/i.test(d.name)) {
+  if (/int[ée]gration de la file/i.test(d.name)) {
+    if (!progress.queueReadable) return { text: 'Dossier _a-integrer/ illisible.' };
+    const reached = d.value !== null && progress.queue >= d.value;
+    return { reached, text: `Aujourd’hui : ${progress.queue} dépôt${progress.queue > 1 ? 's' : ''} dans _a-integrer/.${reached ? ' Intégration au prochain démarrage, même la nuit.' : ''}` };
+  }
+  if (/doublons/i.test(d.name) && progress.duplicates) {
+    const n = progress.duplicates.length;
+    return { reached: n > 0, text: n ? `Aujourd’hui : ${n} copie${n > 1 ? 's' : ''} de synchronisation (${progress.duplicates.slice(0, 3).join(', ')}${n > 3 ? '…' : ''}).` : 'Aujourd’hui : aucune copie de synchronisation.' };
+  }
+  if (/^int[ée]gration$/i.test(d.name)) {
     if (!progress.queueReadable) return { text: 'Dossier _a-integrer/ illisible.' };
     const waiting = progress.queue === 0 ? 'aucun dépôt en attente d’intégration' : `${progress.queue} dépôt${progress.queue > 1 ? 's' : ''} en attente d’intégration`;
     const series = d.noted ? `Série sans correction, notée par l’agent : ${d.noted}.` : 'Série sans correction pas encore notée : l’agent l’écrit à son prochain démarrage (gabarit 0.46.0).';
     const count = d.noted.match(/^(\d+)\s*sur\s*(\d+)/);
     return { reached: /^ouverte/i.test(d.noted) || (count && +count[1] >= +count[2]), text: `${series} ${waiting[0].toUpperCase()}${waiting.slice(1)}.` };
   }
-  return null;
+  return d.noted ? { text: `Noté par l’agent : ${d.noted}.` } : null;
 }
 async function sendDelegation(agent, change) {
   if (changingDelegation) return;
