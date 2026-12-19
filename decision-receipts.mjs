@@ -42,12 +42,14 @@ export async function currentDecision(agent, key, revision) {
   if (!item || item.revision !== revision) throw Error('La décision a changé ou disparu. Actualisez avant de décider.');
   return item;
 }
-// Un accord reste valable quand l'agent retouche sa ligne (date, attente, note de suivi) sans changer
-// la recommandation : même fichier, même section, même identifiant, même texte de recommandation.
-// Seulement pour les points chauds : un rapport renouvelé ou une erreur réécrite demandent un nouvel accord.
+// Un accord reste valable quand l'agent retouche sa ligne (date, attente, note de suivi) ou réécrit le
+// reste de son fichier sans changer la recommandation : même fichier, même section, même identifiant,
+// même texte de recommandation. Hors points chauds, la question doit aussi être la même : un rapport
+// renouvelé qui réutilise le numéro 1 pour une autre question demande un nouvel accord.
+const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim() === b.trim();
 export function findReceipt(receipts, item) {
   return receipts.find(r => r.decisionKey === item.decisionKey)
-    || item.file === 'operational-state.md' && receipts.find(r => r.source?.file === item.file && r.source?.section === item.sourceSection && r.source?.sectionId === item.sourceId && typeof item.recommendation === 'string' && r.recommendation.trim() === item.recommendation.trim())
+    || (item.sourceId && receipts.find(r => r.source?.file === item.file && r.source?.section === item.sourceSection && r.source?.sectionId === item.sourceId && same(r.recommendation, item.recommendation) && (item.file === 'operational-state.md' || same(r.question, item.title))))
     || null;
 }
 export async function previewDecision(agent, key, revision) {

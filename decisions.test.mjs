@@ -65,12 +65,17 @@ test('accord : dossier des reçus lié à un autre emplacement refusé', async (
   assert.deepEqual(await readdir(outside), []);
 });
 
-test('accord : un rapport renouvelé ne réutilise pas un ancien accord', async () => {
+test('accord : un rapport renouvelé garde l’accord du même point, pas d’une autre question', async () => {
   const { root, memory, item } = await fixture();
-  await acceptDecision(root, item.decisionKey, item.revision);
+  const receipt = await acceptDecision(root, item.decisionKey, item.revision);
+  // L'agent réécrit son rapport pendant la session : le point accepté n'attend plus de décision.
   await writeFile(path.join(memory, 'report.md'), report + '\nRapport du lendemain.\n');
-  const scan = await discover([root]);
+  let scan = await discover([root]);
   assert.notEqual(scan.agents[0].items[0].decisionKey, item.decisionKey);
+  assert.equal(scan.agents[0].items[0].acceptance?.id, receipt.id);
+  // Le numéro 1 repris pour une autre question demande un nouvel accord.
+  await writeFile(path.join(memory, 'report.md'), report.replace('Choisir la date ?', 'Choisir le lieu ?'));
+  scan = await discover([root]);
   assert.equal(scan.agents[0].items[0].acceptance, null);
 });
 test('accord : évaluation recommandée enregistrée sans changer de grade ni de capacité', async () => {
