@@ -323,23 +323,31 @@ function pilotTeam(agent) {
 const pilotGranted = (agent, pilotPath, kind = 'maintenance') => { const r = agent?.[PILOT_ACCORDS[kind].state]?.asMember; return !!r && r.status === 'granted' && samePath(r.pilotPath, pilotPath); };
 // Canal de décision fermé (colonne « Décisions » de equipe.md) : AIOS ne l'écrit pas, il envoie la demande
 // dans le terminal du coordinateur, qui montre la ligne avant et après.
-const channelClosed = m => !!m.decisions && m.decisions !== 'oui';
+// Le canal se déclare des deux côtés : « Décisions » et « Ce qu'il m'adresse » chez le pilote,
+// « Coordonné par » et « Son dossier d'échange » chez le membre. Un clic ouvre les deux demandes.
+const channelClosed = m => m.decisions !== 'oui' || !m.address || /^(aucun|aucune|-|—)$/i.test(m.address);
 let openingChannel = false;
-function channelButton(pilot, names, label, key, rerender) {
-  const b = button(label, () => openTeamChannel(pilot, names, key, rerender)); b.type = 'button'; b.className = 'channel-open';
-  b.disabled = openingChannel || !window.aios?.openTeamChannel || !activeTool() || !names.length;
+function channelButton(pilot, members, label, key, rerender) {
+  const b = button(label, () => openTeamChannel(pilot, members, key, rerender)); b.type = 'button'; b.className = 'channel-open';
+  b.disabled = openingChannel || !window.aios?.openTeamChannel || !window.aios?.openMemberChannel || !activeTool() || !members.length;
   return b;
 }
-async function openTeamChannel(pilot, names, key, rerender) {
-  if (openingChannel || !names.length) return;
+async function openTeamChannel(pilot, members, key, rerender) {
+  if (openingChannel || !members.length) return;
   openingChannel = true; pilotMessages.delete(key); rerender();
+  const done = [];
   try {
-    const result = await window.aios.openTeamChannel(pilot.path, names);
+    const result = await window.aios.openTeamChannel(pilot.path, members.map(m => m.name));
     if (!result.ok) throw Error(result.error);
-    await window.aiosTerminal.open(result.session);
-    pilotMessages.set(key, { error: false, text: `Demande envoyée dans le terminal de ${pilot.name}. Il montre chaque ligne avant et après ; actualisez ensuite.` });
+    await window.aiosTerminal.open(result.session); done.push(pilot.name);
+    for (const m of members) {
+      const r = await window.aios.openMemberChannel(m.targetPath, pilot.path);
+      if (!r.ok) throw Error(`${m.name} : ${r.error}`);
+      await window.aiosTerminal.open(r.session); done.push(m.name);
+    }
+    pilotMessages.set(key, { error: false, text: `Demandes envoyées dans les terminaux de ${done.join(', ')}. Chacun montre ses lignes avant et après ; actualisez ensuite.` });
     if (companionSettings.open) companionSettings.close();
-  } catch (e) { pilotMessages.set(key, { error: true, text: e.message }); }
+  } catch (e) { pilotMessages.set(key, { error: true, text: done.length ? `Envoyé à ${done.join(', ')}, puis arrêt. ${e.message}` : e.message }); }
   finally { openingChannel = false; rerender(); }
 }
 function pilotMemberControl(agent, rerender) {
@@ -355,7 +363,7 @@ function pilotMemberControl(agent, rerender) {
     if (!versionAtLeast(agent.version, accord.minor)) late.push(accord.minor);
   }
   if (late.length) box.append(el('p', `Il faudra que ce compagnon passe au gabarit 0.${Math.max(...late)}.0 pour appliquer ${late.length > 1 ? 'les deux cases' : 'la seconde case'}.`, 'muted'));
-  if (channelClosed(team.member)) box.append(el('p', `Le canal de décision est fermé dans equipe.md de ${team.pilot.name} : l’agent ne pourra pas l’appliquer.`, 'warning'), channelButton(team.pilot, [team.member.name], `Demander à ${team.pilot.name} de l’ouvrir`, agent.path, rerender));
+  if (channelClosed(team.member)) box.append(el('p', `Le canal de décision n’est pas ouvert dans equipe.md de ${team.pilot.name} : l’agent ne pourra pas l’appliquer.`, 'warning'), channelButton(team.pilot, [team.member], 'Ouvrir le canal', agent.path, rerender));
   const message = pilotMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); box.append(note); }
   return box;
@@ -376,7 +384,7 @@ function renderCompanionPilot() {
     const closed = own.members.filter(m => m.status === 'resolved' && m.targetPath && channelClosed(m));
     if (closed.length) {
       const row = el('div', undefined, 'pilot-maintenance');
-      row.append(el('p', `Canal de décision fermé dans equipe.md pour ${closed.map(m => m.name).join(', ')} : ${closed.length > 1 ? 'ces membres ne pourront' : 'ce membre ne pourra'} appliquer aucun des deux accords.`, 'warning'), channelButton(agent, closed.map(m => m.name), closed.length > 1 ? `Ouvrir le canal pour ces ${closed.length} membres` : 'Ouvrir le canal', agent.path, renderCompanionPilot));
+      row.append(el('p', `Canal de décision pas ouvert dans equipe.md pour ${closed.map(m => m.name).join(', ')} : ${closed.length > 1 ? 'ces membres ne pourront' : 'ce membre ne pourra'} appliquer aucun des deux accords.`, 'warning'), channelButton(agent, closed, closed.length > 1 ? `Ouvrir le canal pour ces ${closed.length} membres` : 'Ouvrir le canal', agent.path, renderCompanionPilot));
       companionPilot.append(row);
     }
     for (const [kind, accord] of Object.entries(PILOT_ACCORDS)) {
@@ -1041,7 +1049,7 @@ function renderCoordination(isMissions = false) {
     tree.append(children); section.append(tree);
     const closed = isMissions ? [] : group.members.filter(m => m.status === 'resolved' && m.targetPath && channelClosed(m));
     if (closed.length) {
-      section.append(el('p', `Canal de décision fermé (equipe.md, colonne « Décisions ») pour ${closed.map(m => m.name).join(', ')}. ${coordinator.name} ne peut ni trancher leur maintenance ni les mettre à jour.`, 'warning'), channelButton(coordinator, closed.map(m => m.name), closed.length > 1 ? `Ouvrir le canal pour ces ${closed.length} membres` : `Ouvrir le canal de ${closed[0].name}`, coordinator.path, render));
+      section.append(el('p', `Canal de décision pas ouvert (equipe.md, « Décisions » ou « Ce qu’il m’adresse ») pour ${closed.map(m => m.name).join(', ')}. ${coordinator.name} ne peut ni trancher leur maintenance ni les mettre à jour.`, 'warning'), channelButton(coordinator, closed, closed.length > 1 ? `Ouvrir le canal pour ces ${closed.length} membres` : `Ouvrir le canal de ${closed[0].name}`, coordinator.path, render));
       const message = pilotMessages.get(coordinator.path);
       if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); section.append(note); }
     }
