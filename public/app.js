@@ -1102,7 +1102,7 @@ function officeState(agent, running) {
 let officeFocus = '';
 // Compagnons mis à la corbeille : la lecture suivante peut encore les voir, à moitié effacés (et le
 // Docteur les enverrait à l'infirmerie). AIOS les oublie tout de suite ; le Plateau leur fait ses adieux.
-const departed = new Map(), FAREWELL = 9000;
+const departed = new Map(), FAREWELL = 11000;
 const pathKey = value => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
 const withoutDeparted = data => {
   for (const [k, d] of departed) if (Date.now() - d.at > 60000) departed.delete(k);

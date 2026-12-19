@@ -276,6 +276,8 @@
     lie: c => `<g transform="translate(28 70) rotate(-26.57) scale(1.15)"><rect x="-26" y="-10" width="34" height="20" rx="10" fill="${c}"/><circle cx="17" cy="0" r="11" fill="${c}"/><path d="M14 -5.5q2 2 0 4M14 1.5q2 2 0 4" stroke="#0D1117" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M20.5 -2.5v5" stroke="#0D1117" stroke-width="1.8" stroke-linecap="round"/><rect x="-28" y="-12" width="20" height="24" rx="6" fill="#e07a6f" opacity=".85"/><path d="M-8 -12v24" stroke="#c9645a" stroke-width="2"/><g transform="translate(23 -1) rotate(90)"><rect x="-6" y="-2.5" width="12" height="5" rx="2" fill="#f1e3d3"/><rect x="-2.5" y="-6" width="5" height="12" rx="2" fill="#f1e3d3"/></g></g>`,
     // Un pansement en croix sur le front : le Docteur l'a signalé.
     plaster: '<g transform="rotate(-20 36 28)"><rect x="30" y="25.5" width="12" height="5" rx="2" fill="#f1e3d3"/><rect x="33.5" y="22" width="5" height="12" rx="2" fill="#f1e3d3"/></g>',
+    // Debout devant le cercueil, mains jointes, yeux baissés, une larme.
+    mourn: c => `<rect x="21" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect x="32" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect x="17" y="48" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="35" r="13" fill="${c}"/><path d="M23 35q2.5 2.5 5 0M32 35q2.5 2.5 5 0M26.5 42.5q3.5-2 7 0" stroke="#0D1117" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M36.5 38.5q-1.6 2.6 0 3.6q1.6-1 0-3.6z" fill="#9ccfd9"/><ellipse cx="30" cy="66" rx="6" ry="4.5" fill="${c}"/><ellipse cx="30" cy="66" rx="6" ry="4.5" fill="#0D1117" opacity=".15"/>`,
     walk: c => `<g class="office-hop"><rect class="office-leg-l" x="21" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect class="office-leg-r" x="32" y="76" width="7" height="14" rx="3.5" fill="${c}"/><rect x="17" y="48" width="26" height="34" rx="12" fill="${c}"/><circle cx="30" cy="35" r="13" fill="${c}"/><circle cx="25" cy="34" r="2" fill="#0D1117"/><circle cx="35" cy="34" r="2" fill="#0D1117"/></g>`
   };
   // Le Docteur, en blouse, une croix sur la poitrine. Il n'est pas un compagnon : un clic ouvre son bilan.
@@ -344,8 +346,23 @@
     scene.timers.push(t);
   }
 
+  // Pendant une cérémonie d'adieu, tout le monde se réunit autour du cercueil, sur la bande libre à
+  // l'avant de l'open space, de chaque côté, les plus proches d'abord.
+  function mournSpots(c, D) {
+    const list = [];
+    for (const gy of [D - 0.55, D - 2.35, D - 1.45]) for (let gx = 0.8; gx < 9.9; gx += 0.85) {
+      // Ni devant ni derrière le cercueil : on doit voir son nom et le fantôme qui s'envole.
+      if (gx > c.gx - 1.1 && gx < c.gx + 2.8) continue;
+      list.push([+gx.toFixed(2), +gy.toFixed(2)]);
+    }
+    const mid = [c.gx + 0.9, c.gy + 0.35];
+    return list.sort((a, b) => Math.hypot(a[0] - mid[0], (a[1] - mid[1]) * 1.6) - Math.hypot(b[0] - mid[0], (b[1] - mid[1]) * 1.6));
+  }
+
   function draw(model) {
     const D = depthFor(rowsFor(model.agents.length)), spots = spotsFor(D);
+    const mourning = scene.ceremony && Date.now() < scene.ceremony.release ? scene.ceremony : null;
+    const mourners = mourning ? mournSpots(mourning, D) : [];
     const keep = new Set(model.agents.map(a => a.key));
     // Baby-foot : il faut deux compagnons au repos. On garde les mêmes joueurs tant qu'ils se reposent.
     const resting = model.agents.filter(a => a.state === 'rest').map(a => a.key);
@@ -399,26 +416,28 @@
       f.el.setAttribute('aria-label', `${a.name}, ${LABELS[a.state]}. Voir ce qu’il attend`);
       if (a.state === 'rest') { if (!scene.spots.has(a.key)) scene.spots.set(a.key, freeSpot(model, a.key)[0]); }
       else scene.spots.delete(a.key);
-      const where = a.state === 'rest' ? `s${scene.spots.get(a.key)}` : a.state === 'dec' ? (a.key === visitor ? 'v' : `w${scene.seats.get(a.key)}`) : a.state === 'sick' ? (a.key === patient ? 'c' : `i${scene.sickSeats.get(a.key)}`) : `d${i}`;
+      const where = mourning ? `m${i}` : a.state === 'rest' ? `s${scene.spots.get(a.key)}` : a.state === 'dec' ? (a.key === visitor ? 'v' : `w${scene.seats.get(a.key)}`) : a.state === 'sick' ? (a.key === patient ? 'c' : `i${scene.sickSeats.get(a.key)}`) : `d${i}`;
       if (f.where && f.where !== where && !reduced()) walk(a.key);
       f.where = where;
-      const [gx, gy] = a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : a.state === 'sick' ? (a.key === patient ? CARE : sickSpot(scene.sickSeats.get(a.key))) : seatOf(i);
+      const mourn = mourning && mourners[(i + 1) % mourners.length].map((v, k) => v + (k ? 0.3 : 0.4) * Math.floor((i + 1) / mourners.length));
+      const [gx, gy] = mourn ? mourn : a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : a.state === 'sick' ? (a.key === patient ? CARE : sickSpot(scene.sickSeats.get(a.key))) : seatOf(i);
       place(f.el, gx, gy);
       // Le visiteur est dans le bureau du pilote, derrière sa paroi vitrée.
-      if (where === 'v') f.el.style.zIndex = 150;
+      if (where === 'v' && !mourn) f.el.style.zIndex = 150;
       // L'infirmerie est devant la cloison qui la sépare de la salle d'attente du pilote.
-      if (a.state === 'sick') f.el.style.zIndex = Math.round((gx + gy) * 10) + 100;
+      if (a.state === 'sick' && !mourn) f.el.style.zIndex = Math.round((gx + gy) * 10) + 100;
       // Le joueur du côté le plus proche nous tourne le dos : il regarde la table.
-      const pose = scene.walking.has(a.key) ? 'walk' : gamers.includes(a.key) ? 'game' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? (a.key === patient ? 'lie' : 'sick') : a.state;
+      const pose = scene.walking.has(a.key) ? 'walk' : mourn ? 'mourn' : gamers.includes(a.key) ? 'game' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? (a.key === patient ? 'lie' : 'sick') : a.state;
       if (pose + color !== f.pose) {
         f.pose = pose + color;
-        f.body.innerHTML = (pose === 'lie' ? '' : '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>') + (pose === 'lie' ? FIGURES.lie(color) : pose === 'walk' ? FIGURES.walk(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'game' ? FIGURES.game(color) : pose === 'rest' ? FIGURES.rest(color) : pose === 'wait' ? FIGURES.wait(color) : pose === 'sick' ? FIGURES.wait(color) + FIGURES.plaster : FIGURES.desk(color));
+        f.body.innerHTML = (pose === 'lie' ? '' : '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>') + (pose === 'lie' ? FIGURES.lie(color) : pose === 'walk' ? FIGURES.walk(color) : pose === 'mourn' ? FIGURES.mourn(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'game' ? FIGURES.game(color) : pose === 'rest' ? FIGURES.rest(color) : pose === 'wait' ? FIGURES.wait(color) : pose === 'sick' ? FIGURES.wait(color) + FIGURES.plaster : FIGURES.desk(color));
       }
       f.el.classList.toggle('office-selected', model.selected === a.key);
+      f.el.classList.toggle('office-mourning', !!mourn);
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
-      f.ask.hidden = a.state !== 'dec' && a.state !== 'sick' && !a.pending;
+      f.ask.hidden = !!mourn || (a.state !== 'dec' && a.state !== 'sick' && !a.pending);
       f.ask.textContent = a.state === 'sick' ? '+' : '?'; f.ask.classList.toggle('is-sick', a.state === 'sick');
-      f.talk.hidden = !(a.state === 'rest' && !players.includes(a.key) && !gamers.includes(a.key) && scene.talking.has(a.key));
+      f.talk.hidden = !!mourn || !(a.state === 'rest' && !players.includes(a.key) && !gamers.includes(a.key) && scene.talking.has(a.key));
       // Bureau vide (compagnon au salon, ou en salle d'attente) : lampe éteinte.
       scene.bg.querySelector(`[data-lamp="${i}"]`)?.setAttribute('display', a.state === 'work' ? 'inline' : 'none');
       const deskNode = scene.bg.querySelector(`[data-desk="${i}"]`);
@@ -427,9 +446,12 @@
         for (const c of deskNode.querySelectorAll('.office-code')) { c.setAttribute('fill', a.state === 'dec' ? '#dfbd80' : '#c1d990'); c.setAttribute('opacity', '.9'); c.style.display = a.state === 'rest' ? 'none' : ''; }
       }
     });
+    // Le pilote vient aussi, au premier rang, puis retourne à son bureau.
+    if (mourning) { place(scene.pilot, ...mourners[0]); scene.pilot.classList.add('office-mourning'); }
+    else { place(scene.pilot, 13.6, 0.95); scene.pilot.style.zIndex = 145; scene.pilot.classList.remove('office-mourning'); }
     const ball = scene.bg.querySelector('.office-ball');
-    if (ball) ball.setAttribute("display", players.length === 2 && !players.some(k => scene.walking.has(k)) ? "inline" : "none");
-    scene.bg.querySelector('.office-game')?.setAttribute('display', gamers.length === 2 && !gamers.some(k => scene.walking.has(k)) ? 'inline' : 'none');
+    if (ball) ball.setAttribute("display", !mourning && players.length === 2 && !players.some(k => scene.walking.has(k)) ? "inline" : "none");
+    scene.bg.querySelector('.office-game')?.setAttribute('display', !mourning && gamers.length === 2 && !gamers.some(k => scene.walking.has(k)) ? 'inline' : 'none');
   }
 
   // Hauteur du soleil (formules NOAA). Faute de position connue, AIOS prend la Belgique.
@@ -494,6 +516,7 @@
   function ambient() {
     const model = scene.model;
     if (!model || reduced() || !scene.root?.isConnected || !scene.root.offsetParent) return;
+    if (scene.ceremony && Date.now() < scene.ceremony.release) return;
     const resting = model.agents.filter(a => a.state === 'rest' && !scene.walking.has(a.key) && !(scene.players || []).includes(a.key) && !(scene.gamers || []).includes(a.key));
     if (!resting.length) return;
     const a = resting[Math.floor(Math.random() * resting.length)];
@@ -509,7 +532,7 @@
   }
 
   // Chaque adieu ne se joue qu'une fois, même si le Plateau se redessine pendant la cérémonie.
-  const FAREWELL_MS = 8500;
+  const FAREWELL_MS = 10000, GATHER_MS = 6500;
   function farewells(model) {
     scene.farewells ||= new Map(); scene.farewellsDone ||= new Set();
     for (const [key, f] of scene.farewells) if (!f.el.isConnected) scene.farewells.delete(key);
@@ -524,6 +547,11 @@
       scene.people.append(el);
       const timer = setTimeout(() => { el.remove(); scene.farewells.delete(d.key); scene.farewellsDone.add(d.key); }, FAREWELL_MS);
       scene.farewells.set(d.key, { el, timer });
+      // Tous les compagnons viennent se recueillir, puis reprennent leur place.
+      if (!scene.ceremony || Date.now() >= scene.ceremony.release) {
+        scene.ceremony = { gx, gy, release: Date.now() + (reduced() ? 4000 : GATHER_MS) };
+        scene.timers.push(setTimeout(() => draw(scene.model), (reduced() ? 4000 : GATHER_MS) + 50));
+      }
     }
   }
 
@@ -536,6 +564,7 @@
       for (const f of scene.figures.values()) f.where = '';
       frame();
     }
+    farewells(model);
     draw(model);
     const pilot = model.pilot || null, everyone = pilot ? [...model.agents, pilot] : model.agents;
     const counts = { work: 0, rest: 0, dec: 0, sick: 0 };
@@ -546,7 +575,6 @@
     scene.doctor.title = 'Docteur · ouvrir le bilan de santé'; scene.doctor.setAttribute('aria-label', 'Docteur. Ouvrir le bilan de santé');
     scene.bg.querySelector('.office-line2').textContent = `${counts.dec} ${counts.dec > 1 ? 'attendent' : 'attend'} ta décision`;
     scene.bg.querySelector('.office-line3').textContent = `${everyone.length} compagnon${everyone.length > 1 ? 's' : ''}${counts.sick ? ` · ${counts.sick} à l’infirmerie` : ' dans l’instance'}`;
-    place(scene.pilot, 13.6, 0.95); scene.pilot.style.zIndex = 145;
     // Le compagnon désigné pilote (paire.md) s'assoit au bureau du pilote ; sinon c'est toi.
     const who = pilot ? pilot.name : 'Toi';
     scene.pilot.querySelector('.office-tag-pilot').textContent = `${who} · pilote`;
@@ -559,7 +587,6 @@
     const waiting = model.decisions ? `${model.decisions} décision${model.decisions > 1 ? 's' : ''} en attente au total` : 'Aucune décision en attente';
     scene.pilot.title = pilot ? `${pilot.name} · pilote · ${LABELS[pilot.state]}${pilot.detail ? ` · ${pilot.detail}` : ''}` : `Toi, pilote · ${waiting}`;
     scene.pilot.setAttribute('aria-label', pilot ? `${pilot.name}, pilote, ${LABELS[pilot.state]}. ${waiting}. Voir ce qu’il attend` : `Toi, pilote. ${waiting}. Les afficher`);
-    farewells(model);
     tick();
     if (!scene.clock) scene.clock = setInterval(tick, 1000);
     if (!scene.amb) scene.amb = setInterval(ambient, 2400);
