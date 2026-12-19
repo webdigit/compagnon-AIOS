@@ -150,9 +150,12 @@ export function coordinationGraph(agents) {
   return { groups, unlinked: agents.filter(a => !involved.has(a.path)).map(a => a.path) };
 }
 
+// Dossiers jamais parcourus : sauvegardes de migration (_archive), écran, gabarit, outils.
+export const IGNORED_DIRS = new Set(['.git', 'node_modules', '_archive', 'template', '.local', '.venv', 'venv', '_ecran']);
+
 export async function discover(roots) {
   const agents = [], warnings = [];
-  const ignored = new Set(['.git', 'node_modules', '_archive', 'template', '.local', '.venv', 'venv', '_ecran']);
+  const ignored = IGNORED_DIRS;
   async function visit(dir, depth) {
     let entries;
     try { entries = await readdir(dir, { withFileTypes: true }); }
