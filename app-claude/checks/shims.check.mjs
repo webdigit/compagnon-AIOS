@@ -28,3 +28,25 @@ test('erreurs de l’API desktop converties en codes Node', () => {
   assert.equal(nodeError(Error('EEXIST: exists')).code, 'EEXIST');
   assert.equal(nodeError(Error('boom')).code, undefined);
 });
+
+test('macOS et Linux : claude et codex trouvés hors du PATH du shell de connexion', async () => {
+  const { mkdtemp, mkdir, writeFile, chmod } = await import('node:fs/promises');
+  const os = await import('node:os');
+  const { posixToolDetector, posixCommand, shell } = await import('../src/posix.js');
+  const { execFileSync } = await import('node:child_process');
+  const home = await mkdtemp(`${os.tmpdir()}/aios-mac-`);
+  // Installeur officiel de Claude : ~/.local/bin, ajouté au PATH dans ~/.zshrc seulement. Codex par nvm.
+  await mkdir(`${home}/.local/bin`, { recursive: true }); await mkdir(`${home}/.nvm/versions/node/v22.0.0/bin`, { recursive: true }); await mkdir(`${home}/agent`);
+  await writeFile(`${home}/.local/bin/claude`, '#!/bin/sh\n[ "$1" = "--version" ] && echo "2.1.0 (Claude Code)" && exit 0\necho "dans $(pwd) : $1"\n');
+  await writeFile(`${home}/.nvm/versions/node/v22.0.0/bin/codex`, '#!/bin/sh\n[ "$1" = "--version" ] && echo "codex-cli 0.50.0" && exit 0\necho "dans $(pwd) : $1"\n');
+  await chmod(`${home}/.local/bin/claude`, 0o755); await chmod(`${home}/.nvm/versions/node/v22.0.0/bin/codex`, 0o755);
+  Object.assign(host, { platform: 'linux', homedir: home, env: { HOME: home, PATH: '/usr/bin:/bin', SHELL: '/usr/bin/fish' } });
+  assert.equal(shell(), '/bin/bash', 'fish remplacé par un shell compatible sh');
+  const tools = await posixToolDetector()(true);
+  assert.deepEqual(tools.map(t => [t.id, t.available]), [['claude', true], ['codex', true], ['gemini', false]]);
+  assert.equal(tools[1].executable, `${home}/.nvm/versions/node/v22.0.0/bin/codex`);
+  assert.ok(host.env.PATH.split(':').includes(`${home}/.local/bin`), '~/.local/bin ajouté au PATH');
+  const c = await posixCommand({ agent: { path: `${home}/agent` }, prompt: 'Accord « é » "guillemets"', provider: 'codex' });
+  assert.equal(execFileSync(c.executable, c.args, c.options).toString().trim(), `dans ${home}/agent : Accord « é » "guillemets"`);
+  assert.equal(c.options.env.TERM, 'xterm-256color');
+});
