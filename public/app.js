@@ -89,8 +89,9 @@ companionForm.append(companionTitle, companionLabel, companionName, companionFol
 const companionUpdate = el('section'); companionUpdate.id = 'companionUpdate';
 const companionDelegations = el('section'); companionDelegations.id = 'companionDelegations';
 const companionInstructions = el('section'); companionInstructions.id = 'companionInstructions';
+const companionPilot = el('section'); companionPilot.id = 'companionPilot';
 const companionClose = button('×', () => companionSettings.close(), 'dialog-close'); companionClose.type = 'button'; companionClose.id = 'companionSettingsClose'; companionClose.title = 'Fermer'; companionClose.setAttribute('aria-label', 'Fermer les réglages du compagnon');
-companionSettings.append(companionClose, companionForm, companionUpdate, companionDelegations, companionInstructions); document.body.append(companionSettings);
+companionSettings.append(companionClose, companionForm, companionUpdate, companionDelegations, companionPilot, companionInstructions); document.body.append(companionSettings);
 // Un clic hors de la fenêtre (sur le fond assombri) la ferme.
 companionSettings.addEventListener('click', event => {
   if (event.target !== companionSettings) return;
@@ -204,7 +205,7 @@ async function saveCompanionName(value) {
 }
 const updateStatusLabels = { current: 'À jour', ahead: 'Version supérieure à la dernière publiée', 'unknown-version': 'Version installée à vérifier', unverified: 'Vérification GitHub indisponible' };
 function renderCompanionUpdate() {
-  renderCompanionDelegations(); renderCompanionInstructions();
+  renderCompanionDelegations(); renderCompanionInstructions(); renderCompanionPilot();
   const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
   companionUpdate.replaceChildren(); if (!agent) return;
   companionUpdate.append(el('h3', 'Mise à jour du compagnon'), el('p', agent.version ? `Version installée : ${agent.version}` : 'Version installée non renseignée.', 'muted'));
@@ -258,6 +259,70 @@ function renderCompanionDelegations() {
   else if (!activeTool()) companionDelegations.append(el('p', 'Choisissez un CLI disponible dans Réglages.', 'muted'));
   const message = delegationMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionDelegations.append(note); }
+}
+// Maintenance par le pilote (gabarit 0.48.0) : un interrupteur par membre, un bouton pour toute l'équipe.
+// AIOS pose seulement un reçu chez le membre et chez le pilote ; l'agent ouvre lui-même sa capacité.
+const pilotMessages = new Map();
+let settingPilot = false;
+const versionAtLeast = (version, minor) => { const m = /^0\.(\d+)\./.exec(version || ''); return !!m && Number(m[1]) >= minor; };
+function pilotTeam(agent) {
+  for (const g of snapshot?.coordination?.groups || []) {
+    const member = g.members.find(m => m.status === 'resolved' && samePath(m.targetPath, agent.path));
+    if (member) return { group: g, member, pilot: snapshot.agents.find(a => samePath(a.path, g.coordinatorPath)) };
+  }
+  return null;
+}
+const pilotGranted = (agent, pilotPath) => { const r = agent?.pilotMaintenance?.asMember; return !!r && r.status === 'granted' && samePath(r.pilotPath, pilotPath); };
+function pilotMemberControl(agent, rerender) {
+  const team = pilotTeam(agent); if (!team?.pilot) return null;
+  const box = el('div', undefined, 'pilot-maintenance');
+  const label = el('label', undefined, 'pilot-toggle'), input = el('input'); input.type = 'checkbox';
+  input.checked = pilotGranted(agent, team.pilot.path);
+  input.disabled = settingPilot || !window.aios?.setPilotMaintenance;
+  input.addEventListener('change', () => setPilot(team.pilot, [agent], input.checked ? 'granted' : 'withdrawn', rerender));
+  label.append(input, el('span', `${team.pilot.name} peut décider de sa maintenance`));
+  box.append(label);
+  if (!versionAtLeast(agent.version, 48)) box.append(el('p', 'Il faudra que ce compagnon passe au gabarit 0.48.0 pour l’appliquer.', 'muted'));
+  if (team.member.decisions && team.member.decisions !== 'oui') box.append(el('p', `Le canal de décision est fermé dans equipe.md de ${team.pilot.name} : l’agent ne pourra pas l’appliquer.`, 'warning'));
+  const message = pilotMessages.get(agent.path) || pilotMessages.get(team.pilot.path);
+  if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); box.append(note); }
+  return box;
+}
+function renderCompanionPilot() {
+  const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
+  companionPilot.replaceChildren(); if (!agent) return;
+  const own = (snapshot.coordination?.groups || []).find(g => samePath(g.coordinatorPath, agent.path));
+  const member = pilotMemberControl(agent, renderCompanionPilot);
+  if (!own && !member) return;
+  companionPilot.append(el('h3', 'Maintenance par le pilote'), el('p', 'Le pilote tranche, à la place de l’agent, ce qui reste de sa maintenance : ce qui sort d’un fichier trop lourd, un doublon qui diffère, les règles qui ne mûrissent pas. Il archive, il ne supprime jamais, et tout se défait d’un mot. Jamais un grade, ni sa propre maintenance.', 'muted'));
+  if (member) companionPilot.append(member);
+  if (own) {
+    const members = own.members.filter(m => m.status === 'resolved' && m.targetPath).map(m => snapshot.agents.find(a => samePath(a.path, m.targetPath))).filter(Boolean);
+    if (!members.length) { companionPilot.append(el('p', 'Aucun membre de equipe.md n’est retrouvé dans les dossiers parcourus.', 'muted')); return; }
+    const granted = members.filter(m => pilotGranted(m, agent.path));
+    companionPilot.append(el('p', `${agent.name} décide de la maintenance de ${granted.length} membre${granted.length > 1 ? 's' : ''} sur ${members.length}${granted.length ? ` : ${granted.map(m => m.name).join(', ')}` : ''}.`));
+    const actions = el('div', undefined, 'delegation-actions');
+    const all = button('Pour toute l’équipe', () => setPilot(agent, members.filter(m => !pilotGranted(m, agent.path)), 'granted', renderCompanionPilot)); all.type = 'button'; all.id = 'pilotGrantAll';
+    const none = button('Tout reprendre', () => setPilot(agent, granted, 'withdrawn', renderCompanionPilot)); none.type = 'button'; none.id = 'pilotWithdrawAll';
+    all.disabled = settingPilot || !window.aios?.setPilotMaintenance || granted.length === members.length;
+    none.disabled = settingPilot || !window.aios?.setPilotMaintenance || !granted.length;
+    actions.append(all, none); companionPilot.append(actions);
+    const message = pilotMessages.get(agent.path);
+    if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionPilot.append(note); }
+  }
+  if (!window.aios?.setPilotMaintenance) companionPilot.append(el('p', 'Disponible dans l’application de bureau et dans l’app Claude.', 'muted'));
+}
+async function setPilot(pilot, members, status, rerender) {
+  if (settingPilot || !members.length) return;
+  settingPilot = true; pilotMessages.delete(pilot.path); for (const m of members) pilotMessages.delete(m.path); rerender();
+  try {
+    const result = await window.aios.setPilotMaintenance(pilot.path, members.map(m => m.path), status);
+    if (!result.ok) throw Error(result.error);
+    const who = members.length === 1 ? members[0].name : `${members.length} compagnons`;
+    pilotMessages.set(members.length === 1 ? members[0].path : pilot.path, { error: false, text: status === 'granted' ? `C’est fait : ${pilot.name} décide de la maintenance de ${who}. Chacun l’inscrit à sa prochaine session.` : `C’est fait : tu reprends la maintenance de ${who}. Elle vaut dès leur prochaine session.` });
+    await load();
+  } catch (e) { pilotMessages.set(members.length === 1 ? members[0].path : pilot.path, { error: true, text: e.message }); }
+  finally { settingPilot = false; rerender(); }
 }
 const instructionsMessages = new Map();
 let copyingInstructions = false;
@@ -1024,6 +1089,8 @@ function renderOfficeSide(side, agents, pilot) {
     box.append(button('Voir le bilan de santé', () => go('health', agent.path), 'office-side-open'));
     side.append(box);
   }
+  const pilotControl = pilotMemberControl(agent, renderOffice);
+  if (pilotControl) side.append(pilotControl);
   const bulk = acceptAllMessages.get(agent.path);
   if (bulk) { const note = el('p', bulk.text, bulk.error ? 'warning' : 'decision-transmission-status'); note.setAttribute('role', bulk.error ? 'alert' : 'status'); side.append(note); }
   if (state?.detail && state.state !== 'dec' && state.state !== 'sick') side.append(el('p', state.detail, 'muted'));

@@ -77,7 +77,7 @@ test('santé : 0.44 et 0.45 gardent le profil 0.43 ; chaque constat dit quoi fai
     assert.deepEqual(findings.map(f => [f.rule, f.file]), [['FILE_MISSING', 'noyau/recollage.md']]);
     assert.match(findings[0].action, /Proposer un correctif/);
   }
-  const unknown = auditAgent({ ...agent, version: '0.48.0' }, records(), tables).findings;
+  const unknown = auditAgent({ ...agent, version: '0.49.0' }, records(), tables).findings;
   assert.equal(unknown[0].rule, 'VERSION_PROFILE'); assert.match(unknown[0].action, /Rien à faire/);
 });
 test('santé : un fichier renommé par un écart assumé de VERSION.md est lu sous son nom', async () => {

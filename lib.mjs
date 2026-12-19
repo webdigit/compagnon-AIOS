@@ -7,6 +7,7 @@ import { isRealDirectory } from './directory-entries.mjs';
 import { buildHealthReport } from './health.mjs';
 import { attachMissionExchanges } from './missions-exchange.mjs';
 import { parseDelegations, delegationProgress } from './delegations.mjs';
+import { readPilotReceipts, pilotState } from './pilot-maintenance.mjs';
 
 export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md'];
 const clean = s => s.replace(/[*`]/g, '').trim();
@@ -86,7 +87,7 @@ export function parse(memory) {
     const match = (row.Grade || '').toLowerCase().match(/^(stagiaire|junior|m[eé]dior|senior|expert|non évaluée)\b/);
     return [{ name, grade: match ? match[1].replace('médior', 'medior') : null, since: row['Depuis le'] || '', decidedBy: row['Accordé par'] || '', description: competencyDescription(memory, name, row, line) }];
   });
-  const members = tables(memory['equipe.md'] || '').filter(row => /^Les membres$/i.test(row.section) && row.values.Membre && !/<.*>/.test(row.values.Membre)).map(row => ({ name: row.values.Membre, project: row.values.Projet || '', report: row.values.Rapport || '', line: row.line }));
+  const members = tables(memory['equipe.md'] || '').filter(row => /^Les membres$/i.test(row.section) && row.values.Membre && !/<.*>/.test(row.values.Membre)).map(row => ({ name: row.values.Membre, project: row.values.Projet || '', report: row.values.Rapport || '', decisions: (row.values['Décisions'] || '').replace(/[*`]/g, '').trim().toLowerCase(), line: row.line }));
   const pairs = tables(memory['paire.md'] || '').filter(row => /^Mes paires$/i.test(row.section) && row.values['Collègue'] && !/<.*>/.test(row.values['Collègue'])).map(row => ({ name: row.values['Collègue'], project: row.values['Son projet'] || '', role: row.values['Mon rôle']?.toLowerCase() || '', worksite: row.values.Chantier || '', line: row.line }));
   const delegations = parseDelegations(memory['capabilities.md'] || '');
   return { items, grades, competencies, delegations, pairs, version: parseVersion(memory['VERSION.md']), team: Object.hasOwn(memory, 'equipe.md') ? { members } : null };
@@ -178,6 +179,8 @@ export async function discover(roots) {
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = 'Lecture des accords impossible : vérifier les diagnostics.';
       }
       parsed.delegationProgress = await delegationProgress(dir);
+      try { const { receipts, issues: bad } = await readPilotReceipts(dir); parsed.pilotMaintenance = pilotState(receipts, dir); issues.push(...bad); }
+      catch (e) { issues.push(`Reçus de maintenance : ${e.message}`); }
       agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;

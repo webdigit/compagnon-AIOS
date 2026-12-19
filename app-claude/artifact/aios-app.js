@@ -4617,11 +4617,12 @@ function declaredRenames(text = "") {
   return renames;
 }
 function healthProfile(version) {
-  const match = /^0\.(41|42|43|44|45|46|47)\.\d+$/.exec(version || "");
+  const match = /^0\.(41|42|43|44|45|46|47|48)\.\d+$/.exec(version || "");
   if (!match) return null;
   const minor = Number(match[1]), files2 = [...required];
   if (minor >= 43) files2.push("noyau/recollage.md");
   if (minor >= 46) files2.push("noyau/delegations.md");
+  if (minor >= 48) files2.push("noyau/maintenance-pilote.md");
   return { required: files2, optional, hotPointRecommendation: minor !== 41, delegations: minor >= 47 ? DELEGATIONS_047 : minor >= 46 ? DELEGATIONS_046 : [] };
 }
 function maintenanceFindings(agent, profile, add) {
@@ -4754,7 +4755,7 @@ async function buildHealthReport(data, parseTables) {
     group.occurrences++;
     grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.47, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.48, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
 }
 var required, optional, titles, DELEGATIONS_046, DELEGATIONS_047, actions, activeDelegation, kb, repairableRules, isRepairable, watched;
 var init_health = __esm({
@@ -5029,6 +5030,115 @@ var init_delegations = __esm({
   }
 });
 
+// ../pilot-maintenance.mjs
+async function regular2(location2, directory = false) {
+  const info = await lstat(location2);
+  if (info.isSymbolicLink() || !(directory ? info.isDirectory() : info.isFile())) throw Error("Chemin non régulier : opération refusée.");
+  return info;
+}
+async function memoryPath2(agent) {
+  await regular2(agent, true);
+  const memory = path_default.join(agent, "ai-memory");
+  await regular2(memory, true);
+  if (path_default.dirname(await realpath(memory)).toLowerCase() !== (await realpath(agent)).toLowerCase()) throw Error("Mémoire hors du dossier de l’agent.");
+  return memory;
+}
+async function readPilotReceipts(agent) {
+  let dir;
+  try {
+    dir = path_default.join(await memoryPath2(agent), folder2);
+    await regular2(dir, true);
+  } catch (e) {
+    if (e.code === "ENOENT") return { receipts: [], issues: [] };
+    throw e;
+  }
+  const receipts = [], issues = [];
+  for (const name of (await readdir(dir)).filter((n) => pattern.test(n))) {
+    try {
+      const file = path_default.join(dir, name);
+      if ((await regular2(file)).size > 1e5) throw Error("trop volumineux");
+      const data = JSON.parse(await readFile(file, "utf8"));
+      if (!valid(data)) throw Error("format inconnu");
+      receipts.push({ ...data, receiptFile: `${folder2}/${name}` });
+    } catch (e) {
+      issues.push(`Reçu de maintenance ${name} : ${e.message}`);
+    }
+  }
+  receipts.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.receiptFile.localeCompare(b.receiptFile));
+  return { receipts, issues };
+}
+function pilotState(receipts, agentPath) {
+  const same2 = (a, b) => typeof a === "string" && path_default.resolve(a).toLowerCase() === path_default.resolve(b).toLowerCase();
+  const asMember = receipts.filter((r) => same2(r.memberPath, agentPath)).at(-1) || null;
+  const asPilot = {};
+  for (const r of receipts) if (same2(r.pilotPath, agentPath) && r.memberPath) asPilot[path_default.resolve(r.memberPath).toLowerCase()] = r;
+  return { asMember, asPilot };
+}
+async function publish(agent, receipt, name) {
+  const memory = await memoryPath2(agent), dir = path_default.join(memory, folder2);
+  await mkdir(dir, { recursive: true });
+  await regular2(dir, true);
+  if (path_default.dirname(await realpath(dir)).toLowerCase() !== (await realpath(memory)).toLowerCase()) throw Error("Dossier des accords hors de la mémoire.");
+  const temporary = path_default.join(dir, `.${receipt.id}.tmp`);
+  try {
+    const handle = await open(temporary, "wx");
+    try {
+      await handle.writeFile(JSON.stringify(receipt, null, 2) + "\n", "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(temporary, path_default.join(dir, name));
+  } catch (e) {
+    await unlink(temporary).catch(() => {
+    });
+    throw e;
+  }
+  return `${folder2}/${name}`;
+}
+async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status) {
+  if (!["granted", "withdrawn"].includes(status)) throw Error("Choix de maintenance inconnu.");
+  if (!Array.isArray(memberPaths) || !memberPaths.length || memberPaths.length > 50) throw Error("Aucun compagnon choisi.");
+  const key = (p2) => path_default.resolve(p2).toLowerCase();
+  const group = (snapshot?.coordination?.groups || []).find((g) => key(g.coordinatorPath) === key(pilotPath));
+  if (!group) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez.");
+  const pilot = snapshot.agents.find((a) => key(a.path) === key(pilotPath));
+  if (locks2.has(key(pilotPath))) throw Error("Un réglage de maintenance est déjà en cours pour ce pilote.");
+  locks2.add(key(pilotPath));
+  try {
+    const done = [], at = /* @__PURE__ */ new Date();
+    for (const memberPath of memberPaths) {
+      const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key(m.targetPath) === key(memberPath));
+      if (!member) throw Error("Ce compagnon ne fait pas partie de l’équipe du pilote. Actualisez.");
+      if (key(member.targetPath) === key(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
+      const id = randomUUID(), stamp = at.toISOString().slice(0, 19).replace(/:/g, "");
+      const receipt = { schema: PILOT_SCHEMA, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: "noyau/maintenance-pilote.md" };
+      const name = `maintenance-pilote-${stamp}-${id.slice(0, 8)}.json`;
+      await publish(member.targetPath, receipt, name);
+      await publish(group.coordinatorPath, receipt, name);
+      done.push({ memberPath: member.targetPath, receiptFile: `${folder2}/${name}` });
+    }
+    return { status, done };
+  } finally {
+    locks2.delete(key(pilotPath));
+  }
+}
+var PILOT_SCHEMA, folder2, pattern, locks2, valid;
+var init_pilot_maintenance = __esm({
+  "../pilot-maintenance.mjs"() {
+    init_globals();
+    init_fs_promises();
+    init_path();
+    init_os();
+    init_crypto();
+    PILOT_SCHEMA = "compagnon-aios.pilot-maintenance.v1";
+    folder2 = "decisions-operateur-aios";
+    pattern = /^maintenance-pilote-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/;
+    locks2 = /* @__PURE__ */ new Set();
+    valid = (r) => r && r.schema === PILOT_SCHEMA && ["granted", "withdrawn"].includes(r.status) && typeof r.pilot === "string" && r.pilot && typeof r.member === "string" && r.member && Number.isFinite(Date.parse(r.at)) && r.recordedBy === "AIOS";
+  }
+});
+
 // ../lib.mjs
 var lib_exports = {};
 __export(lib_exports, {
@@ -5129,7 +5239,7 @@ function parse3(memory) {
     const match = (row.Grade || "").toLowerCase().match(/^(stagiaire|junior|m[eé]dior|senior|expert|non évaluée)\b/);
     return [{ name, grade: match ? match[1].replace("médior", "medior") : null, since: row["Depuis le"] || "", decidedBy: row["Accordé par"] || "", description: competencyDescription(memory, name, row, line) }];
   });
-  const members = tables(memory["equipe.md"] || "").filter((row) => /^Les membres$/i.test(row.section) && row.values.Membre && !/<.*>/.test(row.values.Membre)).map((row) => ({ name: row.values.Membre, project: row.values.Projet || "", report: row.values.Rapport || "", line: row.line }));
+  const members = tables(memory["equipe.md"] || "").filter((row) => /^Les membres$/i.test(row.section) && row.values.Membre && !/<.*>/.test(row.values.Membre)).map((row) => ({ name: row.values.Membre, project: row.values.Projet || "", report: row.values.Rapport || "", decisions: (row.values["Décisions"] || "").replace(/[*`]/g, "").trim().toLowerCase(), line: row.line }));
   const pairs = tables(memory["paire.md"] || "").filter((row) => /^Mes paires$/i.test(row.section) && row.values["Collègue"] && !/<.*>/.test(row.values["Collègue"])).map((row) => ({ name: row.values["Collègue"], project: row.values["Son projet"] || "", role: row.values["Mon rôle"]?.toLowerCase() || "", worksite: row.values.Chantier || "", line: row.line }));
   const delegations = parseDelegations(memory["capabilities.md"] || "");
   return { items, grades, competencies, delegations, pairs, version: parseVersion(memory["VERSION.md"]), team: Object.hasOwn(memory, "equipe.md") ? { members } : null };
@@ -5235,6 +5345,13 @@ async function discover(roots) {
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = "Lecture des accords impossible : vérifier les diagnostics.";
       }
       parsed.delegationProgress = await delegationProgress(dir);
+      try {
+        const { receipts, issues: bad } = await readPilotReceipts(dir);
+        parsed.pilotMaintenance = pilotState(receipts, dir);
+        issues.push(...bad);
+      } catch (e) {
+        issues.push(`Reçus de maintenance : ${e.message}`);
+      }
       agents.push({ name: path_default.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;
@@ -5261,6 +5378,7 @@ var init_lib = __esm({
     init_health();
     init_missions_exchange();
     init_delegations();
+    init_pilot_maintenance();
     files = ["operational-state.md", "capabilities.md", "mistakes.md", "learned-rules.md", "VERSION.md", "objectives.md", "equipe.md", "principles.md", "paire.md", "report.md"];
     clean2 = (s) => s.replace(/[*`]/g, "").trim();
     normalized = (value) => value.normalize("NFKC").replace(/\\/g, "/").replace(/\s+/gu, " ").trim().toLowerCase();
@@ -5960,10 +6078,10 @@ function assignSchedules(agents, tasks) {
     const key = schedulePathKey(agent.path);
     if (!key) continue;
     byPath.set(key, agent);
-    const folder2 = path_default.basename(key).toLowerCase();
-    const list = byFolder.get(folder2) || [];
+    const folder3 = path_default.basename(key).toLowerCase();
+    const list = byFolder.get(folder3) || [];
     list.push(agent);
-    byFolder.set(folder2, list);
+    byFolder.set(folder3, list);
   }
   const assigned = new Map([...byPath.keys()].map((key) => [key, []]));
   for (const task of tasks) {
@@ -6295,6 +6413,7 @@ function createDoctorCare(file) {
 
 // src/backend.mjs
 init_decision_receipts();
+init_pilot_maintenance();
 
 // ../decision-delivery.mjs
 init_globals();
@@ -6863,7 +6982,7 @@ async function createBackend({ copyText }) {
     }
   }), win ? null : posixCommand);
   let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
-  let saving = false, creatingCompanion = false, pending = null, knownAgents = /* @__PURE__ */ new Map();
+  let saving = false, creatingCompanion = false, pending = null, knownAgents = /* @__PURE__ */ new Map(), knownCoordination = null;
   const result = async (work) => {
     try {
       return { ok: true, ...await work() };
@@ -6950,7 +7069,10 @@ async function createBackend({ copyText }) {
           data.doctorError = `Dossier de soins indisponible : ${e.message}`;
         }
         await withSchedules(data, schedules);
-        if (roots === scannedRoots) knownAgents = new Map(data.agents.map((a) => [path_default.resolve(a.path).toLowerCase(), a]));
+        if (roots === scannedRoots) {
+          knownAgents = new Map(data.agents.map((a) => [path_default.resolve(a.path).toLowerCase(), a]));
+          knownCoordination = data.coordination;
+        }
         return data;
       });
       pending = scan;
@@ -7018,6 +7140,7 @@ async function createBackend({ copyText }) {
         creatingCompanion = false;
       }
     },
+    setPilotMaintenance: (pilot, members, status) => result(async () => setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, agentFor(pilot).path, (members || []).map((d) => agentFor(d).path), status)),
     previewDecision: (directory, key, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key, revision) })),
     acceptDecision: (directory, key, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key, revision) })),
     previewDecisionTransmission: (directory, key, revision) => result(async () => {
