@@ -234,6 +234,7 @@ function renderCompanionDelete() {
     deletingCompanion = null;
     if (!result.ok) { renderCompanionDelete(); const note = companionDelete.querySelector('[role="status"]'); if (note) { note.textContent = result.error; note.className = 'warning'; } return; }
     companionSettings.close(); if (selected === agent.path) selected = '';
+    departed.set(pathKey(agent.path), { key: agent.path, name: agent.name, at: Date.now() }); snapshot = withoutDeparted(snapshot);
     go('office'); await load(); $('status').textContent = `${result.folder} est dans la corbeille de l’ordinateur.`;
   }, 'danger delete-confirm');
   confirm.disabled = true;
@@ -1048,6 +1049,16 @@ function officeState(agent, running) {
   return { state: 'rest', detail: '' };
 }
 let officeFocus = '';
+// Compagnons mis à la corbeille : la lecture suivante peut encore les voir, à moitié effacés (et le
+// Docteur les enverrait à l'infirmerie). AIOS les oublie tout de suite ; le Plateau leur fait ses adieux.
+const departed = new Map(), FAREWELL = 9000;
+const pathKey = value => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
+const withoutDeparted = data => {
+  for (const [k, d] of departed) if (Date.now() - d.at > 60000) departed.delete(k);
+  if (!departed.size) return data;
+  const gone = path => departed.has(pathKey(path || ''));
+  return { ...data, agents: data.agents.filter(a => !gone(a.path)), health: data.health && { ...data.health, agents: (data.health.agents || []).filter(a => !gone(a.agentPath)) } };
+};
 function renderOffice() {
   if (!window.aiosOffice) return;
   const office = $('office');
@@ -1074,7 +1085,8 @@ function renderOffice() {
     decisions: all.filter(a => a.state === 'dec').length,
     onOpen: path => { officeFocus = path; renderOffice(); },
     onPilot: () => openPending('pending:decisions'),
-    onDoctor: () => go('health')
+    onDoctor: () => go('health'),
+    funerals: [...departed.values()].filter(d => Date.now() - d.at < FAREWELL)
   });
   renderOfficeSide(side, all, pilot);
 }
@@ -1323,6 +1335,7 @@ async function load(forceRelease = false) {
     let next;
     if (window.aios) next = await window.aios.snapshot(forceRelease === true);
     else { const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status); next = await response.json(); }
+    next = withoutDeparted(next);
     const progressChanged = reconcileUpdateProgress(next.agents);
     const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
     window.aiosTerminal?.setDecisions?.(snapshot.agents);

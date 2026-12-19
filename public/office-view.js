@@ -216,6 +216,39 @@
     s += panelGy(Y0 + 0.03, 19.92, 20.08, 68, 98, '#e07a6f') + panelGy(Y0 + 0.03, 19.72, 20.28, 79, 87, '#e07a6f');
     return s;
   }
+  // Adieux d'un compagnon mis à la corbeille : un cercueil à l'avant de l'open space, deux bougies,
+  // des fleurs, et son fantôme qui salue en s'envolant. Quelques secondes, puis plus rien.
+  const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  function funeral(name, gx, gy, color) {
+    let s = `<ellipse cx="${p(gx + 0.9, gy + 0.35)[0]}" cy="${p(gx + 0.9, gy + 0.35)[1]}" rx="62" ry="24" fill="#000" opacity=".35"/>`;
+    // Tapis, tréteaux, puis le cercueil et son couvercle.
+    s += poly([p(gx - 0.5, gy - 0.4), p(gx + 2.3, gy - 0.4), p(gx + 2.3, gy + 1.1), p(gx - 0.5, gy + 1.1)], '#3a2431', 'opacity=".9"');
+    for (const g of [gx + 0.15, gx + 1.45]) s += box(g, gy + 0.05, g + 0.12, gy + 0.65, 10, '#4b3a2c', '#2e241b', '#3a2e22');
+    s += box(gx, gy, gx + 1.8, gy + 0.7, 22, '#8a6142', '#5a3d29', '#6e4b33', 10);
+    s += box(gx + 0.05, gy + 0.05, gx + 1.75, gy + 0.65, 25, '#a47552', '#7a5236', '#8a5f40', 22);
+    s += box(gx + 0.6, gy + 0.22, gx + 1.2, gy + 0.48, 26, '#c1d990', '#9fb874', '#aac47f', 25);
+    s += textOn(p(gx + 0.25, gy + 0.72, 13), esc(name.length > 16 ? `${name.slice(0, 15)}…` : name), 8, '#f3e6d0', 'office-funeral-name');
+    // Bouquet sur le couvercle.
+    for (const [u, v, c] of [[1.4, 0.3, '#e3a8a3'], [1.5, 0.45, '#e2cf8a'], [1.35, 0.5, '#d6a0b6'], [1.55, 0.25, '#e4e8eb']]) { const [fx, fy] = p(gx + u, gy + v, 27); s += `<circle cx="${fx}" cy="${fy}" r="3.2" fill="${c}"/>`; }
+    // Deux bougies aux bouts.
+    for (const [u, v] of [[-0.25, 0.85], [2.05, -0.15]]) {
+      s += box(gx + u, gy + v, gx + u + 0.14, gy + v + 0.14, 18, '#f3e6d0', '#d8cbb4', '#e4d7c0');
+      const [cx, cy] = p(gx + u + 0.07, gy + v + 0.07, 24); s += `<ellipse cx="${cx}" cy="${cy}" rx="2.4" ry="4" fill="#dfbd80" class="office-flame"/>`;
+    }
+    // Le fantôme, avec son écharpe de la couleur du compagnon, salue et s'envole.
+    const [hx, hy] = p(gx + 0.9, gy + 0.35, 40);
+    s += `<g class="office-ghost"><g transform="translate(${hx - 15} ${hy - 44})">
+      <ellipse cx="15" cy="-4" rx="10" ry="3" fill="none" stroke="#e2cf8a" stroke-width="2"/>
+      <path d="M2 40V14a13 13 0 0 1 26 0v26l-4.3-4-4.3 4-4.4-4-4.3 4-4.4-4z" fill="#eef2f4" opacity=".92"/>
+      <circle cx="10.5" cy="15" r="2" fill="#15181d"/><circle cx="19.5" cy="15" r="2" fill="#15181d"/>
+      <path d="M11 21q4 3.5 8 0" stroke="#15181d" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <path d="M3 25h24" stroke="${color}" stroke-width="3.4" stroke-linecap="round"/>
+      <path class="office-wave" d="M27 22l7-8" stroke="#eef2f4" stroke-width="4.4" stroke-linecap="round"/>
+      <g transform="translate(30 -14)"><rect width="38" height="15" rx="7" fill="#e4e8eb"/><text x="19" y="11" font-size="9" text-anchor="middle" fill="#15181d" class="office-funeral-bye">Salut !</text></g>
+    </g></g>`;
+    return s;
+  }
+
   function foreground() {
     const glass = 'stroke="#dfbd80" stroke-opacity=".7" stroke-width="1.5"';
     let s = box(12.4, 1.65, 14.9, 2.5, 34, '#4a4f58', '#33373e', '#3d424a') + box(12.5, 1.75, 13.3, 1.85, 64, '#30363e', '#24292f', '#2a2f36', 38);
@@ -475,6 +508,25 @@
     draw(model);
   }
 
+  // Chaque adieu ne se joue qu'une fois, même si le Plateau se redessine pendant la cérémonie.
+  const FAREWELL_MS = 8500;
+  function farewells(model) {
+    scene.farewells ||= new Map(); scene.farewellsDone ||= new Set();
+    for (const [key, f] of scene.farewells) if (!f.el.isConnected) scene.farewells.delete(key);
+    const D = depthFor(rowsFor(scene.count));
+    for (const d of model.funerals || []) {
+      if (scene.farewells.has(d.key) || scene.farewellsDone.has(d.key)) continue;
+      const n = scene.farewells.size, gx = 3.4 + (n % 3) * 2.6, gy = D - 1.9 - Math.floor(n / 3) * 1.3;
+      const el = svg(1420, 840, '-330 0 1420 840', 'office-fg office-funeral');
+      el.setAttribute('role', 'img'); el.removeAttribute('aria-hidden'); el.setAttribute('aria-label', `Adieu, ${d.name}`);
+      el.innerHTML = funeral(d.name, gx, gy, PALETTE[(n + 3) % PALETTE.length]);
+      el.style.zIndex = Math.round((gx + gy + 1) * 10);
+      scene.people.append(el);
+      const timer = setTimeout(() => { el.remove(); scene.farewells.delete(d.key); scene.farewellsDone.add(d.key); }, FAREWELL_MS);
+      scene.farewells.set(d.key, { el, timer });
+    }
+  }
+
   function render(container, model) {
     if (!scene.root || !container.contains(scene.root)) build(container);
     scene.model = model;
@@ -507,6 +559,7 @@
     const waiting = model.decisions ? `${model.decisions} décision${model.decisions > 1 ? 's' : ''} en attente au total` : 'Aucune décision en attente';
     scene.pilot.title = pilot ? `${pilot.name} · pilote · ${LABELS[pilot.state]}${pilot.detail ? ` · ${pilot.detail}` : ''}` : `Toi, pilote · ${waiting}`;
     scene.pilot.setAttribute('aria-label', pilot ? `${pilot.name}, pilote, ${LABELS[pilot.state]}. ${waiting}. Voir ce qu’il attend` : `Toi, pilote. ${waiting}. Les afficher`);
+    farewells(model);
     tick();
     if (!scene.clock) scene.clock = setInterval(tick, 1000);
     if (!scene.amb) scene.amb = setInterval(ambient, 2400);
