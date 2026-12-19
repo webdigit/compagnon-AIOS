@@ -265,6 +265,8 @@ function renderCompanionDelegations() {
 const pilotMessages = new Map();
 let settingPilot = false;
 const versionAtLeast = (version, minor) => { const m = /^0\.(\d+)\./.exec(version || ''); return !!m && Number(m[1]) >= minor; };
+// Un chemin affiché garde le séparateur du dossier de l'agent (« \ » sous Windows).
+const nativePath = (base, relative) => { const sep = base.includes('\\') ? '\\' : '/'; return base + sep + relative.split('/').join(sep); };
 function pilotTeam(agent) {
   for (const g of snapshot?.coordination?.groups || []) {
     const member = g.members.find(m => m.status === 'resolved' && samePath(m.targetPath, agent.path));
@@ -910,7 +912,7 @@ function renderHealth() {
       card.append(button(agent.texts[finding.file] !== undefined ? 'Consulter la source ↗' : 'Voir le constat ↗', () => {
         if (agent.texts[finding.file] !== undefined) { source(agent, finding.file, finding.line); return; }
         sourceRecommendation.replaceChildren(); $('sourceTitle').textContent = finding.title;
-        $('sourcePath').textContent = `${agent.path}/ai-memory/${finding.file} · contrôle du ${new Date(report.checkedAt).toLocaleString('fr-FR')}`;
+        $('sourcePath').textContent = `${nativePath(agent.path, 'ai-memory/' + finding.file)} · contrôle du ${new Date(report.checkedAt).toLocaleString('fr-FR')}`;
         $('sourceText').textContent = `${finding.detail}\n\nExtrait observé (limité à 280 caractères ; ce n’est pas le fichier complet) :\n${finding.evidence || 'Aucun extrait disponible.'}`; $('source').showModal();
       }, 'skills-source'));
       if ((finding.severity === 'confirmed' || finding.rule === 'RECOMMENDATION_MISSING') && window.aios?.previewHealthRepair) card.append(button(finding.rule === 'RECOMMENDATION_MISSING' ? 'Demander sa recommandation à l’agent' : 'Proposer un correctif avec l’IA', () => reviewHealthRepair(agent, finding), 'health-repair'));
@@ -1118,7 +1120,7 @@ function itemActions(item) {
       actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString('fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
       actions.append(button('Voir l’accord enregistré', () => {
         sourceRecommendation.replaceChildren();
-        $('sourceTitle').textContent = 'Accord enregistré'; $('sourcePath').textContent = `${item.agent.path}/ai-memory/${item.acceptance.receiptFile}`;
+        $('sourceTitle').textContent = 'Accord enregistré'; $('sourcePath').textContent = nativePath(item.agent.path, 'ai-memory/' + item.acceptance.receiptFile);
         $('sourceText').textContent = JSON.stringify(item.acceptance, null, 2); $('source').showModal();
       }, 'skills-source'));
       if (window.aios?.transmitDecision) actions.append(button('Transmettre l’accord au terminal', () => reviewRecommendation(item), 'transmit-decision'));
