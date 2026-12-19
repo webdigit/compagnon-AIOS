@@ -81,6 +81,21 @@ await step('instructions du projet : pointeur copié, copie complète refusée s
   if (process.env.INSTR_SHOT) await page.locator('#companionSettings').screenshot({ path: process.env.INSTR_SHOT });
   await page.locator('#companionSettingsClose').click();
 });
+await step('suppression du compagnon : code et nom exigés, rien d’effacé sans eux', async () => {
+  await page.locator('#companionCog').click();
+  await page.locator('.delete-companion').click();
+  await page.waitForSelector('.delete-code');
+  const code = (await page.locator('.delete-code').textContent()).trim();
+  if (!/^\d{4}$/.test(code)) throw Error('code inattendu : ' + code);
+  await page.fill('#deleteFolder', path.basename(agent)); await page.fill('#deleteCode', code === '0000' ? '0001' : '0000');
+  if (!(await page.locator('.delete-confirm').isDisabled())) throw Error('bouton actif avec un mauvais code');
+  if (process.env.DELETE_SHOT) await page.locator('#companionDelete').screenshot({ path: process.env.DELETE_SHOT });
+  // Même en forçant l'appel, un mauvais code ne supprime rien et consomme le code.
+  const forced = await page.evaluate(async ([dir, folder]) => { const p = await window.aios.prepareAgentDeletion(dir); return window.aios.deleteAgent(dir, p.token, folder, 'xxxx'); }, [agent, path.basename(agent)]);
+  if (forced.ok || !/code recopié/.test(forced.error)) throw Error(JSON.stringify(forced));
+  await readFile(path.join(memory, 'noyau-local.md'));
+  await page.locator('#companionSettingsClose').click();
+});
 await step('CLI Claude détecté', async () => { const tools = await page.evaluate(async () => (await window.aios.snapshot()).tools); if (!tools.find(t => t.id === 'claude')?.available) throw Error(JSON.stringify(tools)); });
 await step('accord enregistré (reçu JSON écrit)', async () => {
   const data = await page.evaluate(() => window.aios.snapshot());
