@@ -16,6 +16,11 @@ await writeFile(path.join(memory, 'NOYAU-instructions-projet.md'), "# NOYAU : Mo
 await writeFile(path.join(memory, 'noyau-local.md'), '# Spécificités de cette instance\n\nRien.\n');
 await mkdir(path.join(memory, '_a-integrer'), { recursive: true }); await writeFile(path.join(memory, '_a-integrer', 'depot-2026-12-18.md'), '# Dépôt\n');
 await writeFile(path.join(memory, 'learned-rules.md'), '# learned-rules.md\n' + 'r'.repeat(52000) + '\n');
+// Un pilote, Vincent, dont Alice est membre (equipe.md), pour les deux accords du pilote.
+const vincent = path.join(root, 'Vincent');
+await mkdir(path.join(vincent, 'ai-memory'), { recursive: true });
+await writeFile(path.join(vincent, 'ai-memory', 'VERSION.md'), '# Version\nVersion courante : 0.49.0\n[fin de VERSION.md]\n');
+await writeFile(path.join(vincent, 'ai-memory', 'equipe.md'), `# Équipe\n\n## Les membres\n| Membre | Projet | Rapport | Décisions |\n|---|---|---|---|\n| Alice | Alice, ${agent} | report.md | non |\n\n[fin de equipe.md]\n`);
 process.env.PATH = `${bin}:${process.env.PATH}`;
 process.env.AIOS_TEST_HOME = home;
 process.env.SHELL = '/bin/sh';
@@ -124,6 +129,33 @@ await step('Plateau : « Accepter toutes les recos » ouvre le terminal avec un 
   const session = (await page.evaluate(() => window.aiosTerminal.runningSessions())).find(s => s.directory === agent);
   if (!session) throw Error('aucun terminal ouvert');
   await page.evaluate(id => window.aios.terminalStop(id), session.id);
+});
+await step('coordination : « Ouvrir le canal » envoie la demande dans le terminal du pilote', async () => {
+  await page.locator('#navigation button', { hasText: 'Coordination' }).click();
+  await page.waitForSelector('.coord-group .channel-open', { timeout: 10000 });
+  const t = await page.textContent('.coord-group'); if (!t.includes('Canal de décision fermé') || !t.includes('Alice')) throw Error('avertissement absent : ' + t);
+  await page.locator('.coord-group .channel-open').click();
+  let session;
+  for (let i = 0; i < 50 && !session; i++) { session = (await page.evaluate(() => window.aiosTerminal.runningSessions())).find(s => s.directory === vincent); if (!session) await page.waitForTimeout(100); }
+  if (!session) throw Error('aucun terminal ouvert chez Vincent');
+  await page.evaluate(id => window.aios.terminalStop(id), session.id);
+  for (let i = 0; i < 50 && (await page.evaluate(() => window.aiosTerminal.runningSessions().length)); i++) await page.waitForTimeout(100);
+});
+await step('pilote : « Pour toute l’équipe » pose les reçus de mise à jour chez le membre et chez le pilote', async () => {
+  await page.locator('#navigation button', { hasText: 'Bureau' }).click();
+  await page.locator('.agent-card', { hasText: 'Vincent' }).first().click();
+  await page.locator('#companionCog').click();
+  await page.waitForSelector('#pilotUpdateGrantAll', { timeout: 10000 });
+  const before = await page.textContent('#companionPilot');
+  if (!before.includes('met à jour 0 membre sur 1') || !before.includes('Pas à la version de Vincent (version inconnue) : Alice (version inconnue)')) throw Error('compte ou versions absents : ' + before);
+  await page.locator('#pilotUpdateGrantAll').click();
+  await page.waitForFunction(() => document.querySelector('#companionPilot').textContent.includes('met à jour 1 membre sur 1'), null, { timeout: 10000 });
+  if (process.env.PILOT_SHOT) await page.locator('#companionSettings').screenshot({ path: process.env.PILOT_SHOT });
+  const at = dir => readdir(path.join(dir, 'ai-memory', 'decisions-operateur-aios')).then(f => f.filter(n => n.startsWith('mise-a-jour-pilote-')), () => []);
+  const [m, p] = [await at(agent), await at(vincent)];
+  if (m.length !== 1 || p.length !== 1 || m[0] !== p[0]) throw Error(`reçus : membre ${m}, pilote ${p}`);
+  if ((await readdir(path.join(agent, 'ai-memory', 'decisions-operateur-aios'))).some(n => n.startsWith('maintenance-pilote-'))) throw Error('la maintenance s’est ouverte aussi');
+  await page.locator('#companionSettingsClose').click();
 });
 await step('sélecteur de dossier', async () => {
   const p = page.evaluate(() => window.aios.chooseDirectory());

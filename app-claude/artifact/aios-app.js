@@ -4624,7 +4624,7 @@ function declaredRenames(text = "") {
   return renames;
 }
 function healthProfile(version) {
-  const match = /^0\.(41|42|43|44|45|46|47|48)\.\d+$/.exec(version || "");
+  const match = /^0\.(41|42|43|44|45|46|47|48|49)\.\d+$/.exec(version || "");
   if (!match) return null;
   const minor = Number(match[1]), files2 = [...required];
   if (minor >= 43) files2.push("noyau/recollage.md");
@@ -4762,7 +4762,7 @@ async function buildHealthReport(data, parseTables) {
     group.occurrences++;
     grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.48, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.49, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
 }
 var required, optional, titles, DELEGATIONS_046, DELEGATIONS_047, actions, activeDelegation, kb, repairableRules, isRepairable, watched;
 var init_health = __esm({
@@ -4794,7 +4794,7 @@ var init_health = __esm({
     kb = (bytes) => `${(bytes / 1e3).toLocaleString("fr-BE", { maximumFractionDigits: 1 })} Ko`;
     repairableRules = /* @__PURE__ */ new Set(["RECOMMENDATION_MISSING"]);
     isRepairable = (finding) => finding.severity === "confirmed" || repairableRules.has(finding.rule);
-    watched = [.../* @__PURE__ */ new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48].flatMap((minor) => healthProfile(`0.${minor}.0`).required), ...optional])];
+    watched = [.../* @__PURE__ */ new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48, 49].flatMap((minor) => healthProfile(`0.${minor}.0`).required), ...optional])];
   }
 });
 
@@ -5065,8 +5065,9 @@ async function readPilotReceipts(agent) {
       const file = path_default.join(dir, name);
       if ((await regular2(file)).size > 1e5) throw Error("trop volumineux");
       const data = JSON.parse(await readFile(file, "utf8"));
-      if (!valid(data)) throw Error("format inconnu");
-      receipts.push({ ...data, receiptFile: `${folder2}/${name}` });
+      const kind = kindOf(name);
+      if (!valid(data, kind)) throw Error("format inconnu");
+      receipts.push({ ...data, kind, receiptFile: `${folder2}/${name}` });
     } catch (e) {
       issues.push(`Reçu de maintenance ${name} : ${e.message}`);
     }
@@ -5074,7 +5075,8 @@ async function readPilotReceipts(agent) {
   receipts.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.receiptFile.localeCompare(b.receiptFile));
   return { receipts, issues };
 }
-function pilotState(receipts, agentPath) {
+function pilotState(allReceipts, agentPath, kind = "maintenance") {
+  const receipts = allReceipts.filter((r) => (r.kind || "maintenance") === kind);
   const same2 = (a, b) => typeof a === "string" && path_default.resolve(a).toLowerCase() === path_default.resolve(b).toLowerCase();
   const asMember = receipts.filter((r) => same2(r.memberPath, agentPath)).at(-1) || null;
   const asPilot = {};
@@ -5103,8 +5105,9 @@ async function publish(agent, receipt, name) {
   }
   return `${folder2}/${name}`;
 }
-async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status) {
+async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kind = "maintenance") {
   if (!["granted", "withdrawn"].includes(status)) throw Error("Choix de maintenance inconnu.");
+  if (!PILOT_KINDS[kind]) throw Error("Accord inconnu.");
   if (!Array.isArray(memberPaths) || !memberPaths.length || memberPaths.length > 50) throw Error("Aucun compagnon choisi.");
   const key2 = (p2) => path_default.resolve(p2).toLowerCase();
   const group = (snapshot?.coordination?.groups || []).find((g) => key2(g.coordinatorPath) === key2(pilotPath));
@@ -5119,18 +5122,18 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status) {
       if (!member) throw Error("Ce compagnon ne fait pas partie de l’équipe du pilote. Actualisez.");
       if (key2(member.targetPath) === key2(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
       const id = randomUUID(), stamp = at.toISOString().slice(0, 19).replace(/:/g, "");
-      const receipt = { schema: PILOT_SCHEMA, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: "noyau/maintenance-pilote.md" };
-      const name = `maintenance-pilote-${stamp}-${id.slice(0, 8)}.json`;
+      const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: "noyau/maintenance-pilote.md" };
+      const name = `${PILOT_KINDS[kind].prefix}-${stamp}-${id.slice(0, 8)}.json`;
       await publish(member.targetPath, receipt, name);
       await publish(group.coordinatorPath, receipt, name);
       done.push({ memberPath: member.targetPath, receiptFile: `${folder2}/${name}` });
     }
-    return { status, done };
+    return { status, kind, done };
   } finally {
     locks2.delete(key2(pilotPath));
   }
 }
-var PILOT_SCHEMA, folder2, pattern, locks2, valid;
+var PILOT_SCHEMA, PILOT_KINDS, folder2, pattern, kindOf, locks2, valid;
 var init_pilot_maintenance = __esm({
   "../pilot-maintenance.mjs"() {
     init_globals();
@@ -5139,10 +5142,15 @@ var init_pilot_maintenance = __esm({
     init_os();
     init_crypto();
     PILOT_SCHEMA = "compagnon-aios.pilot-maintenance.v1";
+    PILOT_KINDS = {
+      maintenance: { prefix: "maintenance-pilote", schema: PILOT_SCHEMA },
+      update: { prefix: "mise-a-jour-pilote", schema: "compagnon-aios.pilot-update.v1" }
+    };
     folder2 = "decisions-operateur-aios";
-    pattern = /^maintenance-pilote-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/;
+    pattern = /^(maintenance-pilote|mise-a-jour-pilote)-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/;
+    kindOf = (name) => Object.keys(PILOT_KINDS).find((k) => name.startsWith(PILOT_KINDS[k].prefix + "-"));
     locks2 = /* @__PURE__ */ new Set();
-    valid = (r) => r && r.schema === PILOT_SCHEMA && ["granted", "withdrawn"].includes(r.status) && typeof r.pilot === "string" && r.pilot && typeof r.member === "string" && r.member && Number.isFinite(Date.parse(r.at)) && r.recordedBy === "AIOS";
+    valid = (r, kind) => r && r.schema === PILOT_KINDS[kind].schema && ["granted", "withdrawn"].includes(r.status) && typeof r.pilot === "string" && r.pilot && typeof r.member === "string" && r.member && Number.isFinite(Date.parse(r.at)) && r.recordedBy === "AIOS";
   }
 });
 
@@ -5355,7 +5363,8 @@ async function discover(roots) {
       parsed.delegationProgress = await delegationProgress(dir);
       try {
         const { receipts, issues: bad } = await readPilotReceipts(dir);
-        parsed.pilotMaintenance = pilotState(receipts, dir);
+        parsed.pilotMaintenance = pilotState(receipts, dir, "maintenance");
+        parsed.pilotUpdate = pilotState(receipts, dir, "update");
         issues.push(...bad);
       } catch (e) {
         issues.push(`Reçus de maintenance : ${e.message}`);
@@ -6761,6 +6770,22 @@ function createTransmissions({
 // src/backend.mjs
 init_delegations();
 
+// ../team-channel.mjs
+init_globals();
+init_lib();
+function teamChannelPrompt(equipeText, names) {
+  if (!Array.isArray(names) || !names.length || names.length > 50 || names.some((n) => typeof n !== "string" || !n.trim())) throw Error("Aucun membre choisi.");
+  const members = parse3({ "equipe.md": equipeText }).team?.members || [];
+  const wanted = [...new Set(names)];
+  for (const name of wanted) {
+    const found = members.filter((m) => m.name === name);
+    if (found.length !== 1) throw Error(`« ${name} » est introuvable ou en double dans equipe.md. Actualisez la vue.`);
+    if (found[0].decisions === "oui") throw Error(`Le canal de décision de « ${name} » est déjà ouvert.`);
+  }
+  const list = wanted.map((n) => `« ${n} »`).join(", ");
+  return `Je change ai-memory/equipe.md, section « Les membres » : passe la colonne « Décisions » à « oui » pour ${wanted.length > 1 ? "les membres" : "le membre"} ${list}. C'est ma zone manuelle et c'est moi, ton opérateur, qui te le dicte, par AIOS dans ton terminal : je veux que tu puisses trancher leur maintenance et leur mise à jour par le canal de décision. Ne touche à rien d'autre : ni « Consignes », ni « Relançable », ni aucune autre ligne. Montre chaque ligne avant et après, et inscris ma demande dans « Décisions de l'opérateur » du journal de la session. Si une ligne manque, ou n'a pas de colonne « Décisions », n'écris rien pour elle et dis-moi ce que tu vois. Rappelle-moi enfin, membre par membre, si sa ligne « Coordonné par » te nomme : sans elle, le canal ne s'ouvre pas.`;
+}
+
 // ../instructions.mjs
 init_globals();
 init_fs_promises();
@@ -7133,13 +7158,18 @@ async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive("Une ouverture est déjà en cours.", async () => {
         if (typeof directory !== "string" || !path_default.isAbsolute(directory)) throw Error("Dossier invalide.");
-        if (!["session", "update", "create", "delegation"].includes(mode)) throw Error("Action non reconnue.");
+        if (!["session", "update", "create", "delegation", "team-channel"].includes(mode)) throw Error("Action non reconnue.");
         const agent = knownAgents.get(path_default.resolve(directory).toLowerCase());
         if (!agent) throw Error("Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.");
         let delegationText = "";
         if (mode === "delegation") {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
           delegationText = delegationPrompt(parseDelegations(await readFile(path_default.join(agent.path, "ai-memory", "capabilities.md"), "utf8")), createdVersion);
+        }
+        if (mode === "team-channel") {
+          if (!agent.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
+          if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
+          delegationText = teamChannelPrompt(await readFile(path_default.join(agent.path, "ai-memory", "equipe.md"), "utf8"), createdVersion?.members);
         }
         if (mode === "update") {
           const installed = parseVersion(await readFile(path_default.join(agent.path, "ai-memory", "VERSION.md"), "utf8"));
@@ -7148,7 +7178,7 @@ async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider();
-        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : mode === "delegation" ? delegationText : "";
+        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : mode === "delegation" || mode === "team-channel" ? delegationText : "";
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -7228,6 +7258,7 @@ async function createBackend({ copyText }) {
     startNewCompanion: (directory, version) => openClaude(directory, "create", version),
     updateCompanion: (directory) => openClaude(directory, "update"),
     changeDelegation: (directory, change) => openClaude(directory, "delegation", change),
+    openTeamChannel: (directory, members) => openClaude(directory, "team-channel", { members }),
     // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.
     copyInstructions: (directory, kind) => result(async () => {
       const agent = agentFor(directory), text = await instructionsText(agent.path, kind, agent.name);
@@ -7254,7 +7285,7 @@ async function createBackend({ copyText }) {
         creatingCompanion = false;
       }
     },
-    setPilotMaintenance: (pilot, members, status) => result(async () => setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, agentFor(pilot).path, (members || []).map((d) => agentFor(d).path), status)),
+    setPilotMaintenance: (pilot, members, status, kind) => result(async () => setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, agentFor(pilot).path, (members || []).map((d) => agentFor(d).path), status, kind)),
     previewDecision: (directory, key2, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key2, revision) })),
     acceptDecision: (directory, key2, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key2, revision) })),
     previewDecisionTransmission: (directory, key2, revision) => result(async () => {

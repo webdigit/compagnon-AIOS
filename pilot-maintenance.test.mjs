@@ -71,9 +71,25 @@ test('maintenance par le pilote : un reçu illisible est signalé, pas deviné',
   assert.equal(issues.length, 1); assert.match(issues[0], /format inconnu/);
 });
 
-test('santé : profil 0.48 exige le module de maintenance par le pilote', async () => {
+test('santé : profils 0.48 et 0.49 exigent le module de maintenance par le pilote', async () => {
+  assert.ok((await import('./health.mjs')).healthProfile('0.49.0').required.includes('noyau/maintenance-pilote.md'));
   const { healthProfile } = await import('./health.mjs');
   assert.ok(healthProfile('0.48.0').required.includes('noyau/maintenance-pilote.md'));
   assert.equal(healthProfile('0.48.0').delegations.length, 6);
   assert.equal(healthProfile('0.47.0').required.includes('noyau/maintenance-pilote.md'), false);
+});
+
+test('mise à jour par le pilote : un reçu à part, qui n’ouvre pas la maintenance', async () => {
+  const { pilot, a, snapshot } = await team();
+  const result = await setPilotMaintenance(snapshot, pilot, [a], 'granted', 'update');
+  assert.equal(result.kind, 'update');
+  const { receipts, issues } = await readPilotReceipts(a);
+  assert.deepEqual(issues, []);
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].schema, 'compagnon-aios.pilot-update.v1');
+  assert.match(receipts[0].receiptFile, /^decisions-operateur-aios\/mise-a-jour-pilote-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/);
+  assert.equal(pilotState(receipts, a, 'update').asMember.status, 'granted');
+  assert.equal(pilotState(receipts, a, 'maintenance').asMember, null);
+  assert.equal(pilotState(receipts, a).asMember, null);
+  await assert.rejects(setPilotMaintenance(snapshot, pilot, [a], 'granted', 'tout'), /Accord inconnu/);
 });

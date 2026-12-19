@@ -19,6 +19,7 @@ async function createWindow() {
   const { TerminalSessions } = await import('../pty-sessions.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
   const { parseDelegations, delegationPrompt } = await import('../delegations.mjs');
+  const { teamChannelPrompt } = await import('../team-channel.mjs');
   const { creationDestination, creationPrompt, installCompanion, installPublishedCompanion } = await import('../companion-create.mjs');
   const { withSchedules } = await import('../schedules.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
@@ -141,9 +142,9 @@ async function createWindow() {
   });
   const { setPilotMaintenance } = await import('../pilot-maintenance.mjs');
   // Interrupteur « <pilote> peut décider de sa maintenance » : AIOS pose un reçu chez le membre et chez le pilote.
-  ipcMain.handle('aios:pilot-maintenance', async (event, pilotDirectory, memberDirectories, status) => {
+  ipcMain.handle('aios:pilot-maintenance', async (event, pilotDirectory, memberDirectories, status, kind) => {
     checkSender(event);
-    try { return { ok: true, ...(await setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, decisionAgent(pilotDirectory).path, (memberDirectories || []).map(d => decisionAgent(d).path), status)) }; }
+    try { return { ok: true, ...(await setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, decisionAgent(pilotDirectory).path, (memberDirectories || []).map(d => decisionAgent(d).path), status, kind)) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('aios:doctor-agreement', async (event, directory, text) => {
@@ -190,13 +191,18 @@ async function createWindow() {
     let updateRecorded = false;
     try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-      if (!['session', 'update', 'create', 'delegation'].includes(mode)) throw Error('Action non reconnue.');
+      if (!['session', 'update', 'create', 'delegation', 'team-channel'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       let delegationText = '';
       if (mode === 'delegation') {
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
         delegationText = delegationPrompt(parseDelegations(await readFile(path.join(agent.path, 'ai-memory', 'capabilities.md'), 'utf8')), createdVersion);
+      }
+      if (mode === 'team-channel') {
+        if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
+        if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
+        delegationText = teamChannelPrompt(await readFile(path.join(agent.path, 'ai-memory', 'equipe.md'), 'utf8'), createdVersion?.members);
       }
       if (mode === 'update') {
         const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
@@ -205,7 +211,7 @@ async function createWindow() {
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
       const chosen = await transmissions.provider();
-      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : mode === 'delegation' ? delegationText : '';
+      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : (mode === 'delegation' || mode === 'team-channel') ? delegationText : '';
       const session = await terminals.start(agent, mode, prompt, chosen);
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
       return { ok: true, session };
