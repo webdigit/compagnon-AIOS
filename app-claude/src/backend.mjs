@@ -20,7 +20,7 @@ import { createTransmissions, createTerminalEngine } from '../../transmissions.m
 import { prepareHealthRepair } from '../../health-repair.mjs';
 import { prepareMistakeProposal } from '../../mistake-proposal.mjs';
 import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
-import { teamChannelPrompt } from '../../team-channel.mjs';
+import { teamChannelPrompt, memberChannelPrompt } from '../../team-channel.mjs';
 import { instructionsText } from '../../instructions.mjs';
 import { createAgentDeletion } from '../../agent-delete.mjs';
 import { moveToTrash } from './trash.js';
@@ -86,7 +86,7 @@ export async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
         if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-        if (!['session', 'update', 'create', 'delegation', 'team-channel'].includes(mode)) throw Error('Action non reconnue.');
+        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel'].includes(mode)) throw Error('Action non reconnue.');
         const agent = knownAgents.get(path.resolve(directory).toLowerCase());
         if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
         let delegationText = '';
@@ -94,10 +94,19 @@ export async function createBackend({ copyText }) {
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
           delegationText = delegationPrompt(parseDelegations(await readFile(path.join(agent.path, 'ai-memory', 'capabilities.md'), 'utf8')), createdVersion);
         }
+        if (mode === 'member-channel') {
+          if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
+          const key = p => path.resolve(p).toLowerCase();
+          const group = (knownCoordination?.groups || []).find(g => typeof createdVersion?.coordinator === 'string' && key(g.coordinatorPath) === key(createdVersion.coordinator));
+          const member = group?.members.find(m => m.status === 'resolved' && m.targetPath && key(m.targetPath) === key(agent.path));
+          const coordinator = group && knownAgents.get(key(group.coordinatorPath));
+          if (!member || !coordinator) throw Error('Ce compagnon ne figure pas dans l’équipe de ce coordinateur (equipe.md). Actualisez la vue.');
+          delegationText = memberChannelPrompt(coordinator, member.name);
+        }
         if (mode === 'team-channel') {
           if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
-          delegationText = teamChannelPrompt(await readFile(path.join(agent.path, 'ai-memory', 'equipe.md'), 'utf8'), createdVersion?.members);
+          delegationText = teamChannelPrompt(await readFile(path.join(agent.path, 'ai-memory', 'equipe.md'), 'utf8'), agent, (knownCoordination?.groups || []).find(g => path.resolve(g.coordinatorPath).toLowerCase() === path.resolve(agent.path).toLowerCase()), createdVersion?.members);
         }
         if (mode === 'update') {
           const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
@@ -106,7 +115,7 @@ export async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider();
-        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : (mode === 'delegation' || mode === 'team-channel') ? delegationText : '';
+        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel'].includes(mode) ? delegationText : '';
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -162,6 +171,7 @@ export async function createBackend({ copyText }) {
     updateCompanion: directory => openClaude(directory, 'update'),
     changeDelegation: (directory, change) => openClaude(directory, 'delegation', change),
     openTeamChannel: (directory, members) => openClaude(directory, 'team-channel', { members }),
+    openMemberChannel: (directory, coordinator) => openClaude(directory, 'member-channel', { coordinator }),
     // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.
     copyInstructions: (directory, kind) => result(async () => {
       const agent = agentFor(directory), text = await instructionsText(agent.path, kind, agent.name);

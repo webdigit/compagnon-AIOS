@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   updateCompanion: directory => ipcRenderer.invoke('aios:open-claude', directory, 'update'),
   changeDelegation: (directory, change) => ipcRenderer.invoke('aios:open-claude', directory, 'delegation', change),
   openTeamChannel: (directory, members) => ipcRenderer.invoke('aios:open-claude', directory, 'team-channel', { members }),
+  openMemberChannel: (directory, coordinator) => ipcRenderer.invoke('aios:open-claude', directory, 'member-channel', { coordinator }),
   copyInstructions: (directory, kind) => ipcRenderer.invoke('aios:copy-instructions', directory, kind),
   prepareAgentDeletion: directory => ipcRenderer.invoke('aios:delete-agent', 'prepare', directory),
   deleteAgent: (directory, token, folder, code) => ipcRenderer.invoke('aios:delete-agent', 'confirm', directory, token, folder, code),

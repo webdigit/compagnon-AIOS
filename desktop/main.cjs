@@ -19,7 +19,7 @@ async function createWindow() {
   const { TerminalSessions } = await import('../pty-sessions.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
   const { parseDelegations, delegationPrompt } = await import('../delegations.mjs');
-  const { teamChannelPrompt } = await import('../team-channel.mjs');
+  const { teamChannelPrompt, memberChannelPrompt } = await import('../team-channel.mjs');
   const { creationDestination, creationPrompt, installCompanion, installPublishedCompanion } = await import('../companion-create.mjs');
   const { withSchedules } = await import('../schedules.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
@@ -191,7 +191,7 @@ async function createWindow() {
     let updateRecorded = false;
     try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-      if (!['session', 'update', 'create', 'delegation', 'team-channel'].includes(mode)) throw Error('Action non reconnue.');
+      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       let delegationText = '';
@@ -199,10 +199,19 @@ async function createWindow() {
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
         delegationText = delegationPrompt(parseDelegations(await readFile(path.join(agent.path, 'ai-memory', 'capabilities.md'), 'utf8')), createdVersion);
       }
+      if (mode === 'member-channel') {
+        if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
+        const key = p => path.resolve(p).toLowerCase();
+        const group = (knownCoordination?.groups || []).find(g => typeof createdVersion?.coordinator === 'string' && key(g.coordinatorPath) === key(createdVersion.coordinator));
+        const member = group?.members.find(m => m.status === 'resolved' && m.targetPath && key(m.targetPath) === key(agent.path));
+        const coordinator = group && knownAgents.get(key(group.coordinatorPath));
+        if (!member || !coordinator) throw Error('Ce compagnon ne figure pas dans l’équipe de ce coordinateur (equipe.md). Actualisez la vue.');
+        delegationText = memberChannelPrompt(coordinator, member.name);
+      }
       if (mode === 'team-channel') {
         if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
-        delegationText = teamChannelPrompt(await readFile(path.join(agent.path, 'ai-memory', 'equipe.md'), 'utf8'), createdVersion?.members);
+        delegationText = teamChannelPrompt(await readFile(path.join(agent.path, 'ai-memory', 'equipe.md'), 'utf8'), agent, (knownCoordination?.groups || []).find(g => path.resolve(g.coordinatorPath).toLowerCase() === path.resolve(agent.path).toLowerCase()), createdVersion?.members);
       }
       if (mode === 'update') {
         const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
@@ -211,7 +220,7 @@ async function createWindow() {
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
       const chosen = await transmissions.provider();
-      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : (mode === 'delegation' || mode === 'team-channel') ? delegationText : '';
+      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel'].includes(mode) ? delegationText : '';
       const session = await terminals.start(agent, mode, prompt, chosen);
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
       return { ok: true, session };

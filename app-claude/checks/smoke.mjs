@@ -133,12 +133,12 @@ await step('Plateau : « Accepter toutes les recos » ouvre le terminal avec un 
 await step('coordination : « Ouvrir le canal » envoie la demande dans le terminal du pilote', async () => {
   await page.locator('#navigation button', { hasText: 'Coordination' }).click();
   await page.waitForSelector('.coord-group .channel-open', { timeout: 10000 });
-  const t = await page.textContent('.coord-group'); if (!t.includes('Canal de décision fermé') || !t.includes('Alice')) throw Error('avertissement absent : ' + t);
+  const t = await page.textContent('.coord-group'); if (!t.includes('Canal de décision pas ouvert') || !t.includes('Alice')) throw Error('avertissement absent : ' + t);
   await page.locator('.coord-group .channel-open').click();
-  let session;
-  for (let i = 0; i < 50 && !session; i++) { session = (await page.evaluate(() => window.aiosTerminal.runningSessions())).find(s => s.directory === vincent); if (!session) await page.waitForTimeout(100); }
-  if (!session) throw Error('aucun terminal ouvert chez Vincent');
-  await page.evaluate(id => window.aios.terminalStop(id), session.id);
+  let sessions = [];
+  for (let i = 0; i < 80 && sessions.length < 2; i++) { sessions = (await page.evaluate(() => window.aiosTerminal.runningSessions())).filter(s => s.directory === vincent || s.directory === agent); if (sessions.length < 2) await page.waitForTimeout(100); }
+  if (sessions.length < 2) throw Error('terminaux ouverts : ' + sessions.map(s => s.directory).join(', '));
+  for (const s of sessions) await page.evaluate(id => window.aios.terminalStop(id), s.id);
   for (let i = 0; i < 50 && (await page.evaluate(() => window.aiosTerminal.runningSessions().length)); i++) await page.waitForTimeout(100);
 });
 await step('pilote : « Pour toute l’équipe » pose les reçus de mise à jour chez le membre et chez le pilote', async () => {
