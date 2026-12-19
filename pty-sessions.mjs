@@ -24,8 +24,22 @@ export class TerminalSessions {
       const script = Buffer.from(args.at(-1), 'base64').toString('utf16le') + '; exit $LASTEXITCODE';
       args[args.length - 1] = Buffer.from(script, 'utf16le').toString('base64');
     }
-    const ptyProcess = pty.spawn(command.executable, args, { name: 'xterm-256color', cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }, useConpty: true, useConptyDll: true });
-    const s = { id: randomUUID(), directory: agent.path, name: agent.name, mode, provider, toolName: cliDefinitions.find(t => t.id === provider).name, process: ptyProcess, running: true, output: '', seq: 0, exitCode: null };
+    return this.launch({ directory: agent.path, name: agent.name, mode, provider }, { ...command, args });
+  }
+  // Installation d'un CLI absent : la commande de l'installeur officiel (cli-install.mjs), dans un terminal visible.
+  async startInstall(provider, command, directory) {
+    if (!['claude', 'codex'].includes(provider)) throw Error('CLI non pris en charge.');
+    const existing = [...this.sessions.values()].find(s => s.mode === 'install' && s.provider === provider && s.running);
+    if (existing) return { ...this.info(existing), reused: true };
+    if (this.sessions.size >= 8) {
+      const ended = [...this.sessions.values()].find(s => !s.running);
+      if (ended) this.sessions.delete(ended.id); else throw Error('Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.');
+    }
+    return this.launch({ directory, name: 'Installation', mode: 'install', provider }, command);
+  }
+  launch({ directory, name, mode, provider }, command) {
+    const ptyProcess = pty.spawn(command.executable, command.args, { name: 'xterm-256color', cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }, useConpty: true, useConptyDll: true });
+    const s = { id: randomUUID(), directory, name, mode, provider, toolName: cliDefinitions.find(t => t.id === provider).name, process: ptyProcess, running: true, output: '', seq: 0, exitCode: null };
     this.sessions.set(s.id, s);
     ptyProcess.onData(data => {
       s.output = (s.output + data).slice(-1000000); s.seq++;

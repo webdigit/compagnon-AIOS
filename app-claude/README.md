@@ -16,7 +16,7 @@ Claude n'accorde l'accès complet (fichiers et terminal) qu'à une app publiée 
 3. Ouvrez l'artifact créé, menu de l'artifact, **Install as app**.
 4. Lancez « Compagnon AIOS » depuis vos applications et cliquez sur **Autoriser et démarrer**.
 
-Prérequis sur le poste : Claude CLI ou Codex CLI installé. Sous Windows, `curl.exe` et `tar.exe` (présents depuis Windows 10) servent à vérifier les versions et à télécharger le gabarit Compagnon.
+Prérequis sur le poste : Claude CLI ou Codex CLI. S'il manque, **Réglages** propose de l'installer : AIOS affiche la commande officielle (`curl -fsSL https://claude.ai/install.sh | bash` sous macOS, `irm https://claude.ai/install.ps1 | iex` sous Windows, et leurs équivalents pour Codex), la lance dans son terminal quand vous cliquez, puis relance la détection. Sous Windows, `curl.exe` et `tar.exe` (présents depuis Windows 10) servent à vérifier les versions et à télécharger le gabarit Compagnon.
 
 ## Mettre à jour
 
@@ -53,4 +53,4 @@ Après toute modification de `public/` ou des modules de la racine, relancez `np
 - Fermer la fenêtre arrête les sessions de terminal sans demander de confirmation.
 - Le choix d'un dossier se fait dans une fenêtre propre à AIOS, où l'on peut aussi coller un chemin.
 - Les tâches Codex planifiées ne sont lues que si Node ou sqlite3 est installé sur le poste.
-- macOS et Linux fonctionnent ici (shell de connexion), alors que l'exe Electron ne vise que Windows.
+- macOS et Linux fonctionnent ici, alors que l'exe Electron ne vise que Windows. Une app lancée depuis le Dock n'a qu'un PATH minimal : AIOS reconstitue celui de l'utilisateur (shell de connexion, `~/.zshrc`) et ajoute les dossiers des installeurs (`~/.local/bin` de l'installeur officiel de Claude, `/opt/homebrew/bin`, `/usr/local/bin`, npm, nvm, bun, volta). **Actualiser** relit ce PATH. Les réglages sont dans `~/Library/Application Support/Compagnon-AIOS/` sous macOS.

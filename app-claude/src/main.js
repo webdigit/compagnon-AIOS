@@ -7,6 +7,7 @@ import { host } from './host.js';
 import { createBackend } from './backend.mjs';
 import { chooseDirectory } from './folder-picker.js';
 import { checkAiosRelease } from './aios-release.js';
+import { ensurePath } from './posix.js';
 
 globalThis.Buffer = Buffer;
 const AIOS_VERSION = __AIOS_VERSION__;
@@ -48,7 +49,7 @@ async function installGate(desktop) {
 async function readEnvironment(desktop, platform) {
   const command = platform === 'win32'
     ? 'powershell.exe -NoLogo -NoProfile -NonInteractive -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-ChildItem env: | ForEach-Object { $_.Name + \'=\' + $_.Value }"'
-    : '"${SHELL:-/bin/sh}" -lc env';
+    : platform === 'darwin' ? '"${SHELL:-/bin/zsh}" -lc env' : '"${SHELL:-/bin/sh}" -lc env';
   let { stdout, code } = await desktop.childProcess.exec(command, { timeout: 15000 });
   if (platform === 'win32' && (code !== 0 || !/^Path=/im.test(stdout))) ({ stdout } = await desktop.childProcess.exec('set', { timeout: 10000 }));
   const env = {};
@@ -71,6 +72,8 @@ async function boot(desktop) {
   const [platform, arch, info] = await Promise.all([desktop.os.platform(), desktop.os.arch(), desktop.os.info()]);
   Object.assign(host, { desktop, platform, arch, homedir: info.homedir, tmpdir: info.tmpdir, username: info.username });
   host.env = await readEnvironment(desktop, platform);
+  // macOS et Linux : PATH complet (shell interactif, Homebrew, ~/.local/bin...) pour trouver claude, codex, node.
+  if (platform !== 'win32') await ensurePath();
   const { api } = await createBackend({ copyText: text => navigator.clipboard.writeText(text) });
   window.aios = Object.freeze({ ...api, chooseDirectory: () => chooseDirectory(desktop, host) });
   gate.hidden = true;

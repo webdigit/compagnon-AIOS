@@ -5644,7 +5644,7 @@ var run2 = promisify(execFile);
 var cliDefinitions = [{ id: "claude", name: "Claude CLI", supported: true }, { id: "codex", name: "Codex CLI", supported: true }, { id: "gemini", name: "Gemini CLI", supported: false }];
 async function findCli(id, env = process.env) {
   if (!cliDefinitions.some((t) => t.id === id)) throw Error("CLI non reconnu.");
-  const dirs = [...(env.PATH || env.Path || "").split(path_default.delimiter), env.USERPROFILE && path_default.join(env.USERPROFILE, ".local/bin"), env.APPDATA && path_default.join(env.APPDATA, "npm")].filter(Boolean).map((d) => d.replace(/^"|"$/g, ""));
+  const dirs = [...(env.PATH || env.Path || "").split(path_default.delimiter), env.USERPROFILE && path_default.join(env.USERPROFILE, ".local/bin"), env.APPDATA && path_default.join(env.APPDATA, "npm"), env.LOCALAPPDATA && path_default.join(env.LOCALAPPDATA, "Programs/OpenAI/Codex/bin")].filter(Boolean).map((d) => d.replace(/^"|"$/g, ""));
   const candidates2 = [];
   for (const dir of dirs) {
     if (!path_default.isAbsolute(dir)) continue;
@@ -5818,14 +5818,14 @@ var TerminalSessions = class {
   }
   async start(agent, mode, prompt, provider = "claude") {
     if (!["claude", "codex"].includes(provider)) throw Error("CLI non pris en charge.");
-    const existing = [...this.sessions.values()].find((s2) => s2.directory === agent.path && s2.running);
+    const existing = [...this.sessions.values()].find((s) => s.directory === agent.path && s.running);
     if (existing) {
       if (existing.provider !== provider) throw Error("Une session utilise déjà un autre CLI pour cet agent. Arrêtez-la avant de changer de CLI.");
       if (mode === "update" && existing.mode !== "update") throw Error("Une session est déjà ouverte pour cet agent. Arrêtez-la avant de préparer la mise à jour.");
       return { ...this.info(existing), reused: true };
     }
     if (this.sessions.size >= 8) {
-      const ended = [...this.sessions.values()].find((s2) => !s2.running);
+      const ended = [...this.sessions.values()].find((s) => !s.running);
       if (ended) this.sessions.delete(ended.id);
       else throw Error("Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.");
     }
@@ -5835,8 +5835,23 @@ var TerminalSessions = class {
       const script2 = import_buffer.Buffer.from(args.at(-1), "base64").toString("utf16le") + "; exit $LASTEXITCODE";
       args[args.length - 1] = import_buffer.Buffer.from(script2, "utf16le").toString("base64");
     }
-    const ptyProcess = node_pty_default.spawn(command.executable, args, { name: "xterm-256color", cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: "xterm-256color", COLORTERM: "truecolor" }, useConpty: true, useConptyDll: true });
-    const s = { id: randomUUID(), directory: agent.path, name: agent.name, mode, provider, toolName: cliDefinitions.find((t) => t.id === provider).name, process: ptyProcess, running: true, output: "", seq: 0, exitCode: null };
+    return this.launch({ directory: agent.path, name: agent.name, mode, provider }, { ...command, args });
+  }
+  // Installation d'un CLI absent : la commande de l'installeur officiel (cli-install.mjs), dans un terminal visible.
+  async startInstall(provider, command, directory) {
+    if (!["claude", "codex"].includes(provider)) throw Error("CLI non pris en charge.");
+    const existing = [...this.sessions.values()].find((s) => s.mode === "install" && s.provider === provider && s.running);
+    if (existing) return { ...this.info(existing), reused: true };
+    if (this.sessions.size >= 8) {
+      const ended = [...this.sessions.values()].find((s) => !s.running);
+      if (ended) this.sessions.delete(ended.id);
+      else throw Error("Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.");
+    }
+    return this.launch({ directory, name: "Installation", mode: "install", provider }, command);
+  }
+  launch({ directory, name, mode, provider }, command) {
+    const ptyProcess = node_pty_default.spawn(command.executable, command.args, { name: "xterm-256color", cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: "xterm-256color", COLORTERM: "truecolor" }, useConpty: true, useConptyDll: true });
+    const s = { id: randomUUID(), directory, name, mode, provider, toolName: cliDefinitions.find((t) => t.id === provider).name, process: ptyProcess, running: true, output: "", seq: 0, exitCode: null };
     this.sessions.set(s.id, s);
     ptyProcess.onData((data) => {
       s.output = (s.output + data).slice(-1e6);
@@ -5915,7 +5930,8 @@ init_path();
 var run3 = promisify(execFile);
 var entryFiles = ["CLAUDE.md", "AGENTS.md", "GEMINI.md"];
 function tarExecutable() {
-  return process.platform === "win32" ? path_default.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
+  if (process.platform === "win32") return path_default.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
+  return process.platform === "darwin" ? "/usr/bin/tar" : "tar";
 }
 function companionFolderName(value) {
   const name = String(value ?? "").trim();
@@ -5999,8 +6015,8 @@ var fileURLToPath = (url) => (host.platform === "win32" ? mod_exports : mod_expo
 // ../schedules.mjs
 var stateRank = { Active: 0, "En pause": 1, "Partie dans le cloud": 2, Désactivée: 3, "Déjà passée": 4, "État non reconnu": 5 };
 var cloudDetail = "Copie locale arrêtée. La suite active n’est pas lisible depuis ce PC.";
-function scheduleLocations(env = process.env, home = os_default.homedir()) {
-  const appData = env.APPDATA || path_default.join(home, "AppData", "Roaming");
+function scheduleLocations(env = process.env, home = os_default.homedir(), platform2 = process.platform) {
+  const appData = platform2 === "darwin" ? path_default.join(home, "Library", "Application Support") : platform2 === "win32" ? env.APPDATA || path_default.join(home, "AppData", "Roaming") : env.XDG_CONFIG_HOME || path_default.join(home, ".config");
   return {
     claudeRoots: [path_default.join(appData, "Claude", "local-agent-mode-sessions"), path_default.join(appData, "Claude", "claude-code-sessions")],
     claudeFiles: [path_default.join(home, ".claude", "scheduled_tasks.json")],
@@ -7067,33 +7083,145 @@ async function downloadTemplate(version, install) {
 init_globals();
 init_host();
 var run6 = promisify(execFile);
-var shell = () => host.env.SHELL && host.env.SHELL.startsWith("/") ? host.env.SHELL : host.platform === "darwin" ? "/bin/zsh" : "/bin/bash";
+var MARK2 = "__AIOS__";
+function shell(env = host.env, platform2 = host.platform) {
+  const s = env.SHELL;
+  if (s && s.startsWith("/") && /\/(zsh|bash|sh|ksh|dash)$/.test(s)) return s;
+  return platform2 === "darwin" ? "/bin/zsh" : "/bin/bash";
+}
+var EXTRA_DIRS = [
+  '"$HOME/.local/bin"',
+  '"$HOME/.claude/local"',
+  "/opt/homebrew/bin",
+  "/usr/local/bin",
+  '"$HOME/.npm-global/bin"',
+  '"$HOME/.npm/bin"',
+  '"$HOME/.bun/bin"',
+  '"$HOME/.volta/bin"',
+  '"$HOME/Library/pnpm"',
+  '"$HOME/.local/share/pnpm"',
+  '"$HOME/.local/share/fnm/aliases/default/bin"',
+  '"$HOME/bin"',
+  '"$HOME"/.nvm/versions/node/*/bin'
+];
+var extraDirsScript = `[ -n "$ZSH_VERSION" ] && setopt nullglob
+for d in ${EXTRA_DIRS.join(" ")}; do [ -d "$d" ] && PATH="$PATH:$d"; done
+export PATH`;
+var markedValue = (text) => {
+  const line = String(text || "").split(/\r?\n/).find((l) => l.includes(MARK2));
+  return line ? line.slice(line.indexOf(MARK2) + MARK2.length) : "";
+};
+function mergePaths(...lists) {
+  const seen = /* @__PURE__ */ new Set(), out = [];
+  for (const list of lists) for (const dir of String(list || "").split(":")) if (dir.startsWith("/") && !seen.has(dir)) {
+    seen.add(dir);
+    out.push(dir);
+  }
+  return out.join(":");
+}
+async function resolvePath(env = host.env, platform2 = host.platform) {
+  const sh = shell(env, platform2);
+  const print = `printf '\\n${MARK2}%s\\n' "$PATH"`;
+  const attempt = (args, timeout) => run6(sh, args, { env, timeout, input: "" }).then((r) => markedValue(r.stdout), (e) => markedValue(e.stdout));
+  const [interactive, login] = await Promise.all([
+    attempt(["-i", "-c", print], 8e3),
+    attempt(["-l", "-c", `${extraDirsScript}
+${print}`], 1e4)
+  ]);
+  return mergePaths(interactive, login, env.PATH, "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
+}
+var pathReady = null;
+function ensurePath(force = false) {
+  if (!pathReady || force) pathReady = resolvePath().then((p2) => {
+    if (p2) host.env.PATH = p2;
+    return host.env.PATH;
+  }, () => host.env.PATH);
+  return pathReady;
+}
+function terminalEnv(env = host.env) {
+  const lang = env.LANG || env.LC_ALL || "en_US.UTF-8";
+  return { ...env, TERM: env.TERM && env.TERM !== "dumb" ? env.TERM : "xterm-256color", COLORTERM: env.COLORTERM || "truecolor", LANG: lang, LC_CTYPE: env.LC_CTYPE || lang };
+}
 async function posixCommand({ agent, prompt, provider }) {
-  const script2 = prompt ? 'cd "$AIOS_AGENT_DIRECTORY" && exec "$AIOS_CLI" "$AIOS_PROMPT"' : 'cd "$AIOS_AGENT_DIRECTORY" && exec "$AIOS_CLI"';
+  if (!cliDefinitions.some((t) => t.id === provider && t.supported)) throw Error("CLI non pris en charge.");
+  await ensurePath();
+  const launch = prompt ? 'exec "$AIOS_CLI" "$AIOS_PROMPT"' : 'exec "$AIOS_CLI"';
+  const script2 = `PATH="$AIOS_PATH"; export PATH
+cd "$AIOS_AGENT_DIRECTORY" || exit 1
+unset AIOS_PATH AIOS_AGENT_DIRECTORY
+${launch}`;
   return {
     executable: shell(),
     args: ["-l", "-c", script2],
-    options: { cwd: agent.path, env: { ...host.env, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: provider, AIOS_PROMPT: prompt || "" } }
+    options: { cwd: agent.path, env: { ...terminalEnv(), AIOS_PATH: host.env.PATH, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: provider, AIOS_PROMPT: prompt || "" } }
   };
 }
+var notFoundReason = (name) => `${name} introuvable sur ce poste. AIOS a cherché dans le PATH de votre shell (connexion et ~/.zshrc), ~/.local/bin, /opt/homebrew/bin, /usr/local/bin et les dossiers npm, nvm, bun et volta. Dans un Terminal, « command -v ${name.split(" ")[0].toLowerCase()} » donne son emplacement.`;
+async function detectTool(tool, env = host.env, platform2 = host.platform) {
+  if (!tool.supported) return { ...tool, detected: false, available: false, executable: null, reason: "Intégration pas encore développée." };
+  const script2 = `PATH="$AIOS_PATH"; export PATH
+exe=$(command -v ${tool.id}) || exit 127
+printf '${MARK2}%s\\n' "$exe"
+"$exe" --version`;
+  let stdout = "", stderr = "", error = null;
+  try {
+    ({ stdout, stderr } = await run6(shell(env, platform2), ["-c", script2], { env: { ...env, AIOS_PATH: env.PATH || "" }, timeout: 2e4, input: "" }));
+  } catch (e) {
+    error = e;
+    stdout = e.stdout || "";
+    stderr = e.stderr || "";
+  }
+  const executable = markedValue(stdout);
+  if (!executable) return { ...tool, detected: false, available: false, executable: null, reason: error && error.code !== 127 && !/\(127\)/.test(error.message) ? `Détection de ${tool.name} impossible : ${error.message}` : notFoundReason(tool.name) };
+  const after = stdout.slice(stdout.indexOf(MARK2)).split(/\r?\n/).slice(1).join("\n");
+  const version = (after.trim() || stderr.trim()).split(/\r?\n/)[0].slice(0, 150);
+  if (error) return { ...tool, detected: true, available: false, executable, version, reason: error.code === "ETIMEDOUT" ? "Trouvé, mais la commande --version dépasse 20 secondes." : "Trouvé, mais la commande --version échoue." };
+  const recognized = tool.id === "codex" ? /^codex-cli\s+\d/i.test(version) : /Claude Code/i.test(version) && /\d/.test(version);
+  return { ...tool, detected: true, available: recognized, executable, version, ...recognized ? {} : { reason: "La réponse --version n’identifie pas un CLI compatible." } };
+}
 function posixToolDetector() {
-  let cached, expires = 0;
+  let cached, expires = 0, pending;
   return async (force = false) => {
+    if (pending) return pending;
     if (!force && cached && Date.now() < expires) return cached;
-    cached = await Promise.all(cliDefinitions.map(async (tool) => {
-      if (!tool.supported) return { ...tool, detected: false, available: false, executable: null, reason: "Intégration pas encore développée." };
-      try {
-        const { stdout } = await run6(shell(), ["-l", "-c", `command -v ${tool.id} && ${tool.id} --version`], { timeout: 8e3, env: host.env });
-        const [executable, version = ""] = stdout.trim().split(/\r?\n/);
-        const recognized = tool.id === "codex" ? /^codex-cli\s+\d/i.test(version) : /Claude Code/i.test(version) && /\d/.test(version);
-        return { ...tool, detected: true, available: recognized, executable, version: version.slice(0, 150), ...recognized ? {} : { reason: "La réponse --version n’identifie pas un CLI compatible." } };
-      } catch {
-        return { ...tool, detected: false, available: false, executable: null, reason: `${tool.name} introuvable sur ce poste.` };
-      }
-    }));
-    expires = Date.now() + 3e4;
-    return cached;
+    pending = ensurePath(force).then(() => Promise.all(cliDefinitions.map((tool) => detectTool(tool)))).then((tools) => {
+      cached = tools;
+      expires = Date.now() + 3e4;
+      return tools;
+    });
+    try {
+      return await pending;
+    } finally {
+      pending = null;
+    }
   };
+}
+
+// ../cli-install.mjs
+init_globals();
+init_path();
+var cliInstallers = {
+  claude: { posix: "curl -fsSL https://claude.ai/install.sh | bash", script: "https://claude.ai/install.sh", interpreter: "bash", windows: "irm https://claude.ai/install.ps1 | iex", source: "https://code.claude.com/docs/en/setup" },
+  codex: { posix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", script: "https://chatgpt.com/codex/install.sh", interpreter: "sh", windows: "irm https://chatgpt.com/codex/install.ps1 | iex", source: "https://github.com/openai/codex" }
+};
+function installDisplay(id, platform2) {
+  const installer = cliInstallers[id];
+  return installer ? { command: platform2 === "win32" ? installer.windows : installer.posix, source: installer.source } : null;
+}
+function installCommand(id, { platform: platform2, env = {}, shell: shell2 = "/bin/bash", cwd: cwd2 }) {
+  const installer = cliInstallers[id];
+  if (!installer) throw Error("Pas d’installation proposée pour ce CLI.");
+  const options = { cwd: cwd2, env: { ...env, CODEX_NON_INTERACTIVE: "1" } };
+  if (platform2 === "win32") {
+    const powershell = path_default.win32.join(env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    return { executable: powershell, args: ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", installer.windows], options };
+  }
+  const script2 = `f=$(mktemp) || exit 1
+curl -fsSL ${installer.script} -o "$f" && ${installer.interpreter} "$f"
+s=$?
+rm -f "$f"
+exit $s`;
+  return { executable: shell2, args: ["-l", "-c", script2], options };
 }
 
 // src/codex-threads.js
@@ -7156,7 +7284,8 @@ async function createBackend({ copyText }) {
   const base = userDataDirectory();
   const configFile = path_default.join(base, "config.local.json");
   const doctor = createDoctorCare(path_default.join(base, "doctor-state.json"));
-  const checkTools = win ? createToolDetector(host.env) : posixToolDetector();
+  const detectTools = win ? createToolDetector(host.env) : posixToolDetector();
+  const checkTools = async (force) => (await detectTools(force)).map((t) => t.supported && !t.detected && installDisplay(t.id, host.platform) ? { ...t, install: installDisplay(t.id, host.platform) } : t);
   const checkRelease = createReleaseChecker(curlFetch);
   const listeners = /* @__PURE__ */ new Set();
   const terminals = new TerminalSessions((message) => listeners.forEach((fn) => {
@@ -7302,6 +7431,12 @@ async function createBackend({ copyText }) {
       return { preferredTool };
     }),
     snapshot,
+    installTool: (tool) => result(async () => {
+      const found = (await checkTools(true)).find((t) => t.id === tool);
+      if (!found?.install) throw Error(found?.detected ? `${found.name} est déjà installé. Cliquez sur Actualiser.` : "Pas d’installation proposée pour ce CLI.");
+      const command = installCommand(tool, { platform: host.platform, env: win ? host.env : terminalEnv(), shell: shell(), cwd: host.homedir });
+      return { session: await terminals.startInstall(tool, command, host.homedir) };
+    }),
     saveRoots: (nextRoots) => serial(async () => {
       roots = await saveConfig(configFile, nextRoots);
       knownAgents.clear();
@@ -7553,7 +7688,7 @@ async function installGate(desktop) {
   say("Compagnon AIOS", "AIOS lit vos dossiers de compagnons et ouvre un terminal : il ne fonctionne qu’installé comme app. Ouvrez cette page dans l’app Claude pour ordinateur (Windows ou macOS), puis choisissez « Install as app » dans le menu de l’artifact.");
 }
 async function readEnvironment(desktop, platform2) {
-  const command = platform2 === "win32" ? `powershell.exe -NoLogo -NoProfile -NonInteractive -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-ChildItem env: | ForEach-Object { $_.Name + '=' + $_.Value }"` : '"${SHELL:-/bin/sh}" -lc env';
+  const command = platform2 === "win32" ? `powershell.exe -NoLogo -NoProfile -NonInteractive -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-ChildItem env: | ForEach-Object { $_.Name + '=' + $_.Value }"` : platform2 === "darwin" ? '"${SHELL:-/bin/zsh}" -lc env' : '"${SHELL:-/bin/sh}" -lc env';
   let { stdout, code } = await desktop.childProcess.exec(command, { timeout: 15e3 });
   if (platform2 === "win32" && (code !== 0 || !/^Path=/im.test(stdout))) ({ stdout } = await desktop.childProcess.exec("set", { timeout: 1e4 }));
   const env = {};
@@ -7576,6 +7711,7 @@ async function boot(desktop) {
   const [platform2, arch2, info] = await Promise.all([desktop.os.platform(), desktop.os.arch(), desktop.os.info()]);
   Object.assign(host, { desktop, platform: platform2, arch: arch2, homedir: info.homedir, tmpdir: info.tmpdir, username: info.username });
   host.env = await readEnvironment(desktop, platform2);
+  if (platform2 !== "win32") await ensurePath();
   const { api } = await createBackend({ copyText: (text) => navigator.clipboard.writeText(text) });
   window.aios = Object.freeze({ ...api, chooseDirectory: () => chooseDirectory(desktop, host) });
   gate.hidden = true;
