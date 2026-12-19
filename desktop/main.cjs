@@ -61,7 +61,7 @@ async function createWindow() {
     } catch (e) { return { ok: false, error: e.message }; }
     finally { saving = false; }
   });
-  let knownAgents = new Map();
+  let knownAgents = new Map(), knownCoordination = null;
   ipcMain.handle('aios:rename-agent', async (event, directory, name) => {
     checkSender(event);
     if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
@@ -123,6 +123,13 @@ async function createWindow() {
       const agent = decisionAgent(directory), text = await instructionsText(agent.path, kind, agent.name);
       clipboard.writeText(text); return { ok: true, length: text.length };
     } catch (e) { return { ok: false, error: e.message }; }
+  });
+  const { setPilotMaintenance } = await import('../pilot-maintenance.mjs');
+  // Interrupteur « <pilote> peut décider de sa maintenance » : AIOS pose un reçu chez le membre et chez le pilote.
+  ipcMain.handle('aios:pilot-maintenance', async (event, pilotDirectory, memberDirectories, status) => {
+    checkSender(event);
+    try { return { ok: true, ...(await setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, decisionAgent(pilotDirectory).path, (memberDirectories || []).map(d => decisionAgent(d).path), status)) }; }
+    catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('aios:doctor-agreement', async (event, directory, text) => {
     checkSender(event);
@@ -244,7 +251,7 @@ async function createWindow() {
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         await withSchedules(data);
-        if (roots === scannedRoots) knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a]));
+        if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }
         return data;
       });
       pending = scan;

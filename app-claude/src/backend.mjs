@@ -14,6 +14,7 @@ import { withSchedules, loadScheduleSources, scheduleLocations } from '../../sch
 import { createReleaseChecker, updateStatus } from '../../releases.mjs';
 import { createDoctorCare } from '../../doctor-care.mjs';
 import { previewDecision, acceptDecision } from '../../decision-receipts.mjs';
+import { setPilotMaintenance } from '../../pilot-maintenance.mjs';
 import { decisionMessage } from '../../decision-delivery.mjs';
 import { createTransmissions, createTerminalEngine } from '../../transmissions.mjs';
 import { prepareHealthRepair } from '../../health-repair.mjs';
@@ -43,7 +44,7 @@ export async function createBackend({ copyText }) {
   const listeners = new Set();
   const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand);
   let { roots, theme, preferredTool, agentDisplayNames } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
-  let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map();
+  let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map(), knownCoordination = null;
   const result = async work => { try { return { ok: true, ...(await work()) }; } catch (e) { return { ok: false, error: e.message }; } };
   const serial = async work => {
     if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
@@ -115,7 +116,7 @@ export async function createBackend({ copyText }) {
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         await withSchedules(data, schedules);
-        if (roots === scannedRoots) knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a]));
+        if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }
         return data;
       });
       pending = scan;
@@ -167,6 +168,7 @@ export async function createBackend({ copyText }) {
         });
       } finally { creatingCompanion = false; }
     },
+    setPilotMaintenance: (pilot, members, status) => result(async () => setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, agentFor(pilot).path, (members || []).map(d => agentFor(d).path), status)),
     previewDecision: (directory, key, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key, revision) })),
     acceptDecision: (directory, key, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key, revision) })),
     previewDecisionTransmission: (directory, key, revision) => result(async () => {
