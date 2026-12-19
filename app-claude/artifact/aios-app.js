@@ -5605,7 +5605,7 @@ var run2 = promisify(execFile);
 var cliDefinitions = [{ id: "claude", name: "Claude CLI", supported: true }, { id: "codex", name: "Codex CLI", supported: true }, { id: "gemini", name: "Gemini CLI", supported: false }];
 async function findCli(id, env = process.env) {
   if (!cliDefinitions.some((t) => t.id === id)) throw Error("CLI non reconnu.");
-  const dirs = [...(env.PATH || env.Path || "").split(path_default.delimiter), env.USERPROFILE && path_default.join(env.USERPROFILE, ".local/bin"), env.APPDATA && path_default.join(env.APPDATA, "npm")].filter(Boolean).map((d) => d.replace(/^"|"$/g, ""));
+  const dirs = [...(env.PATH || env.Path || "").split(path_default.delimiter), env.USERPROFILE && path_default.join(env.USERPROFILE, ".local/bin"), env.APPDATA && path_default.join(env.APPDATA, "npm"), env.LOCALAPPDATA && path_default.join(env.LOCALAPPDATA, "Programs/OpenAI/Codex/bin")].filter(Boolean).map((d) => d.replace(/^"|"$/g, ""));
   const candidates2 = [];
   for (const dir of dirs) {
     if (!path_default.isAbsolute(dir)) continue;
@@ -5779,14 +5779,14 @@ var TerminalSessions = class {
   }
   async start(agent, mode, prompt, provider = "claude") {
     if (!["claude", "codex"].includes(provider)) throw Error("CLI non pris en charge.");
-    const existing = [...this.sessions.values()].find((s2) => s2.directory === agent.path && s2.running);
+    const existing = [...this.sessions.values()].find((s) => s.directory === agent.path && s.running);
     if (existing) {
       if (existing.provider !== provider) throw Error("Une session utilise déjà un autre CLI pour cet agent. Arrêtez-la avant de changer de CLI.");
       if (mode === "update" && existing.mode !== "update") throw Error("Une session est déjà ouverte pour cet agent. Arrêtez-la avant de préparer la mise à jour.");
       return { ...this.info(existing), reused: true };
     }
     if (this.sessions.size >= 8) {
-      const ended = [...this.sessions.values()].find((s2) => !s2.running);
+      const ended = [...this.sessions.values()].find((s) => !s.running);
       if (ended) this.sessions.delete(ended.id);
       else throw Error("Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.");
     }
@@ -5796,8 +5796,23 @@ var TerminalSessions = class {
       const script2 = import_buffer.Buffer.from(args.at(-1), "base64").toString("utf16le") + "; exit $LASTEXITCODE";
       args[args.length - 1] = import_buffer.Buffer.from(script2, "utf16le").toString("base64");
     }
-    const ptyProcess = node_pty_default.spawn(command.executable, args, { name: "xterm-256color", cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: "xterm-256color", COLORTERM: "truecolor" }, useConpty: true, useConptyDll: true });
-    const s = { id: randomUUID(), directory: agent.path, name: agent.name, mode, provider, toolName: cliDefinitions.find((t) => t.id === provider).name, process: ptyProcess, running: true, output: "", seq: 0, exitCode: null };
+    return this.launch({ directory: agent.path, name: agent.name, mode, provider }, { ...command, args });
+  }
+  // Installation d'un CLI absent : la commande de l'installeur officiel (cli-install.mjs), dans un terminal visible.
+  async startInstall(provider, command, directory) {
+    if (!["claude", "codex"].includes(provider)) throw Error("CLI non pris en charge.");
+    const existing = [...this.sessions.values()].find((s) => s.mode === "install" && s.provider === provider && s.running);
+    if (existing) return { ...this.info(existing), reused: true };
+    if (this.sessions.size >= 8) {
+      const ended = [...this.sessions.values()].find((s) => !s.running);
+      if (ended) this.sessions.delete(ended.id);
+      else throw Error("Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.");
+    }
+    return this.launch({ directory, name: "Installation", mode: "install", provider }, command);
+  }
+  launch({ directory, name, mode, provider }, command) {
+    const ptyProcess = node_pty_default.spawn(command.executable, command.args, { name: "xterm-256color", cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: "xterm-256color", COLORTERM: "truecolor" }, useConpty: true, useConptyDll: true });
+    const s = { id: randomUUID(), directory, name, mode, provider, toolName: cliDefinitions.find((t) => t.id === provider).name, process: ptyProcess, running: true, output: "", seq: 0, exitCode: null };
     this.sessions.set(s.id, s);
     ptyProcess.onData((data) => {
       s.output = (s.output + data).slice(-1e6);
@@ -7143,6 +7158,33 @@ function posixToolDetector() {
   };
 }
 
+// ../cli-install.mjs
+init_globals();
+init_path();
+var cliInstallers = {
+  claude: { posix: "curl -fsSL https://claude.ai/install.sh | bash", script: "https://claude.ai/install.sh", interpreter: "bash", windows: "irm https://claude.ai/install.ps1 | iex", source: "https://code.claude.com/docs/en/setup" },
+  codex: { posix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", script: "https://chatgpt.com/codex/install.sh", interpreter: "sh", windows: "irm https://chatgpt.com/codex/install.ps1 | iex", source: "https://github.com/openai/codex" }
+};
+function installDisplay(id, platform2) {
+  const installer = cliInstallers[id];
+  return installer ? { command: platform2 === "win32" ? installer.windows : installer.posix, source: installer.source } : null;
+}
+function installCommand(id, { platform: platform2, env = {}, shell: shell2 = "/bin/bash", cwd: cwd2 }) {
+  const installer = cliInstallers[id];
+  if (!installer) throw Error("Pas d’installation proposée pour ce CLI.");
+  const options = { cwd: cwd2, env: { ...env, CODEX_NON_INTERACTIVE: "1" } };
+  if (platform2 === "win32") {
+    const powershell = path_default.win32.join(env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    return { executable: powershell, args: ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", installer.windows], options };
+  }
+  const script2 = `f=$(mktemp) || exit 1
+curl -fsSL ${installer.script} -o "$f" && ${installer.interpreter} "$f"
+s=$?
+rm -f "$f"
+exit $s`;
+  return { executable: shell2, args: ["-l", "-c", script2], options };
+}
+
 // src/codex-threads.js
 init_globals();
 init_fs_promises();
@@ -7203,7 +7245,8 @@ async function createBackend({ copyText }) {
   const base = userDataDirectory();
   const configFile = path_default.join(base, "config.local.json");
   const doctor = createDoctorCare(path_default.join(base, "doctor-state.json"));
-  const checkTools = win ? createToolDetector(host.env) : posixToolDetector();
+  const detectTools = win ? createToolDetector(host.env) : posixToolDetector();
+  const checkTools = async (force) => (await detectTools(force)).map((t) => t.supported && !t.detected && installDisplay(t.id, host.platform) ? { ...t, install: installDisplay(t.id, host.platform) } : t);
   const checkRelease = createReleaseChecker(curlFetch);
   const listeners = /* @__PURE__ */ new Set();
   const terminals = new TerminalSessions((message) => listeners.forEach((fn) => {
@@ -7342,6 +7385,12 @@ async function createBackend({ copyText }) {
       return { preferredTool };
     }),
     snapshot,
+    installTool: (tool) => result(async () => {
+      const found = (await checkTools(true)).find((t) => t.id === tool);
+      if (!found?.install) throw Error(found?.detected ? `${found.name} est déjà installé. Cliquez sur Actualiser.` : "Pas d’installation proposée pour ce CLI.");
+      const command = installCommand(tool, { platform: host.platform, env: win ? host.env : terminalEnv(), shell: shell(), cwd: host.homedir });
+      return { session: await terminals.startInstall(tool, command, host.homedir) };
+    }),
     saveRoots: (nextRoots) => serial(async () => {
       roots = await saveConfig(configFile, nextRoots);
       knownAgents.clear();

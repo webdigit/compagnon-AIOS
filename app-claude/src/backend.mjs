@@ -26,7 +26,8 @@ import { createAgentDeletion } from '../../agent-delete.mjs';
 import { moveToTrash } from './trash.js';
 import { host } from './host.js';
 import { curlFetch, downloadTemplate } from './network.js';
-import { posixCommand, posixToolDetector } from './posix.js';
+import { posixCommand, posixToolDetector, shell, terminalEnv } from './posix.js';
+import { installCommand, installDisplay } from '../../cli-install.mjs';
 import { codexThreadCwds } from './codex-threads.js';
 
 export function userDataDirectory() {
@@ -42,7 +43,9 @@ export async function createBackend({ copyText }) {
   // Même emplacement que l'exe Electron installé : les deux habillages partagent réglages et dossier de soins.
   const configFile = path.join(base, 'config.local.json');
   const doctor = createDoctorCare(path.join(base, 'doctor-state.json'));
-  const checkTools = win ? createToolDetector(host.env) : posixToolDetector();
+  const detectTools = win ? createToolDetector(host.env) : posixToolDetector();
+  // Un CLI pris en charge mais absent porte la commande de son installeur officiel (bouton « Installer »).
+  const checkTools = async force => (await detectTools(force)).map(t => t.supported && !t.detected && installDisplay(t.id, host.platform) ? { ...t, install: installDisplay(t.id, host.platform) } : t);
   const checkRelease = createReleaseChecker(curlFetch);
   const listeners = new Set();
   const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand);
@@ -151,6 +154,12 @@ export async function createBackend({ copyText }) {
       preferredTool = await savePreferredTool(configFile, tool, roots); return { preferredTool };
     }),
     snapshot,
+    installTool: tool => result(async () => {
+      const found = (await checkTools(true)).find(t => t.id === tool);
+      if (!found?.install) throw Error(found?.detected ? `${found.name} est déjà installé. Cliquez sur Actualiser.` : 'Pas d’installation proposée pour ce CLI.');
+      const command = installCommand(tool, { platform: host.platform, env: win ? host.env : terminalEnv(), shell: shell(), cwd: host.homedir });
+      return { session: await terminals.startInstall(tool, command, host.homedir) };
+    }),
     saveRoots: nextRoots => serial(async () => { roots = await saveConfig(configFile, nextRoots); knownAgents.clear(); pending = null; return { roots }; }),
     renameAgent: (directory, name) => serial(async () => {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier de compagnon invalide.');

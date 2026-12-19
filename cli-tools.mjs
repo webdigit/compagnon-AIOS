@@ -7,7 +7,7 @@ export const cliDefinitions = [{ id: 'claude', name: 'Claude CLI', supported: tr
 
 export async function findCli(id, env = process.env) {
   if (!cliDefinitions.some(t => t.id === id)) throw Error('CLI non reconnu.');
-  const dirs = [...(env.PATH || env.Path || '').split(path.delimiter), env.USERPROFILE && path.join(env.USERPROFILE, '.local/bin'), env.APPDATA && path.join(env.APPDATA, 'npm')].filter(Boolean).map(d => d.replace(/^"|"$/g, ''));
+  const dirs = [...(env.PATH || env.Path || '').split(path.delimiter), env.USERPROFILE && path.join(env.USERPROFILE, '.local/bin'), env.APPDATA && path.join(env.APPDATA, 'npm'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs/OpenAI/Codex/bin')].filter(Boolean).map(d => d.replace(/^"|"$/g, ''));
   const candidates = [];
   for (const dir of dirs) {
     if (!path.isAbsolute(dir)) continue;
