@@ -21,6 +21,8 @@ import { prepareHealthRepair } from '../../health-repair.mjs';
 import { prepareMistakeProposal } from '../../mistake-proposal.mjs';
 import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
 import { instructionsText } from '../../instructions.mjs';
+import { createAgentDeletion } from '../../agent-delete.mjs';
+import { moveToTrash } from './trash.js';
 import { host } from './host.js';
 import { curlFetch, downloadTemplate } from './network.js';
 import { posixCommand, posixToolDetector } from './posix.js';
@@ -57,6 +59,7 @@ export async function createBackend({ copyText }) {
     if (!agent) throw Error('Agent hors du périmètre parcouru.');
     return agent;
   };
+  const deletion = createAgentDeletion({ trash: moveToTrash, findRunning: directory => terminals.findRunning(directory) });
   const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor });
   const schedules = () => loadScheduleSources(scheduleLocations(host.env, host.homedir), { openThreads: codexThreadCwds });
 
@@ -141,6 +144,12 @@ export async function createBackend({ copyText }) {
       agentDisplayNames = await saveAgentDisplayName(configFile, agent.path, name, roots);
       applyAgentDisplayNames({ agents: [agent] }, agentDisplayNames); pending = null;
       return { name: agent.name, folderName: agent.folderName };
+    }),
+    // Suppression d'un compagnon : code à recopier, puis corbeille du système (voir agent-delete.mjs).
+    prepareAgentDeletion: directory => result(async () => deletion.prepare(agentFor(directory), [...roots], [...knownAgents.values()])),
+    deleteAgent: (directory, token, folder, code) => serial(async () => {
+      const agent = agentFor(directory), done = await deletion.confirm(agent, [...roots], token, folder, code);
+      knownAgents.delete(path.resolve(agent.path).toLowerCase()); pending = null; return done;
     }),
     openClaude: directory => openClaude(directory),
     startNewCompanion: (directory, version) => openClaude(directory, 'create', version),

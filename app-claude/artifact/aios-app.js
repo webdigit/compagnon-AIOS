@@ -17,9 +17,9 @@ var __export = (target, all) => {
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    for (let key2 of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key2) && key2 !== except)
+        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
   }
   return to;
 };
@@ -3875,7 +3875,7 @@ var init_path = __esm({
     w = wrap(mod_exports);
     p = wrap(mod_exports2);
     current = () => host.platform === "win32" ? w : p;
-    path = new Proxy({}, { get: (_t, key) => key === "win32" ? w : key === "posix" ? p : current()[key] });
+    path = new Proxy({}, { get: (_t, key2) => key2 === "win32" ? w : key2 === "posix" ? p : current()[key2] });
     path_default = path;
     join3 = (...a) => current().join(...a);
     resolve3 = (...a) => current().resolve(...a);
@@ -4030,7 +4030,7 @@ function competencyDescription(memory, name, row, line) {
     while (i + 1 < state.length && state[i + 1].trim() && !/^\s*[-*#>]/.test(state[i + 1])) description += " " + state[++i];
     if (useful(description)) candidates2.push({ text: description, file: "operational-state.md", line: sourceLine, priority: 2 });
   }
-  for (const key of ["Résumé", "Description"]) if (useful(row[key])) candidates2.push({ text: row[key], file: "capabilities.md", line, priority: 0 });
+  for (const key2 of ["Résumé", "Description"]) if (useful(row[key2])) candidates2.push({ text: row[key2], file: "capabilities.md", line, priority: 0 });
   const label = name.match(/^[\w.-]+\s*[:·]\s*(.+)$/)?.[1] || name.replace(/^(?:C\d+|Compétence\s+\d+)\b\s*[:·—-]?\s*/i, "");
   if (label !== name && useful(label)) candidates2.push({ text: label, file: "capabilities.md", line, priority: 3 });
   candidates2.sort((a, b) => a.priority - b.priority);
@@ -4411,6 +4411,13 @@ function createHash(algorithm) {
   };
   return api;
 }
+function randomInt(min, max) {
+  const range = max - min, limit = Math.floor(4294967296 / range) * range, buffer = new Uint32Array(1);
+  do
+    globalThis.crypto.getRandomValues(buffer);
+  while (buffer[0] >= limit);
+  return min + buffer[0] % range;
+}
 var randomUUID;
 var init_crypto = __esm({
   "src/shims/crypto.js"() {
@@ -4498,9 +4505,9 @@ async function readReceipts(agent) {
   }
   return result;
 }
-async function currentDecision(agent, key, revision) {
+async function currentDecision(agent, key2, revision) {
   const { parse: parse4 } = await Promise.resolve().then(() => (init_lib(), lib_exports));
-  if (!/^[a-f0-9]{64}$/.test(key || "") || !/^[a-f0-9]{64}$/.test(revision || "")) throw Error("Référence de décision invalide.");
+  if (!/^[a-f0-9]{64}$/.test(key2 || "") || !/^[a-f0-9]{64}$/.test(revision || "")) throw Error("Référence de décision invalide.");
   const memory = await memoryPath(agent);
   const texts = {};
   for (const file of ["operational-state.md", "report.md", "capabilities.md", "mistakes.md"]) {
@@ -4512,15 +4519,15 @@ async function currentDecision(agent, key, revision) {
       if (e.code !== "ENOENT") throw e;
     }
   }
-  const item = parse4(texts).items.find((i) => i.decisionKey === key);
+  const item = parse4(texts).items.find((i) => i.decisionKey === key2);
   if (!item || item.revision !== revision) throw Error("La décision a changé ou disparu. Actualisez avant de décider.");
   return item;
 }
 function findReceipt(receipts, item) {
   return receipts.find((r) => r.decisionKey === item.decisionKey) || item.sourceId && receipts.find((r) => r.source?.file === item.file && r.source?.section === item.sourceSection && r.source?.sectionId === item.sourceId && same(r.recommendation, item.recommendation) && (item.file === "operational-state.md" || same(r.question, item.title))) || null;
 }
-async function previewDecision(agent, key, revision) {
-  const item = await currentDecision(agent, key, revision), memory = await memoryPath(agent);
+async function previewDecision(agent, key2, revision) {
+  const item = await currentDecision(agent, key2, revision), memory = await memoryPath(agent);
   if (item.acceptanceReason || !item.recommendation) throw Error(item.acceptanceReason || "Recommandation absente.");
   const receipts = await readReceipts(agent);
   let integrationReady = false;
@@ -4533,18 +4540,18 @@ async function previewDecision(agent, key, revision) {
   }
   return { ...item, integrationReady, existing: findReceipt(receipts, item) };
 }
-async function acceptDecision(agent, key, revision) {
+async function acceptDecision(agent, key2, revision) {
   if (locks.has(agent)) throw Error("Un accord est déjà en cours d’enregistrement pour cet agent.");
   locks.add(agent);
   let temporary;
   try {
-    const item = await previewDecision(agent, key, revision);
+    const item = await previewDecision(agent, key2, revision);
     if (item.existing) return item.existing;
     const memory = await memoryPath(agent), dir = path_default.join(memory, folder);
     await mkdir(dir, { recursive: true });
     await regular(dir, true);
     if (path_default.dirname(await realpath(dir)).toLowerCase() !== (await realpath(memory)).toLowerCase()) throw Error("Dossier des accords hors de la mémoire.");
-    const receipt = { schema, status: "accepted", id: randomUUID(), decisionKey: key, acceptedAt: (/* @__PURE__ */ new Date()).toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", source: { file: item.file, section: item.sourceSection, sectionId: item.sourceId, line: item.line, sha256: revision }, question: item.title, recommendation: item.recommendation, agreementScope: item.agreementScope || "Accord sur le texte de la recommandation ; l’agent doit vérifier ses autorisations avant toute exécution.", operatorResponse: "Accepter la recommandation", execution: "not-started" };
+    const receipt = { schema, status: "accepted", id: randomUUID(), decisionKey: key2, acceptedAt: (/* @__PURE__ */ new Date()).toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", source: { file: item.file, section: item.sourceSection, sectionId: item.sourceId, line: item.line, sha256: revision }, question: item.title, recommendation: item.recommendation, agreementScope: item.agreementScope || "Accord sur le texte de la recommandation ; l’agent doit vérifier ses autorisations avant toute exécution.", operatorResponse: "Accepter la recommandation", execution: "not-started" };
     temporary = path_default.join(dir, `.${receipt.id}.tmp`);
     const handle = await open(temporary, "wx");
     try {
@@ -4555,7 +4562,7 @@ async function acceptDecision(agent, key, revision) {
     }
     await regular(path_default.join(memory, item.file));
     if (fingerprint(await readFile(path_default.join(memory, item.file), "utf8")) !== revision) throw Error("Le fichier a changé pendant l’enregistrement. Actualisez.");
-    const target = `${key}-${receipt.id}.json`;
+    const target = `${key2}-${receipt.id}.json`;
     await rename(temporary, path_default.join(dir, target));
     temporary = null;
     return { ...receipt, receiptFile: `${folder}/${target}` };
@@ -4694,9 +4701,9 @@ function auditAgent(agent, records, parseTables) {
       checks++;
       const id = row.values["#"];
       if (id) {
-        const key = `${row.section}|${id}`;
-        if (seen.has(key)) add("DUPLICATE_ID", "confirmed", shown(file), row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key)}.`, text.split(/\r?\n/)[row.line - 1]);
-        else seen.set(key, row.line);
+        const key2 = `${row.section}|${id}`;
+        if (seen.has(key2)) add("DUPLICATE_ID", "confirmed", shown(file), row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key2)}.`, text.split(/\r?\n/)[row.line - 1]);
+        else seen.set(key2, row.line);
       }
       const isDecision = file === "report.md" || row.values.Type === "décision";
       const expectsRecommendation = file === "report.md" && !!profile || file === "operational-state.md" && !!profile?.hotPointRecommendation || Object.hasOwn(row.values, "Recommandation");
@@ -4823,10 +4830,10 @@ function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
   for (const file of [...pilotFiles.map((item) => ({ ...item, side: "pilot" })), ...executorFiles.map((item) => ({ ...item, side: "executor" }))]) {
     const parsed = parseHandoffFile(file.name);
     if (!parsed) continue;
-    const key = parsed.missionId || `fichier:${file.side}:${file.name}`;
-    const list = grouped.get(key) || [];
+    const key2 = parsed.missionId || `fichier:${file.side}:${file.name}`;
+    const list = grouped.get(key2) || [];
     list.push({ ...file, ...parsed });
-    grouped.set(key, list);
+    grouped.set(key2, list);
   }
   const exchanges = [];
   for (const files2 of grouped.values()) {
@@ -5099,18 +5106,18 @@ async function publish(agent, receipt, name) {
 async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status) {
   if (!["granted", "withdrawn"].includes(status)) throw Error("Choix de maintenance inconnu.");
   if (!Array.isArray(memberPaths) || !memberPaths.length || memberPaths.length > 50) throw Error("Aucun compagnon choisi.");
-  const key = (p2) => path_default.resolve(p2).toLowerCase();
-  const group = (snapshot?.coordination?.groups || []).find((g) => key(g.coordinatorPath) === key(pilotPath));
+  const key2 = (p2) => path_default.resolve(p2).toLowerCase();
+  const group = (snapshot?.coordination?.groups || []).find((g) => key2(g.coordinatorPath) === key2(pilotPath));
   if (!group) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez.");
-  const pilot = snapshot.agents.find((a) => key(a.path) === key(pilotPath));
-  if (locks2.has(key(pilotPath))) throw Error("Un réglage de maintenance est déjà en cours pour ce pilote.");
-  locks2.add(key(pilotPath));
+  const pilot = snapshot.agents.find((a) => key2(a.path) === key2(pilotPath));
+  if (locks2.has(key2(pilotPath))) throw Error("Un réglage de maintenance est déjà en cours pour ce pilote.");
+  locks2.add(key2(pilotPath));
   try {
     const done = [], at = /* @__PURE__ */ new Date();
     for (const memberPath of memberPaths) {
-      const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key(m.targetPath) === key(memberPath));
+      const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key2(m.targetPath) === key2(memberPath));
       if (!member) throw Error("Ce compagnon ne fait pas partie de l’équipe du pilote. Actualisez.");
-      if (key(member.targetPath) === key(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
+      if (key2(member.targetPath) === key2(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
       const id = randomUUID(), stamp = at.toISOString().slice(0, 19).replace(/:/g, "");
       const receipt = { schema: PILOT_SCHEMA, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: "noyau/maintenance-pilote.md" };
       const name = `maintenance-pilote-${stamp}-${id.slice(0, 8)}.json`;
@@ -5120,7 +5127,7 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status) {
     }
     return { status, done };
   } finally {
-    locks2.delete(key(pilotPath));
+    locks2.delete(key2(pilotPath));
   }
 }
 var PILOT_SCHEMA, folder2, pattern, locks2, valid;
@@ -5266,11 +5273,11 @@ function missionsGraph(agents) {
       continue;
     }
     const pilot = pair.role === "pilote" ? owner : target, executor = pair.role === "pilote" ? target : owner;
-    const key = JSON.stringify([pilot.path, executor.path]);
-    const edge = edges.get(key) || { pilot, executor, name: pair.role === "pilote" ? pair.name : owner.name, evidence: [] };
+    const key2 = JSON.stringify([pilot.path, executor.path]);
+    const edge = edges.get(key2) || { pilot, executor, name: pair.role === "pilote" ? pair.name : owner.name, evidence: [] };
     if (pair.role === "pilote") edge.name = pair.name;
     edge.evidence.push({ ownerPath: owner.path, role: pair.role, line: pair.line });
-    edges.set(key, edge);
+    edges.set(key2, edge);
   }
   const groups = /* @__PURE__ */ new Map(), involved = /* @__PURE__ */ new Set();
   for (const edge of edges.values()) {
@@ -5438,7 +5445,7 @@ function displayName(value) {
 }
 function displayNames(value = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Noms personnalisés invalides.");
-  return Object.fromEntries(Object.entries(value).map(([key, name]) => [agentDisplayKey(key), displayName(name)]).filter(([, name]) => name));
+  return Object.fromEntries(Object.entries(value).map(([key2, name]) => [agentDisplayKey(key2), displayName(name)]).filter(([, name]) => name));
 }
 function applyAgentDisplayNames(snapshot, names = {}) {
   for (const agent of snapshot.agents) {
@@ -5448,10 +5455,10 @@ function applyAgentDisplayNames(snapshot, names = {}) {
   return snapshot;
 }
 async function saveAgentDisplayName(file, directory, value, defaults = []) {
-  const key = agentDisplayKey(directory), name = displayName(value), current2 = await loadConfig(file, defaults);
+  const key2 = agentDisplayKey(directory), name = displayName(value), current2 = await loadConfig(file, defaults);
   const names = { ...current2.agentDisplayNames };
-  if (name) names[key] = name;
-  else delete names[key];
+  if (name) names[key2] = name;
+  else delete names[key2];
   await writeConfiguration(file, { ...current2, agentDisplayNames: names });
   return names;
 }
@@ -5462,8 +5469,8 @@ function normalizeRoots(roots) {
   const unique = /* @__PURE__ */ new Map();
   for (const root of roots) {
     const resolved = path_default.resolve(root.trim());
-    const key = process.platform === "win32" ? resolved.toLowerCase() : resolved;
-    if (!unique.has(key)) unique.set(key, resolved);
+    const key2 = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+    if (!unique.has(key2)) unique.set(key2, resolved);
   }
   return [...unique.values()];
 }
@@ -6046,8 +6053,8 @@ function claudeTasksFromDocument(doc, now = Date.now()) {
     return [{ id, host: "Claude", name: cleanName(item.displayName, id), schedule, state, detail, lastRunAt, targets }];
   });
 }
-function tomlValue(text, key) {
-  const match = text.match(new RegExp(`^${key} = "((?:\\\\.|[^"\\\\])*)"`, "m"));
+function tomlValue(text, key2) {
+  const match = text.match(new RegExp(`^${key2} = "((?:\\\\.|[^"\\\\])*)"`, "m"));
   if (!match) return "";
   try {
     return JSON.parse(`"${match[1]}"`);
@@ -6075,15 +6082,15 @@ function assignSchedules(agents, tasks) {
   const byPath = /* @__PURE__ */ new Map();
   const byFolder = /* @__PURE__ */ new Map();
   for (const agent of agents) {
-    const key = schedulePathKey(agent.path);
-    if (!key) continue;
-    byPath.set(key, agent);
-    const folder3 = path_default.basename(key).toLowerCase();
+    const key2 = schedulePathKey(agent.path);
+    if (!key2) continue;
+    byPath.set(key2, agent);
+    const folder3 = path_default.basename(key2).toLowerCase();
     const list = byFolder.get(folder3) || [];
     list.push(agent);
     byFolder.set(folder3, list);
   }
-  const assigned = new Map([...byPath.keys()].map((key) => [key, []]));
+  const assigned = new Map([...byPath.keys()].map((key2) => [key2, []]));
   for (const task of tasks) {
     const targets = [...new Set((task.targets || []).map(normalizeSchedulePath).filter(Boolean))];
     const matched = /* @__PURE__ */ new Set();
@@ -6463,18 +6470,18 @@ Un accord déjà pris en compte dans les journaux ne se journalise pas une secon
 }
 function createDecisionDelivery({ terminals, getProvider, preview = previewDecision }) {
   const pending = /* @__PURE__ */ new Set(), launched = /* @__PURE__ */ new Map();
-  async function prepare(agent, key, revision) {
-    const decision = await preview(agent.path, key, revision);
+  async function prepare(agent, key2, revision) {
+    const decision = await preview(agent.path, key2, revision);
     if (!decision.existing) throw Error("Enregistrez votre accord avant de le transmettre.");
-    return { receipt: decision.existing, question: decision.title, message: decisionMessage(decision.existing), directory: agent.path, decisionKey: key, revision };
+    return { receipt: decision.existing, question: decision.title, message: decisionMessage(decision.existing), directory: agent.path, decisionKey: key2, revision };
   }
   return {
     prepare,
-    async transmit(agent, key, revision) {
+    async transmit(agent, key2, revision) {
       if (pending.has(agent.path)) throw Error("Une transmission est déjà en cours pour cet agent.");
       pending.add(agent.path);
       try {
-        const delivery = await prepare(agent, key, revision);
+        const delivery = await prepare(agent, key2, revision);
         const launchKey = `${agent.path}\0${delivery.receipt.id}`;
         const previous = launched.get(launchKey);
         if (previous) {
@@ -6518,10 +6525,10 @@ function explicitOptions(value = "") {
   if (options.some((o) => !o || /<[^>]*>/.test(o.label)) || new Set(options.map((o) => o.code)).size !== options.length) return [];
   return options;
 }
-async function prepareDecisionReply(agent, key, revision) {
-  const item = await currentDecision(agent.path, key, revision);
+async function prepareDecisionReply(agent, key2, revision) {
+  const item = await currentDecision(agent.path, key2, revision);
   if (!item.decisionIdentified) throw Error("Décision mal identifiée : consulter la source avant de répondre.");
-  if ((await readReceipts(agent.path)).some((r) => r.decisionKey === key)) throw Error("Un accord est déjà enregistré. Utilisez sa transmission ; une autre option nécessite une correction explicite auprès de l’agent.");
+  if ((await readReceipts(agent.path)).some((r) => r.decisionKey === key2)) throw Error("Un accord est déjà enregistré. Utilisez sa transmission ; une autre option nécessite une correction explicite auprès de l’agent.");
   const text = await readFile(path_default.join(agent.path, "ai-memory", item.file), "utf8");
   if (fingerprint(text) !== revision) throw Error("La source a changé. Actualisez.");
   const row = tables(text).find((r) => r.line === item.line);
@@ -6529,7 +6536,7 @@ async function prepareDecisionReply(agent, key, revision) {
   const options = explicitOptions(row?.values.Options || "").map((o) => ({ ...o, reply: `${prefix}, je choisis l’option ${o.code} : ${o.label}` }));
   const recommendationReply = item.recommendation && !item.acceptanceReason ? `${prefix}, j’accepte la recommandation suivante : ${item.recommendation}` : "";
   const message = recommendationReply || `${prefix}, voici ma réponse : `;
-  return { directory: agent.path, decisionKey: key, revision, question: item.title, source: `${item.file} · point ${item.sourceId}`, recommendationReply, options, message };
+  return { directory: agent.path, decisionKey: key2, revision, question: item.title, source: `${item.file} · point ${item.sourceId}`, recommendationReply, options, message };
 }
 function validateReplyText(text) {
   if (typeof text !== "string" || !text.trim() || text.length > 8e3 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text)) throw Error("Réponse vide, trop longue (8 000 caractères maximum) ou contenant des caractères de contrôle.");
@@ -6825,6 +6832,92 @@ async function instructionsText(agentDir, kind, fallbackName) {
   throw Error("Copie non reconnue.");
 }
 
+// ../agent-delete.mjs
+init_globals();
+init_fs_promises();
+init_crypto();
+init_path();
+var TTL = 3 * 60 * 1e3;
+var key = (value) => path_default.resolve(value).replace(/[\\/]+$/, "").toLowerCase();
+var inside = (root, target) => {
+  const r = path_default.relative(path_default.resolve(root), path_default.resolve(target));
+  return !!r && !r.startsWith("..") && !path_default.isAbsolute(r);
+};
+async function checkDeletable(agent, roots) {
+  if (!agent?.path || !path_default.isAbsolute(agent.path)) throw Error("Compagnon hors du périmètre parcouru. Actualisez.");
+  if (roots.some((root) => key(root) === key(agent.path))) throw Error("Ce dossier est un dossier parcouru par AIOS : il ne peut pas être supprimé d’ici.");
+  if (!roots.some((root) => inside(root, agent.path))) throw Error("Ce compagnon n’est pas dans un dossier parcouru par AIOS.");
+  const info = await lstat(agent.path);
+  if (!info.isDirectory() || info.isSymbolicLink()) throw Error("Le dossier du compagnon est un lien ou n’est pas un dossier : suppression refusée.");
+  const memory = await lstat(path_default.join(agent.path, "ai-memory")).catch(() => null);
+  if (!memory?.isDirectory() || memory.isSymbolicLink()) throw Error("Le dossier ne contient pas de mémoire ai-memory : ce n’est pas un compagnon, suppression refusée.");
+  for (const entry of await readdir(agent.path, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === "ai-memory") continue;
+    const nested = await lstat(path_default.join(agent.path, entry.name, "ai-memory")).catch(() => null);
+    if (nested?.isDirectory()) throw Error(`Le dossier contient un autre compagnon (${entry.name}) : déplacez-le d’abord.`);
+  }
+}
+function teamReferences(agent, agents) {
+  const folder3 = path_default.basename(agent.path).toLowerCase(), refs = [];
+  for (const other of agents) {
+    if (key(other.path) === key(agent.path)) continue;
+    for (const file of ["equipe.md", "paire.md"]) {
+      const text = other.texts?.[file] || "";
+      if (text.toLowerCase().includes(folder3)) refs.push({ name: other.name, path: other.path, file });
+    }
+  }
+  return refs;
+}
+function createAgentDeletion({ trash, findRunning, now = () => Date.now() }) {
+  const pending = /* @__PURE__ */ new Map();
+  return {
+    async prepare(agent, roots, agents) {
+      await checkDeletable(agent, roots);
+      if (findRunning(agent.path)) throw Error("Un terminal est ouvert pour ce compagnon. Arrêtez-le avant de le supprimer.");
+      for (const [token2, entry] of pending) if (entry.expires < now() || key(entry.path) === key(agent.path)) pending.delete(token2);
+      const token = randomUUID(), code = String(randomInt(0, 1e4)).padStart(4, "0");
+      pending.set(token, { path: agent.path, code, expires: now() + TTL });
+      return { token, code, folder: path_default.basename(agent.path), path: agent.path, references: teamReferences(agent, agents) };
+    },
+    async confirm(agent, roots, token, typedFolder, typedCode) {
+      const entry = pending.get(token);
+      pending.delete(token);
+      if (!entry || entry.expires < now()) throw Error("Le code a expiré. Recommencez la suppression.");
+      if (key(entry.path) !== key(agent.path)) throw Error("Ce code ne correspond pas à ce compagnon. Recommencez la suppression.");
+      if (String(typedFolder || "").trim() !== path_default.basename(agent.path)) throw Error("Le nom du dossier recopié ne correspond pas. Rien n’a été supprimé.");
+      if (String(typedCode || "").trim() !== entry.code) throw Error("Le code recopié ne correspond pas. Rien n’a été supprimé.");
+      await checkDeletable(agent, roots);
+      if (findRunning(agent.path)) throw Error("Un terminal est ouvert pour ce compagnon. Arrêtez-le avant de le supprimer.");
+      await trash(agent.path);
+      if (await lstat(agent.path).catch(() => null)) throw Error("Le dossier est toujours là : la corbeille a refusé. Rien d’autre n’a été modifié.");
+      return { folder: path_default.basename(agent.path), path: agent.path };
+    }
+  };
+}
+
+// src/trash.js
+init_globals();
+init_path();
+init_host();
+var run4 = promisify(execFile);
+async function moveToTrash(target) {
+  if (host.platform === "win32") {
+    const shell2 = path_default.join(host.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const script2 = "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($env:AIOS_TRASH_PATH, 'AllDialogs', 'SendToRecycleBin')";
+    try {
+      await run4(shell2, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script2], { env: { ...host.env, AIOS_TRASH_PATH: target }, timeout: 12e4 });
+    } catch (e) {
+      throw Error(/Cancel|annul/i.test(`${e.stderr}`) ? "Suppression annulée dans la fenêtre de Windows." : `Mise à la corbeille impossible : ${(e.stderr || e.message).trim().split(/\r?\n/)[0]}`);
+    }
+    return;
+  }
+  if (host.platform === "darwin") {
+    await run4("/usr/bin/osascript", ["-e", "on run argv", "-e", 'tell application "Finder" to delete (POSIX file (item 1 of argv) as alias)', "-e", "end run", target], { timeout: 6e4 });
+    return;
+  }
+  throw Error("La corbeille n’est pas prise en charge sur ce système.");
+}
+
 // src/backend.mjs
 init_host();
 
@@ -6833,7 +6926,7 @@ init_globals();
 init_path();
 init_fs_promises();
 init_host();
-var run4 = promisify(execFile);
+var run5 = promisify(execFile);
 var MARK = "\n__AIOS_HTTP_STATUS__";
 var curlExecutable = () => host.platform === "win32" ? path_default.join(host.env.SystemRoot || "C:\\Windows", "System32", "curl.exe") : "/usr/bin/curl";
 async function curlFetch(url, { headers = {} } = {}) {
@@ -6843,7 +6936,7 @@ async function curlFetch(url, { headers = {} } = {}) {
   args.push(url);
   let stdout;
   try {
-    ({ stdout } = await run4(curlExecutable(), args, { timeout: 2e4, maxBuffer: 2e7 }));
+    ({ stdout } = await run5(curlExecutable(), args, { timeout: 2e4, maxBuffer: 2e7 }));
   } catch (e) {
     const error = Error(e.code === "ETIMEDOUT" ? "GitHub ne répond pas dans le délai prévu." : `curl : ${(e.stderr || e.message).trim()}`);
     error.name = e.code === "ETIMEDOUT" ? "TimeoutError" : "Error";
@@ -6861,13 +6954,13 @@ async function downloadTemplate(version, install) {
     const archive = path_default.join(work, "gabarit.tar.gz");
     let status;
     try {
-      const { stdout } = await run4(curlExecutable(), ["-sS", "-L", "--max-time", "60", "-o", archive, "-w", "%{http_code}", `https://codeload.github.com/webdigit/compagnon/tar.gz/refs/tags/v${tag}`], { timeout: 7e4 });
+      const { stdout } = await run5(curlExecutable(), ["-sS", "-L", "--max-time", "60", "-o", archive, "-w", "%{http_code}", `https://codeload.github.com/webdigit/compagnon/tar.gz/refs/tags/v${tag}`], { timeout: 7e4 });
       status = Number(stdout.trim());
     } catch (e) {
       throw Error(e.code === "ETIMEDOUT" ? "Le gabarit ne répond pas dans le délai prévu." : `Téléchargement impossible : ${(e.stderr || e.message).trim()}`);
     }
     if (status !== 200) throw Error(status === 404 ? `La version ${tag} du gabarit n’est pas publiée.` : `Gabarit inaccessible : HTTP ${status}`);
-    await run4(tarExecutable(), ["-xzf", archive, "-C", work], { timeout: 6e4 });
+    await run5(tarExecutable(), ["-xzf", archive, "-C", work], { timeout: 6e4 });
     const folders = (await readdir(work, { withFileTypes: true })).filter((entry) => entry.isDirectory());
     if (folders.length !== 1) throw Error("Archive du gabarit inattendue.");
     await install(path_default.join(work, folders[0].name));
@@ -6881,7 +6974,7 @@ async function downloadTemplate(version, install) {
 // src/posix.js
 init_globals();
 init_host();
-var run5 = promisify(execFile);
+var run6 = promisify(execFile);
 var shell = () => host.env.SHELL && host.env.SHELL.startsWith("/") ? host.env.SHELL : host.platform === "darwin" ? "/bin/zsh" : "/bin/bash";
 async function posixCommand({ agent, prompt, provider }) {
   const script2 = prompt ? 'cd "$AIOS_AGENT_DIRECTORY" && exec "$AIOS_CLI" "$AIOS_PROMPT"' : 'cd "$AIOS_AGENT_DIRECTORY" && exec "$AIOS_CLI"';
@@ -6898,7 +6991,7 @@ function posixToolDetector() {
     cached = await Promise.all(cliDefinitions.map(async (tool) => {
       if (!tool.supported) return { ...tool, detected: false, available: false, executable: null, reason: "Intégration pas encore développée." };
       try {
-        const { stdout } = await run5(shell(), ["-l", "-c", `command -v ${tool.id} && ${tool.id} --version`], { timeout: 8e3, env: host.env });
+        const { stdout } = await run6(shell(), ["-l", "-c", `command -v ${tool.id} && ${tool.id} --version`], { timeout: 8e3, env: host.env });
         const [executable, version = ""] = stdout.trim().split(/\r?\n/);
         const recognized = tool.id === "codex" ? /^codex-cli\s+\d/i.test(version) : /Claude Code/i.test(version) && /\d/.test(version);
         return { ...tool, detected: true, available: recognized, executable, version: version.slice(0, 150), ...recognized ? {} : { reason: "La réponse --version n’identifie pas un CLI compatible." } };
@@ -6915,7 +7008,7 @@ function posixToolDetector() {
 init_globals();
 init_fs_promises();
 init_host();
-var run6 = promisify(execFile);
+var run7 = promisify(execFile);
 var script = "const {DatabaseSync}=require('node:sqlite');const [f,...ids]=process.argv.slice(1);const db=new DatabaseSync(f,{readOnly:true,timeout:1500});const s=db.prepare('SELECT cwd FROM threads WHERE id = ?');const out={};for(const id of ids){const r=s.get(id);if(typeof r?.cwd==='string')out[id]=r.cwd}db.close();process.stdout.write(JSON.stringify(out))";
 async function codexThreadCwds(stateFile, ids) {
   const wanted = [...new Set(ids)].filter((id) => /^[0-9A-Za-z-]{8,80}$/.test(id));
@@ -6936,7 +7029,7 @@ async function codexThreadCwds(stateFile, ids) {
   for (const [program, args, parse4] of attempts) {
     for (const executable of await candidates(program)) {
       try {
-        const { stdout } = await run6(executable, args, { timeout: 8e3, env: host.env });
+        const { stdout } = await run7(executable, args, { timeout: 8e3, env: host.env });
         return new Map(Object.entries(parse4(stdout)).filter(([, cwd2]) => typeof cwd2 === "string"));
       } catch {
       }
@@ -7005,6 +7098,7 @@ async function createBackend({ copyText }) {
     if (!agent) throw Error("Agent hors du périmètre parcouru.");
     return agent;
   };
+  const deletion = createAgentDeletion({ trash: moveToTrash, findRunning: (directory) => terminals.findRunning(directory) });
   const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor });
   const schedules = () => loadScheduleSources(scheduleLocations(host.env, host.homedir), { openThreads: codexThreadCwds });
   const proposal = (kind, prepare, refName, previewFirst) => async (action, directory, reference, revision) => {
@@ -7110,6 +7204,14 @@ async function createBackend({ copyText }) {
       pending = null;
       return { name: agent.name, folderName: agent.folderName };
     }),
+    // Suppression d'un compagnon : code à recopier, puis corbeille du système (voir agent-delete.mjs).
+    prepareAgentDeletion: (directory) => result(async () => deletion.prepare(agentFor(directory), [...roots], [...knownAgents.values()])),
+    deleteAgent: (directory, token, folder3, code) => serial(async () => {
+      const agent = agentFor(directory), done = await deletion.confirm(agent, [...roots], token, folder3, code);
+      knownAgents.delete(path_default.resolve(agent.path).toLowerCase());
+      pending = null;
+      return done;
+    }),
     openClaude: (directory) => openClaude(directory),
     startNewCompanion: (directory, version) => openClaude(directory, "create", version),
     updateCompanion: (directory) => openClaude(directory, "update"),
@@ -7141,15 +7243,15 @@ async function createBackend({ copyText }) {
       }
     },
     setPilotMaintenance: (pilot, members, status) => result(async () => setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, agentFor(pilot).path, (members || []).map((d) => agentFor(d).path), status)),
-    previewDecision: (directory, key, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key, revision) })),
-    acceptDecision: (directory, key, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key, revision) })),
-    previewDecisionTransmission: (directory, key, revision) => result(async () => {
-      const agent = agentFor(directory), decision = await previewDecision(agent.path, key, revision);
+    previewDecision: (directory, key2, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key2, revision) })),
+    acceptDecision: (directory, key2, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key2, revision) })),
+    previewDecisionTransmission: (directory, key2, revision) => result(async () => {
+      const agent = agentFor(directory), decision = await previewDecision(agent.path, key2, revision);
       return { decision: { ...decision, message: decisionMessage(decision.existing, decision), terminalSession: terminals.findRunning(agent.path) } };
     }),
     transmitDecisions: (directory, items) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: "decisions", ref: { items } }) })),
-    transmitDecision: (directory, key, revision) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: "decision", ref: { key, revision } }) })),
-    prepareDecisionReply: (directory, key, revision) => result(async () => ({ reply: await transmissions.deliver({ agent: agentFor(directory), kind: "reply", ref: { key, revision } }) })),
+    transmitDecision: (directory, key2, revision) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: "decision", ref: { key: key2, revision } }) })),
+    prepareDecisionReply: (directory, key2, revision) => result(async () => ({ reply: await transmissions.deliver({ agent: agentFor(directory), kind: "reply", ref: { key: key2, revision } }) })),
     sendTransmission: (kind, sessionId, directory, ref) => result(async () => {
       const agent = kind === "closure" ? null : agentFor(directory);
       const sent = await transmissions.send({ kind, sessionId, agent, ref: ref && typeof ref === "object" ? ref : {} });
