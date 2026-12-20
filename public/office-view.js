@@ -47,6 +47,8 @@
   const SICK_X = [16.8, 18.0], SICK_Y = [9.6, 11.2, 12.8], CARE_END = [21.8, 14.4];
   const sickSpot = k => k < 6 ? [SICK_X[k % 2] + 0.35, SICK_Y[Math.floor(k / 2)]] : [16.6 + ((k - 6) % 4) * 1.4, 14.9 + Math.floor((k - 6) / 4) * 1.2];
   const CARE = [20.75, 10.05], DOCTOR = [21.6, 8.65];
+  // La porte de l'infirmerie, dans la cloison basse qui la sépare du plateau.
+  const INF_DOOR = [8.4, 9.2];
   // Places 11 et 12 : de part et d'autre du baby-foot, côté poignées, réservées aux joueurs.
   const FOOS = [11, 12];
   // Places 0 et 1 : le bout du canapé, à côté de la télé, réservé aux deux joueurs de la console.
@@ -74,6 +76,98 @@
     for (let k = 0; spots.length < 60; k++) spots.push([10.9 + (k % 5) * 1.0, 5.2 + Math.floor(k / 5) * 0.9 + (k % 2) * 0.3]);
     return spots;
   };
+
+  // Les déplacements suivent un chemin : une grille au dixième de case, où meubles et parois sont
+  // bloqués (avec une marge pour le corps), une recherche A*, puis des lignes droites tant que la vue
+  // est dégagée. On entre dans le bureau du pilote par sa porte, dans la salle d'attente par la porte du
+  // pilote, à l'infirmerie par la porte de la cloison basse. Une place assise (chaise, canapé, banc, lit,
+  // pouf) est dans son meuble : on la rejoint depuis la case libre la plus proche.
+  const STEP = 0.1;
+  function obstacles(D, count, coffins) {
+    const L = D - 11, list = [];
+    const r = (g0, y0, g1, y1, c = 0.3) => list.push([g0 - c, y0 - c, g1 + c, y1 + c]);
+    const wallX = (gx, a, b) => r(gx - 0.02, a, gx + 0.02, b, 0.15), wallY = (gy, a, b) => r(a, gy - 0.02, b, gy + 0.02, 0.15);
+    for (let i = 0; i < count; i++) { const [gx, gy] = deskOf(i), [sx, sy] = seatOf(i); r(gx, gy, gx + 2, gy + 1); r(sx - 0.32, sy - 0.32, sx + 0.32, sy + 0.32, 0.15); }
+    r(9.6, 0.4, 10.2, 1.0, 0.15); r(0.35, 0.35, 1.05, 1.05, 0.15); r(9.87, 8.67 + L, 10.53, 9.33 + L, 0.15); r(0, 7.2, 0.7, 10.4, 0.2);
+    // Bureau du pilote : paroi latérale, vitre avant (la porte est entre les deux), étagère, bureau.
+    wallX(11, 0, 4); wallY(4, 12.3, 16); r(11.6, 0, 15.6, 0.35, 0.15); r(12.4, 1.65, 14.9, 2.5, 0.25);
+    r(15.0, 4.6, 16.0, 6.0, 0.25);
+    // La cloison du plateau : porte du pilote vers la salle d'attente, porte de l'infirmerie.
+    wallX(16, 0, 1.6); wallX(16, 2.8, INF_DOOR[0]); wallX(16, INF_DOOR[1], CARE_END[1]);
+    r(16.28, 0.28, 16.92, 0.92, 0.15);
+    for (const g of WAIT_X) r(g - 0.2, 0.4, g + 0.32, 8.0, 0.12);
+    wallY(WAIT_END[1], 16, WAIT_END[0]);
+    for (const g of SICK_X) r(g - 0.2, 9.0, g + 0.32, 13.6, 0.12);
+    wallX(19.2, WAIT_END[1], 10.9); wallX(19.2, 12.1, CARE_END[1]); r(19.9, 9.0, 21.5, 10.7, 0.15); r(20.2, 13.3, 21.5, 14.1, 0.2);
+    // Le coin détente : baby-foot, poufs, canapé, table basse, télé.
+    r(11.0, 4.75, 13.0, 5.75); for (const [x, y] of FATBOYS) r(x - 0.4, y - 0.3, x + 0.4, y + 0.3, 0.1);
+    r(11.3, 6.75 + L, 15.1, 7.9 + L, 0.2); r(12, 9 + L, 14.4, 9.8 + L, 0.2); r(10.7, 7.5 + L, 11.05, 9.8 + L, 0.2);
+    for (const { gx, gy } of coffins) r(gx - 0.3, gy - 0.2, gx + 2.2, gy + 1.0, 0.15);
+    return list;
+  }
+  function grid() {
+    const D = depthFor(rowsFor(scene.count)), coffins = [...(scene.farewells?.values() || [])];
+    const key = `${scene.count}|${coffins.map(c => `${c.gx},${c.gy}`).join(';')}`;
+    if (scene.grid?.key === key) return scene.grid;
+    const W = Math.ceil(CARE_END[0] / STEP), H = Math.ceil(Math.max(D, CARE_END[1]) / STEP), blocked = new Uint8Array(W * H), list = obstacles(D, scene.count, coffins);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const gx = (i + 0.5) * STEP, gy = (j + 0.5) * STEP;
+      const inside = gx > 0.1 && gy > 0.1 && (gx < 16 ? gy < D - 0.1 : gx < CARE_END[0] - 0.1 && gy < CARE_END[1] - 0.1);
+      blocked[j * W + i] = !inside || list.some(([a, b, c, d]) => gx > a && gx < c && gy > b && gy < d) ? 1 : 0;
+    }
+    return (scene.grid = { key, W, H, blocked });
+  }
+  const cellOf = (g, [gx, gy]) => { const i = Math.floor(gx / STEP), j = Math.floor(gy / STEP); return i >= 0 && j >= 0 && i < g.W && j < g.H ? j * g.W + i : -1; };
+  const isFree = (g, q) => { const c = cellOf(g, q); return c >= 0 && !g.blocked[c]; };
+  const centre = (g, c) => [(c % g.W + 0.5) * STEP, (Math.floor(c / g.W) + 0.5) * STEP];
+  function nearestFree(g, q) {
+    if (isFree(g, q)) return cellOf(g, q);
+    const i0 = Math.floor(q[0] / STEP), j0 = Math.floor(q[1] / STEP);
+    let best = -1, bd = Infinity;
+    for (let j = j0 - 30; j <= j0 + 30; j++) for (let i = i0 - 30; i <= i0 + 30; i++) {
+      if (i < 0 || j < 0 || i >= g.W || j >= g.H || g.blocked[j * g.W + i]) continue;
+      const d = (i - i0) ** 2 + (j - j0) ** 2; if (d < bd) { bd = d; best = j * g.W + i; }
+    }
+    return best;
+  }
+  function astar(g, s, t) {
+    const { W, blocked } = g, N = blocked.length, cost = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+    const tx = t % W, ty = Math.floor(t / W), h = c => { const dx = Math.abs(c % W - tx), dy = Math.abs(Math.floor(c / W) - ty); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
+    const heap = [], push = (f, c) => { heap.push([f, c]); let k = heap.length - 1; while (k) { const u = (k - 1) >> 1; if (heap[u][0] <= heap[k][0]) break; [heap[u], heap[k]] = [heap[k], heap[u]]; k = u; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const a = 2 * k + 1, b = a + 1; let m = k; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    cost[s] = 0; push(h(s), s);
+    while (heap.length) {
+      const [, c] = pop(); if (done[c]) continue; done[c] = 1;
+      if (c === t) { const out = [c]; for (let k = c; from[k] >= 0; k = from[k]) out.push(from[k]); return out.reverse(); }
+      const x = c % W;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        if ((x === 0 && dx < 0) || (x === W - 1 && dx > 0)) continue;
+        const n = c + dy * W + dx; if (n < 0 || n >= N || blocked[n]) continue;
+        // En diagonale, pas d'angle rogné : les deux cases voisines doivent être libres.
+        if (dx && dy && (blocked[c + dx] || blocked[c + dy * W])) continue;
+        const v = cost[c] + (dx && dy ? 1.414 : 1);
+        if (v < cost[n]) { cost[n] = v; from[n] = c; push(v + h(n), n); }
+      }
+    }
+    return null;
+  }
+  const clear = (g, a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (STEP / 2)); for (let k = 1; k < n; k++) if (!isFree(g, [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n])) return false; return true; };
+  function route(a, b) {
+    const g = grid(), s = nearestFree(g, a), t = nearestFree(g, b);
+    const cells = s >= 0 && t >= 0 ? astar(g, s, t) : null;
+    if (!cells) return [a, b];
+    const chain = cells.map(c => centre(g, c));
+    if (isFree(g, a)) chain[0] = a; else chain.unshift(a);
+    if (isFree(g, b)) chain[chain.length - 1] = b; else chain.push(b);
+    // Lignes droites tant que la vue est dégagée. Le premier et le dernier pas (se lever d'un siège,
+    // s'y asseoir) restent tels quels.
+    const n = chain.length - 1, hi = isFree(g, b) ? n : n - 1, out = [chain[0]];
+    let k = 0;
+    if (!isFree(g, a)) { out.push(chain[1]); k = 1; }
+    while (k < hi) { let m = hi; while (m > k + 1 && !clear(g, chain[k], chain[m])) m--; out.push(chain[m]); k = m; }
+    if (hi < n) out.push(chain[n]);
+    return out;
+  }
 
   function plant(gx, gy, s = 1) {
     const [x, y] = p(gx, gy, 22 * s);
@@ -159,8 +253,8 @@
     // La vitre entre le bureau du pilote et la salle d'attente, ouverte d'une porte au milieu.
     const glass = 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"';
     s += panelGx(16, 0, 1.6, 0, 112, 'rgba(223,189,128,.05)', glass) + panelGx(16, 2.8, 4, 0, 112, 'rgba(223,189,128,.05)', glass);
-    // Côté plateau, une cloison basse ferme la salle jusqu'à l'avant.
-    s += panelGx(16, 4, Y1, 0, 40, 'rgba(223,189,128,.05)', glass);
+    // Côté plateau, une cloison basse ferme la salle jusqu'à l'avant, ouverte d'une porte sur l'infirmerie.
+    s += panelGx(16, 4, INF_DOOR[0], 0, 40, 'rgba(223,189,128,.05)', glass) + panelGx(16, INF_DOOR[1], Y1, 0, 40, 'rgba(223,189,128,.05)', glass);
     s += line(p(16, 1.6, 112), p(16, 2.8, 112), '#dfbd80', 1.5, 'stroke-opacity=".6"');
     return s;
   }
@@ -248,7 +342,7 @@
   // plan, pour masquer les compagnons qui attendent derrière. Ceux de l'infirmerie passent devant.
   function infirmaryWall() {
     const Y0 = WAIT_END[1];
-    let s = panelGy(Y0, 17.4, WAIT_END[0], 0, 40, 'rgba(31,36,43,.92)', 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"');
+    let s = panelGy(Y0, 16, WAIT_END[0], 0, 40, 'rgba(31,36,43,.92)', 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"');
     // La croix, sur un panneau posé sur la cloison du fond, au-dessus de la porte de la salle de soins.
     s += line(p(19.6, Y0, 40), p(19.6, Y0, 64), '#30363e', 2) + line(p(20.4, Y0, 40), p(20.4, Y0, 64), '#30363e', 2);
     s += panelGy(Y0 + 0.02, 19.45, 20.55, 62, 104, '#2a2f36', 'stroke="#e07a6f" stroke-opacity=".7" stroke-width="1.5"');
@@ -326,7 +420,7 @@
   const svg = (w, h, vb, cls) => { const n = document.createElementNS(NS, 'svg'); n.setAttribute('width', w); n.setAttribute('height', h); n.setAttribute('viewBox', vb); n.setAttribute('aria-hidden', 'true'); n.setAttribute('class', cls); return n; };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
-  const scene = { root: null, count: -1, players: [], gamers: [], visitor: '', seats: new Map(), patient: '', sickSeats: new Map(), figures: new Map(), spots: new Map(), walking: new Map(), talking: new Map(), timers: [] };
+  const scene = { root: null, count: -1, players: [], gamers: [], visitor: '', seats: new Map(), patient: '', sickSeats: new Map(), figures: new Map(), spots: new Map(), walking: new Map(), moving: new Map(), talking: new Map(), timers: [] };
 
   function build(container) {
     const root = node('div', 'office-root');
@@ -370,9 +464,12 @@
     scene.cam.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${z.toFixed(3)})`;
   }
 
+  // Profondeur d'un compagnon : selon sa case, mais derrière la vitre dans le bureau du pilote, derrière
+  // la cloison de l'infirmerie en salle d'attente, devant elle à l'infirmerie.
+  const zAt = (gx, gy) => { const z = Math.round((gx + gy) * 10); return gx > 16 ? (gy > WAIT_END[1] ? z + 100 : Math.min(z, 285)) : gx > 11 && gy < 4 ? Math.min(z, 150) : z; };
   function place(el, gx, gy) {
     const [x, y] = p(gx, gy);
-    el.style.left = `${Math.round(x - 35)}px`; el.style.top = `${Math.round(y - 114)}px`; el.style.zIndex = Math.round((gx + gy) * 10);
+    el.style.left = `${Math.round(x - 35)}px`; el.style.top = `${Math.round(y - 114)}px`; el.style.zIndex = zAt(gx, gy);
   }
 
   function freeSpot(model, except) {
@@ -384,10 +481,35 @@
     return free;
   }
 
-  function walk(key) {
+  // Aller à une place : le compagnon marche le long du chemin, à pas réguliers (7 s au plus). Sans
+  // position connue (premier affichage, pièce redessinée) ou quand le système demande moins
+  // d'animations, il y est tout de suite.
+  const setAt = (el, gx, gy) => { el._at = [gx, gy]; place(el, gx, gy); };
+  function go(el, key, gx, gy) {
+    if (el._goal && el._goal[0] === gx && el._goal[1] === gy) { if (!scene.moving.has(el)) place(el, gx, gy); return; }
+    el._goal = [gx, gy];
+    if (!el._at || reduced()) { scene.moving.delete(el); scene.walking.delete(key); setAt(el, gx, gy); return; }
+    const pts = route(el._at, [gx, gy]), cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+    const total = cum[cum.length - 1];
+    if (total < 0.05) { scene.moving.delete(el); scene.walking.delete(key); setAt(el, gx, gy); return; }
+    scene.moving.set(el, { key, pts, cum, total, t0: performance.now(), dur: Math.min(7000, Math.max(600, total / 2.6 * 1000)) });
     scene.walking.set(key, true);
-    const t = setTimeout(() => { scene.walking.delete(key); draw(scene.model); }, reduced() ? 0 : 1900);
-    scene.timers.push(t);
+    if (!scene.raf) scene.raf = requestAnimationFrame(stride);
+  }
+  function stride(now) {
+    scene.raf = 0;
+    let arrived = false;
+    for (const [el, m] of scene.moving) {
+      if (!el.isConnected) { scene.moving.delete(el); scene.walking.delete(m.key); continue; }
+      const d = Math.min(1, (now - m.t0) / m.dur) * m.total;
+      let k = 1; while (k < m.cum.length - 1 && m.cum[k] < d) k++;
+      const a = m.pts[k - 1], b = m.pts[k], u = Math.min(1, (d - m.cum[k - 1]) / ((m.cum[k] - m.cum[k - 1]) || 1));
+      setAt(el, a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u);
+      if (d >= m.total) { scene.moving.delete(el); scene.walking.delete(m.key); arrived = true; }
+    }
+    if (arrived && scene.model) draw(scene.model);
+    if (scene.moving.size) scene.raf = requestAnimationFrame(stride);
   }
 
   // Pendant une cérémonie d'adieu, tout le monde se réunit autour du cercueil, sur la bande libre à
@@ -450,7 +572,7 @@
         tags.append(tag, talk, ask);
         const body = svg(60, 96, '0 0 60 96', 'office-body');
         el.append(tags, body); scene.people.append(el);
-        f = { el, tag, talk, ask, body, pose: '', where: '' };
+        f = { key: a.key, el, tag, talk, ask, body, pose: '' };
         scene.figures.set(a.key, f);
       }
       f.el.onclick = () => model.onOpen?.(a.key);
@@ -460,16 +582,9 @@
       f.el.setAttribute('aria-label', `${a.name}, ${LABELS[a.state]}. Voir ce qu’il attend`);
       if (a.state === 'rest') { if (!scene.spots.has(a.key)) scene.spots.set(a.key, freeSpot(model, a.key)[0]); }
       else scene.spots.delete(a.key);
-      const where = mourning ? `m${i}` : a.state === 'rest' ? `s${scene.spots.get(a.key)}` : a.state === 'dec' ? (a.key === visitor ? 'v' : `w${scene.seats.get(a.key)}`) : a.state === 'sick' ? (a.key === patient ? 'c' : `i${scene.sickSeats.get(a.key)}`) : `d${i}`;
-      if (f.where && f.where !== where && !reduced()) walk(a.key);
-      f.where = where;
       const mourn = mourning && mourners[(i + 1) % mourners.length].map((v, k) => v + (k ? 0.3 : 0.4) * Math.floor((i + 1) / mourners.length));
       const [gx, gy] = mourn ? mourn : a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : a.state === 'sick' ? (a.key === patient ? CARE : sickSpot(scene.sickSeats.get(a.key))) : seatOf(i);
-      place(f.el, gx, gy);
-      // Le visiteur est dans le bureau du pilote, derrière sa paroi vitrée.
-      if (where === 'v' && !mourn) f.el.style.zIndex = 150;
-      // L'infirmerie est devant la cloison qui la sépare de la salle d'attente du pilote.
-      if (a.state === 'sick' && !mourn) f.el.style.zIndex = Math.round((gx + gy) * 10) + 100;
+      go(f.el, a.key, gx, gy);
       // Le joueur du côté le plus proche nous tourne le dos : il regarde la table.
       const pose = scene.walking.has(a.key) ? 'walk' : mourn ? 'mourn' : gamers.includes(a.key) ? 'game' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? (a.key === patient ? 'lie' : 'sick') : a.state;
       if (pose + color !== f.pose) {
@@ -484,7 +599,7 @@
       const said = scene.talking.get(a.key);
       f.talk.textContent = said || '…'; f.talk.classList.toggle('is-quip', !!said);
       // Une réplique passe au-dessus des étiquettes voisines le temps de la lire.
-      if (said && !mourn && a.state === 'rest') f.el.style.zIndex = 900;
+      if (said && !mourn && a.state === 'rest' && !scene.moving.has(f.el)) f.el.style.zIndex = 900;
       f.talk.hidden = !!mourn || !(a.state === 'rest' && !players.includes(a.key) && !gamers.includes(a.key) && scene.talking.has(a.key));
       // Bureau vide (compagnon au salon, en salle d'attente ou à l'infirmerie) : lampe et écran éteints.
       for (const n of scene.bg.querySelectorAll(`[data-lamp="${i}"]`)) n.setAttribute('display', a.state === 'work' ? 'inline' : 'none');
@@ -496,8 +611,8 @@
       }
     });
     // Le pilote vient aussi, au premier rang, puis retourne à son bureau.
-    if (mourning) { place(scene.pilot, ...mourners[0]); scene.pilot.classList.add('office-mourning'); }
-    else { place(scene.pilot, 13.6, 0.95); scene.pilot.style.zIndex = 145; scene.pilot.classList.remove('office-mourning'); }
+    if (mourning) { go(scene.pilot, '', ...mourners[0]); scene.pilot.classList.add('office-mourning'); }
+    else { go(scene.pilot, '', 13.6, 0.95); scene.pilot.classList.remove('office-mourning'); }
     const ball = scene.foos.querySelector('.office-ball');
     if (ball) ball.setAttribute("display", !mourning && players.length === 2 && !players.some(k => scene.walking.has(k)) ? "inline" : "none");
     scene.tv.querySelector('.office-game')?.setAttribute('display', !mourning && gamers.length === 2 && !gamers.some(k => scene.walking.has(k)) ? 'inline' : 'none');
@@ -586,7 +701,7 @@
   }
 
   // Chaque adieu ne se joue qu'une fois, même si le Plateau se redessine pendant la cérémonie.
-  const FAREWELL_MS = 10000, GATHER_MS = 6500;
+  const FAREWELL_MS = 10000, GATHER_MS = 8000;
   function farewells(model) {
     scene.farewells ||= new Map(); scene.farewellsDone ||= new Set();
     for (const [key, f] of scene.farewells) if (!f.el.isConnected) scene.farewells.delete(key);
@@ -600,7 +715,7 @@
       el.style.zIndex = Math.round((gx + gy + 1) * 10);
       scene.people.append(el);
       const timer = setTimeout(() => { el.remove(); scene.farewells.delete(d.key); scene.farewellsDone.add(d.key); }, FAREWELL_MS);
-      scene.farewells.set(d.key, { el, timer });
+      scene.farewells.set(d.key, { el, timer, gx, gy });
       // Tous les compagnons viennent se recueillir, puis reprennent leur place.
       if (!scene.ceremony || Date.now() >= scene.ceremony.release) {
         scene.ceremony = { gx, gy, release: Date.now() + (reduced() ? 4000 : GATHER_MS) };
@@ -616,7 +731,8 @@
       scene.count = model.agents.length;
       scene.bg.innerHTML = background(scene.count); lastSky = '';
       { const L = depthFor(rowsFor(scene.count)) - 11; scene.tv.innerHTML = tvCorner(L); scene.tv.style.zIndex = tvZ(L); }
-      for (const f of scene.figures.values()) f.where = '';
+      // La pièce change de taille : chacun est posé à sa place, sans marcher.
+      for (const f of scene.figures.values()) { f.el._at = null; f.el._goal = null; scene.moving.delete(f.el); scene.walking.delete(f.key); }
       frame();
     }
     farewells(model);
