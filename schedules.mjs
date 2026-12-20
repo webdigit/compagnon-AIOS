@@ -1,3 +1,4 @@
+import { markBackgroundWork, attachSessionActivity } from './activity.mjs';
 import { readdir, readFile, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -15,6 +16,7 @@ export function scheduleLocations(env = process.env, home = os.homedir(), platfo
   return {
     claudeRoots: [path.join(appData, 'Claude', 'local-agent-mode-sessions'), path.join(appData, 'Claude', 'claude-code-sessions')],
     claudeFiles: [path.join(home, '.claude', 'scheduled_tasks.json')],
+    claudeProjects: path.join(home, '.claude', 'projects'),
     codexAutomations: path.join(home, '.codex', 'automations'),
     codexState: path.join(home, '.codex', 'state_5.sqlite')
   };
@@ -99,6 +101,7 @@ function present(task) {
     state: task.state,
     detail: task.detail || '',
     lastRun: task.lastRunAt ? formatWhen(task.lastRunAt) : '',
+    lastRunAt: task.lastRunAt || '',
     targets: task.targets
   };
 }
@@ -277,13 +280,15 @@ export async function loadScheduleSources(locations = scheduleLocations(), deps 
   catch { problems.push('Claude'); }
   try { tasks.push(...await readCodexTasks(locations.codexAutomations, locations.codexState, deps.openThreads || threadCwds)); }
   catch { problems.push('Codex'); }
-  return { tasks, error: problems.length ? `Lecture incomplète : ${problems.join(' et ')}.` : '' };
+  return { tasks, error: problems.length ? `Lecture incomplète : ${problems.join(' et ')}.` : '', sessionsDir: locations.claudeProjects || '' };
 }
 
 export async function withSchedules(data, load = loadScheduleSources) {
   try {
-    const { tasks, error } = await load();
+    const { tasks, error, sessionsDir } = await load();
     applySchedules(data, Array.isArray(tasks) ? tasks : [], typeof error === 'string' ? error : '');
+    await attachSessionActivity(data, sessionsDir);
   } catch { applySchedules(data, [], 'Lecture des tâches impossible.'); }
+  markBackgroundWork(data);
   return data;
 }

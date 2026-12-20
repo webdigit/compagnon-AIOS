@@ -311,7 +311,7 @@
     doctor.append(doctorTags, doctorSvg); people.append(doctor);
     cam.append(bg, people, pilot, fg, wall); stage.append(cam);
     const legend = node('div', 'office-legend');
-    for (const [cls, text] of [['work', 'Au travail : une session de terminal est ouverte'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour le soigner'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
+    for (const [cls, text] of [['work', 'Au travail : terminal ouvert, tâche qui vient de partir ou mémoire en cours d’écriture'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour le soigner'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
     root.append(stage, legend);
     container.replaceChildren(root);
     Object.assign(scene, { root, stage, cam, bg, people, pilot, doctor, count: -1, figures: new Map() });

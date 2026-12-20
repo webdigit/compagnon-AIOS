@@ -1,3 +1,4 @@
+import { memoryActivity } from './activity.mjs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { competencyDescription } from './competency-descriptions.mjs';
@@ -184,6 +185,7 @@ export async function discover(roots) {
       parsed.delegationProgress = await delegationProgress(dir);
       try { const { receipts, issues: bad } = await readPilotReceipts(dir); parsed.pilotMaintenance = pilotState(receipts, dir, 'maintenance'); parsed.pilotUpdate = pilotState(receipts, dir, 'update'); issues.push(...bad); }
       catch (e) { issues.push(`Reçus de maintenance : ${e.message}`); }
+      parsed.activityAt = await memoryActivity(dir, Object.values(metadata).map(m => m.modified));
       agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;
