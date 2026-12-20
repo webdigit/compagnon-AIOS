@@ -179,10 +179,12 @@
     for (let k = 0; k < 9; k++) { const g = 11.8 + k * 0.38; s += panelGy(0.36, g, g + 0.26, 84, 84 + 18 + (k * 5 % 7), BOOKS[(k * 3) % 8], 'opacity=".8"'); }
     s += panelGx(11, 0, 4, 0, 112, 'rgba(223,189,128,.06)', 'stroke="#dfbd80" stroke-opacity=".7" stroke-width="1.5"');
     s += textOn(p(12, 0, 132), 'DÉCISIONS', 11, '#dfbd80', 'office-title');
-    s += waitingRoom();
-    // Machine à café, puis le salon, toujours à l'avant de la pièce.
+    // Machine à café, contre la cloison basse de la salle d'attente : dessinée avant elle, pour que la
+    // cloison et la vitre passent devant.
     s += box(15.0, 4.6, 16.0, 6.0, 44, '#3b4149', '#24292f', '#2b3037') + box(15.25, 4.75, 15.75, 5.2, 74, '#121519', '#0D1117', '#1c2026', 44);
     const [lx, ly] = p(15.5, 5.2, 66); s += `<circle cx="${lx - 6}" cy="${ly}" r="2.5" fill="#c1d990" class="office-led"/>`;
+    s += waitingRoom();
+    // Puis le salon, toujours à l'avant de la pièce.
     s += poly([p(10.6, 6.4 + L), p(15.8, 6.4 + L), p(15.8, 10.6 + L), p(10.6, 10.6 + L)], '#1d211b');
     s += poly([p(11, 6.8 + L), p(15.4, 6.8 + L), p(15.4, 10.2 + L), p(11, 10.2 + L)], 'none', 'stroke="#c1d990" stroke-opacity=".25" stroke-dasharray="6 6"');
     s += box(11.3, 6.75 + L, 15.1, 7.05 + L, 44, '#3d4a5c', '#2e3846', '#354150') + box(11.3, 7.05 + L, 15.1, 7.9 + L, 18, '#46546a', '#334052', '#3b4859');
