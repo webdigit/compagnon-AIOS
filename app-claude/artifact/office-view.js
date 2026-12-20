@@ -256,9 +256,9 @@
     // La vitre entre le bureau du pilote et la salle d'attente, ouverte d'une porte au milieu.
     const glass = 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"';
     s += panelGx(16, 0, 1.6, 0, 112, 'rgba(223,189,128,.05)', glass) + panelGx(16, 2.8, 4, 0, 112, 'rgba(223,189,128,.05)', glass);
-    // Côté plateau, une cloison basse ferme la salle jusqu'à l'avant, ouverte d'une porte sur l'infirmerie.
-    s += panelGx(16, 4, INF_DOOR[0], 0, 40, 'rgba(223,189,128,.05)', glass) + panelGx(16, INF_DOOR[1], Y1, 0, 40, 'rgba(223,189,128,.05)', glass);
-    s += line(p(16, 1.6, 112), p(16, 2.8, 112), '#dfbd80', 1.5, 'stroke-opacity=".6"');
+    // Côté plateau, une paroi vitrée ferme la salle jusqu'à l'avant, ouverte d'une porte sur l'infirmerie.
+    s += panelGx(16, 4, INF_DOOR[0], 0, 112, 'rgba(223,189,128,.05)', glass) + panelGx(16, INF_DOOR[1], Y1, 0, 112, 'rgba(223,189,128,.05)', glass);
+    s += line(p(16, 1.6, 112), p(16, 2.8, 112), '#dfbd80', 1.5, 'stroke-opacity=".6"') + line(p(16, INF_DOOR[0], 112), p(16, INF_DOOR[1], 112), '#dfbd80', 1.5, 'stroke-opacity=".6"');
     return s;
   }
   function background(count) {
@@ -345,9 +345,13 @@
   // plan, pour masquer les compagnons qui attendent derrière. Ceux de l'infirmerie passent devant.
   function infirmaryWall() {
     const Y0 = WAIT_END[1];
-    let s = panelGy(Y0, 16, WAIT_END[0], 0, 40, 'rgba(31,36,43,.92)', 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"');
-    // La croix, sur un panneau posé sur la cloison du fond, au-dessus de la porte de la salle de soins.
-    s += line(p(19.6, Y0, 40), p(19.6, Y0, 64), '#30363e', 2) + line(p(20.4, Y0, 40), p(20.4, Y0, 64), '#30363e', 2);
+    // Vitrée, à la hauteur de la paroi du bureau du pilote.
+    let s = panelGy(Y0, 16, WAIT_END[0], 0, 112, 'rgba(31,36,43,.45)', 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"');
+    // Des stores baissés sur toute la vitre : depuis la salle d'attente, on ne voit pas le patient.
+    for (let h = 4; h < 108; h += 6) s += panelGy(Y0 + 0.01, 16.05, WAIT_END[0] - 0.05, h, h + 4.4, '#b9b2a4', 'opacity=".92"');
+    s += panelGy(Y0 + 0.012, 16, WAIT_END[0], 106, 112, '#5c5a55');
+    for (const g of [17.5, 19.0, 20.5]) s += line(p(g, Y0 + 0.015, 4), p(g, Y0 + 0.015, 106), '#8f887a', 1);
+    // La croix, sur un panneau accroché à la cloison.
     s += panelGy(Y0 + 0.02, 19.45, 20.55, 62, 104, '#2a2f36', 'stroke="#e07a6f" stroke-opacity=".7" stroke-width="1.5"');
     s += panelGy(Y0 + 0.03, 19.92, 20.08, 68, 98, '#e07a6f') + panelGy(Y0 + 0.03, 19.72, 20.28, 79, 87, '#e07a6f');
     return s;
