@@ -1,5 +1,5 @@
 // Essai de bout en bout dans Chromium : un compagnon de test, un faux CLI Claude, l'app construite.
-import { mkdtemp, mkdir, writeFile, chmod, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, chmod, readdir, readFile, utimes } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -21,6 +21,9 @@ const vincent = path.join(root, 'Vincent');
 await mkdir(path.join(vincent, 'ai-memory'), { recursive: true });
 await writeFile(path.join(vincent, 'ai-memory', 'VERSION.md'), '# Version\nVersion courante : 0.49.0\n[fin de VERSION.md]\n');
 await writeFile(path.join(vincent, 'ai-memory', 'equipe.md'), `# Équipe\n\n## Les membres\n| Membre | Projet | Rapport | Décisions |\n|---|---|---|---|\n| Alice | Alice, ${agent} | report.md | non |\n\n[fin de equipe.md]\n`);
+// Des compagnons qui n'écrivent pas en ce moment : sans ça, le Plateau les mettrait au travail.
+const age = async dir => { for (const e of await readdir(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) await age(p); await utimes(p, new Date(Date.now() - 7_200_000), new Date(Date.now() - 7_200_000)); } };
+await age(root);
 process.env.PATH = `${bin}:${process.env.PATH}`;
 process.env.AIOS_TEST_HOME = home;
 process.env.SHELL = '/bin/sh';

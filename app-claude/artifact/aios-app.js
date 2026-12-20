@@ -3982,6 +3982,70 @@ var init_fs_promises = __esm({
   }
 });
 
+// ../activity.mjs
+async function memoryActivity(agentDir, fileDates = []) {
+  const dates = fileDates.map((d) => Date.parse(d)).filter(Number.isFinite);
+  for (const sub of WATCHED_DIRS) {
+    try {
+      dates.push((await stat(path_default.join(agentDir, "ai-memory", sub))).mtimeMs);
+    } catch {
+    }
+  }
+  return dates.length ? new Date(Math.max(...dates)).toISOString() : null;
+}
+function backgroundWork(agent, now = Date.now()) {
+  const reportAt = Date.parse(agent?.metadata?.["report.md"]?.modified || "") || 0;
+  const runs = (Array.isArray(agent?.schedules) ? agent.schedules : []).map((task) => ({ task, at: Date.parse(task?.lastRunAt || "") })).filter(({ at }) => Number.isFinite(at) && at <= now + 6e4 && now - at < RUN_WINDOW_MIN * 6e4 && reportAt < at).sort((a, b) => b.at - a.at);
+  if (runs.length) return { since: runs[0].at, detail: `Tâche « ${runs[0].task.name || "programmée"} » lancée à ${hhmm(runs[0].at)}, rapport pas encore réécrit` };
+  const talked = Date.parse(agent?.sessionAt || "");
+  if (Number.isFinite(talked) && talked <= now + 6e4 && now - talked < SESSION_WINDOW_MIN * 6e4) return { since: talked, detail: `Session Claude en cours, dernier échange à ${hhmm(talked)}` };
+  const wrote = Date.parse(agent?.activityAt || "");
+  if (Number.isFinite(wrote) && wrote <= now + 6e4 && now - wrote < WRITE_WINDOW_MIN * 6e4) return { since: wrote, detail: `A écrit dans sa mémoire à ${hhmm(wrote)}` };
+  return null;
+}
+function markBackgroundWork(data, now = Date.now()) {
+  for (const agent of data?.agents || []) agent.background = backgroundWork(agent, now);
+  return data;
+}
+function claudeProjectDir(agentPath) {
+  return String(agentPath || "").replace(/[^a-zA-Z0-9]/g, "-");
+}
+async function sessionActivity(sessionsDir, agentPath) {
+  if (!sessionsDir || !agentPath) return null;
+  const dir = path_default.join(sessionsDir, claudeProjectDir(agentPath));
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  let latest = 0;
+  for (const entry of entries.filter((e) => e.isFile() && e.name.endsWith(".jsonl")).slice(0, 400)) {
+    try {
+      latest = Math.max(latest, (await stat(path_default.join(dir, entry.name))).mtimeMs);
+    } catch {
+    }
+  }
+  return latest ? new Date(latest).toISOString() : null;
+}
+async function attachSessionActivity(data, sessionsDir) {
+  for (const agent of data?.agents || []) agent.sessionAt = await sessionActivity(sessionsDir, agent.path);
+  return data;
+}
+var RUN_WINDOW_MIN, WRITE_WINDOW_MIN, SESSION_WINDOW_MIN, WATCHED_DIRS, hhmm;
+var init_activity = __esm({
+  "../activity.mjs"() {
+    init_globals();
+    init_fs_promises();
+    init_path();
+    RUN_WINDOW_MIN = 20;
+    WRITE_WINDOW_MIN = 10;
+    SESSION_WINDOW_MIN = 10;
+    WATCHED_DIRS = ["journal", "_a-integrer"];
+    hhmm = (ms) => new Date(ms).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" });
+  }
+});
+
 // ../competency-descriptions.mjs
 function linesOutsideExamples(text = "") {
   let fence = false;
@@ -5369,6 +5433,7 @@ async function discover(roots) {
       } catch (e) {
         issues.push(`Reçus de maintenance : ${e.message}`);
       }
+      parsed.activityAt = await memoryActivity(dir, Object.values(metadata).map((m) => m.modified));
       agents.push({ name: path_default.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;
@@ -5386,6 +5451,7 @@ var files, clean2, normalized, IGNORED_DIRS;
 var init_lib = __esm({
   "../lib.mjs"() {
     init_globals();
+    init_activity();
     init_fs_promises();
     init_path();
     init_competency_descriptions();
@@ -6001,6 +6067,7 @@ async function installCompanion(source, destination) {
 
 // ../schedules.mjs
 init_globals();
+init_activity();
 init_fs_promises();
 init_path();
 init_os();
@@ -6020,6 +6087,7 @@ function scheduleLocations(env = process.env, home = os_default.homedir(), platf
   return {
     claudeRoots: [path_default.join(appData, "Claude", "local-agent-mode-sessions"), path_default.join(appData, "Claude", "claude-code-sessions")],
     claudeFiles: [path_default.join(home, ".claude", "scheduled_tasks.json")],
+    claudeProjects: path_default.join(home, ".claude", "projects"),
     codexAutomations: path_default.join(home, ".codex", "automations"),
     codexState: path_default.join(home, ".codex", "state_5.sqlite")
   };
@@ -6097,6 +6165,7 @@ function present(task) {
     state: task.state,
     detail: task.detail || "",
     lastRun: task.lastRunAt ? formatWhen(task.lastRunAt) : "",
+    lastRunAt: task.lastRunAt || "",
     targets: task.targets
   };
 }
@@ -6297,15 +6366,17 @@ async function loadScheduleSources(locations = scheduleLocations(), deps = {}) {
   } catch {
     problems.push("Codex");
   }
-  return { tasks, error: problems.length ? `Lecture incomplète : ${problems.join(" et ")}.` : "" };
+  return { tasks, error: problems.length ? `Lecture incomplète : ${problems.join(" et ")}.` : "", sessionsDir: locations.claudeProjects || "" };
 }
 async function withSchedules(data, load = loadScheduleSources) {
   try {
-    const { tasks, error } = await load();
+    const { tasks, error, sessionsDir } = await load();
     applySchedules(data, Array.isArray(tasks) ? tasks : [], typeof error === "string" ? error : "");
+    await attachSessionActivity(data, sessionsDir);
   } catch {
     applySchedules(data, [], "Lecture des tâches impossible.");
   }
+  markBackgroundWork(data);
   return data;
 }
 

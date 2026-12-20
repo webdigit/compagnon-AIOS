@@ -1155,6 +1155,8 @@ function officeState(agent, running) {
   // Un terminal ouvert l'emporte : le compagnon est à son bureau, même avec des décisions en attente.
   const sessions = running.filter(s => key(s.directory) === key(agent.path));
   if (sessions.length) return { state: 'work', pending: decisions.length, detail: `Terminal ouvert : ${[...new Set(sessions.map(s => s.toolName || 'CLI'))].join(', ')}` };
+  // Sollicité hors d'AIOS : sa tâche vient de partir (relancée par son pilote, par exemple) ou il écrit dans sa mémoire.
+  if (agent.background?.detail) return { state: 'work', pending: decisions.length, detail: agent.background.detail };
   // Un problème « à régler » du Docteur passe avant les décisions : l'agent va d'abord à l'infirmerie.
   const problems = healthProblems(agent);
   if (problems.length) return { state: 'sick', pending: decisions.length, detail: problems[0].title };
