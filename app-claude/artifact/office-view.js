@@ -3,7 +3,7 @@
 // décision en attente) et n'écrit nulle part. Les noms passent toujours par textContent.
 (() => {
   const NS = 'http://www.w3.org/2000/svg';
-  const OX = 400, OY = 196, WALL = 150, FG_Z = 165;
+  const OX = 400, OY = 196, WALL = 150;
   const COLUMNS = [1.2, 4.4, 7.6];
   const PALETTE = ['#c1d990', '#dfbd80', '#8fc1bd', '#e0a98a', '#9db4d8', '#d6a0b6', '#e2cf8a', '#9fcfc4', '#a9c1e0', '#d9b3c6', '#b5c98f', '#e3b994', '#c2b2dc', '#9ccfd9', '#e3a8a3'];
   const BOOKS = ['#c1d990', '#dfbd80', '#8fb3b0', '#c9a38a', '#8da2c0', '#c493a8', '#a9b98c', '#b8a6cf'];
@@ -58,13 +58,6 @@
   function fatboys() {
     let s = poly([p(11.0, 6.45), p(15.0, 6.45), p(15.0, 8.55), p(11.0, 8.55)], '#232a2f', 'opacity=".9"');
     s += poly([p(11.25, 6.7), p(14.75, 6.7), p(14.75, 8.3), p(11.25, 8.3)], 'none', 'stroke="#8fc1bd" stroke-opacity=".25" stroke-dasharray="5 5"');
-    FATBOYS.forEach(([gx, gy], k) => {
-      const [x, y] = p(gx, gy), [c, d] = FATBOY_COLORS[k];
-      s += `<ellipse cx="${x}" cy="${y + 2}" rx="27" ry="12" fill="#000" opacity=".35"/>`;
-      s += `<path d="M${x - 26} ${y - 2}q-2 -22 12 -30q14 -7 28 0q14 8 12 30q-2 10 -26 10q-24 0 -26 -10z" fill="${d}"/>`;
-      s += `<path d="M${x - 24} ${y - 4}q2 -16 24 -16q22 0 24 16q-4 9 -24 9q-20 0 -24 -9z" fill="${c}"/>`;
-      s += `<path d="M${x - 10} ${y - 27}q6 -4 14 -1" stroke="#fff" stroke-opacity=".35" stroke-width="2" fill="none" stroke-linecap="round"/>`;
-    });
     return s + textOn(p(11.1, 8.6, 2), 'FATBOYS', 10, '#8fc1bd', 'office-title');
   }
   const spotsFor = D => {
@@ -218,14 +211,9 @@
   // Salle d'attente : une annexe du plateau, à droite du bureau du pilote, séparée par une vitre.
   // Infirmerie : bancs à gauche, salle de soins vitrée à droite (lit, bureau du Docteur, croix).
   function infirmary() {
-    const [X1, Y1] = CARE_END, Y0 = WAIT_END[1], care = 'stroke="#e07a6f" stroke-opacity=".6" stroke-width="1.5"';
+    const [X1, Y1] = CARE_END, Y0 = WAIT_END[1];
     let s = poly([p(19.2, Y0), p(X1, Y0), p(X1, Y1), p(19.2, Y1)], '#232022');
-    // Le lit de soins au fond, contre la cloison, et le bureau du Docteur à l'avant.
-    s += box(19.9, 9.0, 21.5, 10.7, 18, '#e4e8eb', '#AEB7C2', '#C9D1D9') + box(19.9, 9.0, 21.5, 9.5, 24, '#f1f3f5', '#C9D1D9', '#dfe3e7', 18);
-    s += box(20.2, 13.3, 21.5, 14.1, 34, '#3b4149', '#24292f', '#2b3037') + box(20.5, 13.6, 20.7, 13.8, 42, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34);
-    // La paroi vitrée de la salle de soins, une porte côté bancs.
-    s += panelGx(19.2, Y0, 10.9, 0, 112, 'rgba(224,122,111,.05)', care) + panelGx(19.2, 12.1, Y1, 0, 112, 'rgba(224,122,111,.05)', care);
-    s += line(p(19.2, 10.9, 112), p(19.2, 12.1, 112), '#e07a6f', 1.5, 'stroke-opacity=".6"');
+    // Lit, bureau du Docteur et paroi de la salle de soins : des calques à leur profondeur (props()).
     s += textOn(p(16.4, Y1 - 0.1, 2), 'INFIRMERIE', 12, '#e07a6f', 'office-title');
     return s;
   }
@@ -243,14 +231,8 @@
     s += textOn(p(16.4, 0, 120), 'SALLE D’ATTENTE', 12, '#dfbd80', 'office-title');
     // Une affiche et une plante au fond, puis les bancs, du fond vers l'avant.
     s += panelGy(0.01, 19.9, 21.4, 44, 88, '#2a2f36', 'stroke="#30363e" stroke-width="2"') + textOn(p(20.1, 0, 70), 'MERCI DE', 10, '#97a2ae', 'office-title') + textOn(p(20.1, 0, 56), 'PATIENTER', 10, '#97a2ae', 'office-title');
-    s += plant(16.6, 0.6, 1.05);
     s += infirmary();
-    // La vitre entre le bureau du pilote et la salle d'attente, ouverte d'une porte au milieu.
-    const glass = 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"';
-    s += panelGx(16, 0, 1.6, 0, 112, 'rgba(223,189,128,.05)', glass) + panelGx(16, 2.8, 4, 0, 112, 'rgba(223,189,128,.05)', glass);
-    // Côté plateau, une paroi vitrée ferme la salle jusqu'à l'avant, ouverte d'une porte sur l'infirmerie.
-    s += panelGx(16, 4, INF_DOOR[0], 0, 112, 'rgba(223,189,128,.05)', glass) + panelGx(16, INF_DOOR[1], Y1, 0, 112, 'rgba(223,189,128,.05)', glass);
-    s += line(p(16, 1.6, 112), p(16, 2.8, 112), '#dfbd80', 1.5, 'stroke-opacity=".6"') + line(p(16, INF_DOOR[0], 112), p(16, INF_DOOR[1], 112), '#dfbd80', 1.5, 'stroke-opacity=".6"');
+    // Les vitres et la paroi côté plateau sont des calques à leur profondeur : voir props().
     return s;
   }
   function background(count) {
@@ -279,30 +261,18 @@
     let ticks = '';
     for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; ticks += `<path d="M${(11 * Math.sin(a)).toFixed(2)} ${(-11 * Math.cos(a)).toFixed(2)}L${(13 * Math.sin(a)).toFixed(2)} ${(-13 * Math.cos(a)).toFixed(2)}" stroke="#0D1117" stroke-width="1.4"/>`; }
     s += `<g transform="matrix(0.894 0.447 0 1 ${cx} ${cy})"><circle r="17" fill="#30363e"/><circle r="15" fill="#e4e8eb"/>${ticks}<path class="office-hand-h" d="M0 0L0 -7" stroke="#0D1117" stroke-width="2.6" stroke-linecap="round"/><path class="office-hand-m" d="M0 0L0 -11" stroke="#0D1117" stroke-width="1.6" stroke-linecap="round"/><path class="office-hand-s" d="M0 0L0 -12" stroke="#dfbd80" stroke-linecap="round"/><circle r="1.8" fill="#c1d990"/></g>`;
-    // Les plantes du fond d'abord : un bureau placé devant les cache, jamais l'inverse.
-    s += plant(9.9, 0.7) + plant(0.7, 0.7, 1.15);
-    for (let i = 0; i < count; i++) s += desk(i);
     // Bureau du pilote : sol, étagère, paroi vitrée arrière.
     s += poly([p(11, 0), p(16, 0), p(16, 4), p(11, 4)], '#211f1b') + box(11.6, 0, 15.6, 0.35, 84, '#30363e', '#24292f', '#2a2f36', 80);
     for (let k = 0; k < 9; k++) { const g = 11.8 + k * 0.38; s += panelGy(0.36, g, g + 0.26, 84, 84 + 18 + (k * 5 % 7), BOOKS[(k * 3) % 8], 'opacity=".8"'); }
-    s += panelGx(11, 0, 4, 0, 112, 'rgba(223,189,128,.06)', 'stroke="#dfbd80" stroke-opacity=".7" stroke-width="1.5"');
     s += textOn(p(12, 0, 132), 'DÉCISIONS', 11, '#dfbd80', 'office-title');
-    // Machine à café, contre la cloison basse de la salle d'attente : dessinée avant elle, pour que la
-    // cloison et la vitre passent devant.
-    s += box(15.0, 4.6, 16.0, 6.0, 44, '#3b4149', '#24292f', '#2b3037') + box(15.25, 4.75, 15.75, 5.2, 74, '#121519', '#0D1117', '#1c2026', 44);
-    const [lx, ly] = p(15.5, 5.2, 66); s += `<circle cx="${lx - 6}" cy="${ly}" r="2.5" fill="#c1d990" class="office-led"/>`;
     s += waitingRoom();
     s += fatboys();
     // Puis le salon, toujours à l'avant de la pièce.
     s += poly([p(10.6, 6.4 + L), p(15.8, 6.4 + L), p(15.8, 10.6 + L), p(10.6, 10.6 + L)], '#1d211b');
     s += poly([p(11, 6.8 + L), p(15.4, 6.8 + L), p(15.4, 10.2 + L), p(11, 10.2 + L)], 'none', 'stroke="#c1d990" stroke-opacity=".25" stroke-dasharray="6 6"');
-    s += box(11.3, 6.75 + L, 15.1, 7.05 + L, 44, '#3d4a5c', '#2e3846', '#354150') + box(11.3, 7.05 + L, 15.1, 7.9 + L, 18, '#46546a', '#334052', '#3b4859');
-    s += box(11.3, 6.75 + L, 11.6, 7.9 + L, 28, '#46546a', '#334052', '#3b4859') + box(14.8, 6.75 + L, 15.1, 7.9 + L, 28, '#46546a', '#334052', '#3b4859');
-    s += box(12, 9 + L, 14.4, 9.8 + L, 14, '#3b4149', '#24292f', '#2b3037') + box(12.6, 9.2 + L, 12.8, 9.4 + L, 20, '#e4e8eb', '#C9D1D9', '#AEB7C2', 14);
     const [bx, by] = p(11, 10 + L); s += `<ellipse cx="${bx}" cy="${by - 8}" rx="26" ry="15" fill="#3a4436"/>`;
-    s += plant(10.2, 9 + L, 1.1) + textOn(p(11, 10.62 + L, 2), 'SALON', 12, '#c1d990', 'office-title');
+    s += textOn(p(11, 10.62 + L, 2), 'SALON', 12, '#c1d990', 'office-title');
     s += poly([p(0, 0), p(16, 0), p(16, D), p(0, D)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(0, D), p(0, D, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(0, 0), p(16, 0), p(16, 0, WALL), p(0, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(CARE_END[0], 0), p(...CARE_END), p(16, CARE_END[1])], '#05070a', 'class="office-veil" opacity="0"') + poly([p(16, 0), p(WAIT_END[0], 0), p(WAIT_END[0], 0, WALL), p(16, 0, WALL)], '#05070a', 'class="office-veil" opacity="0"');
-    for (let i = 0; i < count; i++) s += lampLight(i);
     return s;
   }
   // Coin console : un meuble bas, la télé tournée vers le salon, la console posée à côté.
@@ -333,40 +303,111 @@
     { const [fx, fy] = p(11.5, 5.25, 34); s += `<circle cx="${fx}" cy="${fy}" r="2.6" fill="#e4e8eb" class="office-ball" display="none"/>`; }
     return s;
   }
-  // Cloison entre la salle d'attente du pilote et l'infirmerie, avec le panneau à croix : au premier
-  // plan, pour masquer les compagnons qui attendent derrière. Ceux de l'infirmerie passent devant.
-  // Les bancs de la salle d'attente et de l'infirmerie, coupés en tranches : chacune a sa propre
-  // profondeur. Un compagnon assis devant passe devant le banc ; celui qui marche derrière passe
-  // derrière, caché jusqu'aux genoux, au lieu de glisser par-dessus.
-  function benchPieces() {
-    const out = [], cut = (g, y0, y1, colors, extra) => {
-      const n = Math.round((y1 - y0) / 0.95), step = (y1 - y0) / n;
-      for (let k = 0; k < n; k++) {
-        const a = y0 + k * step, b = a + step;
-        out.push({ svg: box(g - 0.2, a, g - 0.08, b, 34, ...colors[0]) + box(g - 0.2, a, g + 0.32, b, 14, ...colors[1]), z: Math.floor((g + 0.2 + a) * 10) + extra });
+  // Profondeur. Tout ce qui se tient debout dans la pièce (meubles, vitres, cloisons, compagnons) est un
+  // calque à part, rangé selon sa place sur le plan : plus gx + gy est grand, plus il est devant. Un
+  // objet long est coupé en tranches, chacune à sa profondeur : un compagnon qui passe derrière une
+  // tranche passe dessous, devant elle il passe dessus. Seuls le sol, les murs du fond et ce qui y est
+  // accroché restent dans le décor (office-bg), sous tout le reste.
+  const depth = (gx, gy) => Math.floor((gx + gy) * 10);
+  const GOLD = '#dfbd80', RED = '#e07a6f';
+  const tranches = (a0, a1, w) => { const n = Math.max(1, Math.ceil((a1 - a0) / w - 1e-9)), step = (a1 - a0) / n; return Array.from({ length: n }, (_, k) => [a0 + k * step, a0 + (k + 1) * step, k, n]); };
+  // Une vitre ou une cloison le long de gy (gx fixe) ou de gx (gy fixe), en tranches de 0,3 case :
+  // un compagnon s'en tient à 0,17 case au moins, assez pour être du bon côté de chaque tranche.
+  function wallX(out, gx, y0, y1, fill, stroke, deco = () => '') {
+    for (const [a, b, k, n] of tranches(y0, y1, 0.3)) {
+      let s = panelGx(gx, a, b + 0.003, 0, 112, fill) + line(p(gx, a, 112), p(gx, b, 112), stroke, 1.5, 'stroke-opacity=".6"') + line(p(gx, a, 0), p(gx, b, 0), stroke, 1.5, 'stroke-opacity=".6"');
+      if (k === 0) s += line(p(gx, a, 0), p(gx, a, 112), stroke, 1.5, 'stroke-opacity=".6"');
+      if (k === n - 1) s += line(p(gx, b, 0), p(gx, b, 112), stroke, 1.5, 'stroke-opacity=".6"');
+      out.push({ svg: s + deco(a, b), z: depth(gx, a) });
+    }
+  }
+  function wallY(out, gy, x0, x1, fill, stroke, deco = () => '') {
+    for (const [a, b, k, n] of tranches(x0, x1, 0.3)) {
+      let s = panelGy(gy, a, b + 0.003, 0, 112, fill) + line(p(a, gy, 112), p(b, gy, 112), stroke, 1.5, 'stroke-opacity=".6"') + line(p(a, gy, 0), p(b, gy, 0), stroke, 1.5, 'stroke-opacity=".6"');
+      if (k === 0) s += line(p(a, gy, 0), p(a, gy, 112), stroke, 1.5, 'stroke-opacity=".6"');
+      if (k === n - 1) s += line(p(b, gy, 0), p(b, gy, 112), stroke, 1.5, 'stroke-opacity=".6"');
+      out.push({ svg: s + deco(a, b), z: depth(a, gy) });
+    }
+  }
+  // Un meuble fait de blocs, coupé le long de gx en tranches d'environ 0,5 case.
+  function sliced(out, boxes, x0, x1, gyFront, w = 0.5, extra = () => '') {
+    for (const [a, b] of tranches(x0, x1, w)) {
+      let s = '';
+      for (const [g0, y0, g1, y1, h, top, left, right, base = 0] of boxes) { const c0 = Math.max(g0, a), c1 = Math.min(g1, b + 0.003); if (c1 > c0) s += box(c0, y0, c1, y1, h, top, left, right, base); }
+      out.push({ svg: s + extra(a, b), z: depth(a, gyFront) });
+    }
+  }
+  function fatboy(k) {
+    const [gx, gy] = FATBOYS[k], [x, y] = p(gx, gy), [c, d] = FATBOY_COLORS[k];
+    return `<ellipse cx="${x}" cy="${y + 2}" rx="27" ry="12" fill="#000" opacity=".35"/><path d="M${x - 26} ${y - 2}q-2 -22 12 -30q14 -7 28 0q14 8 12 30q-2 10 -26 10q-24 0 -26 -10z" fill="${d}"/><path d="M${x - 24} ${y - 4}q2 -16 24 -16q22 0 24 16q-4 9 -24 9q-20 0 -24 -9z" fill="${c}"/><path d="M${x - 10} ${y - 27}q6 -4 14 -1" stroke="#fff" stroke-opacity=".35" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  }
+  function props(count) {
+    const D = depthFor(rowsFor(count)), L = D - 11, out = [];
+    // Plantes, bureaux et leur chaise. Assis, le compagnon est devant son bureau ; l'ampoule a son calque,
+    // au-dessus du bureau et hors de l'assombrissement de la nuit.
+    for (const [gx, gy, k] of [[9.9, 0.7, 1], [0.7, 0.7, 1.15], [10.2, 9 + L, 1.1], [16.6, 0.6, 1.05]]) out.push({ svg: plant(gx, gy, k), z: depth(gx, gy) });
+    for (let i = 0; i < count; i++) { const [gx, gy] = deskOf(i); out.push({ svg: desk(i), z: depth(gx + 1, gy + 0.5) }); out.push({ svg: lampLight(i), z: depth(gx + 1, gy + 0.5) + 1, bulb: true }); }
+    // Bureau du pilote : paroi latérale, vitre avant (montants et titre), bureau, machine à café.
+    wallX(out, 11, 0, 4, 'rgba(223,189,128,.06)', GOLD);
+    wallY(out, 4, 12.3, 16, 'rgba(223,189,128,.06)', GOLD, (a, b) => {
+      let s = '';
+      for (const g of [13.5, 14.75]) if (g >= a && g < b) s += line(p(g, 4), p(g, 4, 112), '#dfbd80', 1, 'stroke-opacity=".5"');
+      if (a <= 12.6 && 12.6 < b) s += textOn(p(12.6, 4, 92), 'BUREAU DU PILOTE', 12, '#dfbd80', 'office-title');
+      return s;
+    });
+    {
+      let s = box(12.4, 1.65, 14.9, 2.5, 34, '#4a4f58', '#33373e', '#3d424a') + box(12.5, 1.75, 13.3, 1.85, 64, '#30363e', '#24292f', '#2a2f36', 38);
+      s += box(12.85, 1.85, 12.95, 2.0, 40, '#1a1e23', '#15181d', '#1a1e23', 34);
+      const [x, y] = p(12.9, 1.85, 52); s += `<circle cx="${x}" cy="${y}" r="3" fill="#c1d990"/>`;
+      s += box(14.2, 1.9, 14.7, 2.25, 36, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34) + textOn(p(12.75, 2.5, 14), 'PILOTE', 11, '#e4e8eb', 'office-title');
+      out.push({ svg: s, z: depth(13.65, 2.07) });
+    }
+    {
+      // Contre la paroi de la salle d'attente : juste derrière elle, devant ceux qui passent à côté.
+      let s = box(15.0, 4.6, 16.0, 6.0, 44, '#3b4149', '#24292f', '#2b3037') + box(15.25, 4.75, 15.75, 5.2, 74, '#121519', '#0D1117', '#1c2026', 44);
+      const [lx, ly] = p(15.5, 5.2, 66); s += `<circle cx="${lx - 6}" cy="${ly}" r="2.5" fill="#c1d990" class="office-led"/>`;
+      out.push({ svg: s, z: 202 });
+    }
+    // Paroi entre le pilote et la salle d'attente (porte au milieu), puis entre le plateau et la salle
+    // d'attente et l'infirmerie (porte de l'infirmerie).
+    const lintel = (gx, y0, y1, color) => line(p(gx, y0, 112), p(gx, y1, 112), color, 1.5, 'stroke-opacity=".6"');
+    wallX(out, 16, 0, 1.6, 'rgba(223,189,128,.05)', GOLD, (a, b) => b >= 1.6 - 1e-6 ? lintel(16, 1.6, 2.8, '#dfbd80') : '');
+    wallX(out, 16, 2.8, INF_DOOR[0], 'rgba(223,189,128,.05)', GOLD, (a, b) => b >= INF_DOOR[0] - 1e-6 ? lintel(16, INF_DOOR[0], INF_DOOR[1], '#dfbd80') : '');
+    wallX(out, 16, INF_DOOR[1], CARE_END[1], 'rgba(223,189,128,.05)', GOLD);
+    // Cloison entre la salle d'attente et l'infirmerie : stores baissés (on ne voit pas le patient depuis
+    // la salle d'attente) et le panneau à croix.
+    const Y0 = WAIT_END[1];
+    wallY(out, Y0, 16, WAIT_END[0], 'rgba(31,36,43,.45)', GOLD, (a, b) => {
+      const a1 = Math.max(a, 16.05), b1 = Math.min(b + 0.003, WAIT_END[0] - 0.05);
+      let s = '';
+      if (b1 > a1) { for (let h = 4; h < 108; h += 6) s += panelGy(Y0 + 0.01, a1, b1, h, h + 4.4, '#b9b2a4', 'opacity=".92"'); s += panelGy(Y0 + 0.012, a, b + 0.003, 106, 112, '#5c5a55'); }
+      for (const g of [17.5, 19.0, 20.5]) if (g >= a && g < b) s += line(p(g, Y0 + 0.015, 4), p(g, Y0 + 0.015, 106), '#8f887a', 1);
+      if (a <= 19.45 && 19.45 < b) {
+        s += panelGy(Y0 + 0.02, 19.45, 20.55, 62, 104, '#2a2f36', 'stroke="#e07a6f" stroke-opacity=".7" stroke-width="1.5"');
+        s += panelGy(Y0 + 0.03, 19.92, 20.08, 68, 98, '#e07a6f') + panelGy(Y0 + 0.03, 19.72, 20.28, 79, 87, '#e07a6f');
       }
-    };
-    for (const g of WAIT_X) cut(g, 0.4, 8.0, [['#3d4a5c', '#2e3846', '#354150'], ['#46546a', '#334052', '#3b4859']], 0);
-    for (const g of SICK_X) cut(g, 9.0, 13.6, [['#5c4a4f', '#40343a', '#4a3d43'], ['#6a555b', '#4a3c42', '#56464c']], 100);
+      return s;
+    });
+    // Salle de soins : paroi vitrée (porte côté bancs), lit, bureau du Docteur.
+    wallX(out, 19.2, Y0, 10.9, 'rgba(224,122,111,.05)', RED, (a, b) => b >= 10.9 - 1e-6 ? lintel(19.2, 10.9, 12.1, '#e07a6f') : '');
+    wallX(out, 19.2, 12.1, CARE_END[1], 'rgba(224,122,111,.05)', RED);
+    out.push({ svg: box(19.9, 9.0, 21.5, 10.7, 18, '#e4e8eb', '#AEB7C2', '#C9D1D9') + box(19.9, 9.0, 21.5, 9.5, 24, '#f1f3f5', '#C9D1D9', '#dfe3e7', 18), z: depth(20.7, 9.85) });
+    out.push({ svg: box(20.2, 13.3, 21.5, 14.1, 34, '#3b4149', '#24292f', '#2b3037') + box(20.5, 13.6, 20.7, 13.8, 42, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34), z: depth(20.85, 13.7) });
+    // Bancs, en tranches d'une case : assis devant, on est devant ; en marchant derrière, on passe derrière.
+    const bench = (g, y0, y1, back, seat) => { for (const [a, b] of tranches(y0, y1, 0.95)) out.push({ svg: box(g - 0.2, a, g - 0.08, b + 0.003, 34, ...back) + box(g - 0.2, a, g + 0.32, b + 0.003, 14, ...seat), z: Math.floor((g + 0.2 + a) * 10) }); };
+    for (const g of WAIT_X) bench(g, 0.4, 8.0, ['#3d4a5c', '#2e3846', '#354150'], ['#46546a', '#334052', '#3b4859']);
+    for (const g of SICK_X) bench(g, 9.0, 13.6, ['#5c4a4f', '#40343a', '#4a3d43'], ['#6a555b', '#4a3c42', '#56464c']);
+    // Le coin détente : poufs (assis dessus, on est devant), canapé et table basse en tranches.
+    FATBOYS.forEach(([gx, gy], k) => out.push({ svg: fatboy(k), z: depth(gx, gy) - 3 }));
+    const sofa = '#46546a', sofaL = '#334052', sofaR = '#3b4859';
+    sliced(out, [[11.3, 6.75 + L, 15.1, 7.05 + L, 44, '#3d4a5c', '#2e3846', '#354150'], [11.3, 7.05 + L, 15.1, 7.9 + L, 18, sofa, sofaL, sofaR], [11.3, 6.75 + L, 11.6, 7.9 + L, 28, sofa, sofaL, sofaR], [14.8, 6.75 + L, 15.1, 7.9 + L, 28, sofa, sofaL, sofaR]], 11.3, 15.1, 6.75 + L);
+    sliced(out, [[12, 9 + L, 14.4, 9.8 + L, 14, '#3b4149', '#24292f', '#2b3037'], [12.6, 9.2 + L, 12.8, 9.4 + L, 20, '#e4e8eb', '#C9D1D9', '#AEB7C2', 14]], 12, 14.4, 9 + L);
     return out;
   }
   // Le Docteur, quand l'infirmerie est vide : il fait quelques pas dans la salle de soins et lâche une
   // réplique. Écrites ici : le Docteur n'est pas un agent, il n'a pas de mémoire où les tenir.
   const DOCTOR_SPOTS = [[21.6, 8.65], [20.3, 12.7], [19.7, 11.5], [21.6, 11.6]];
   const DOCTOR_QUIPS = ['Personne ? Je relis mes ordonnances.', 'Rien à signaler. C’est suspect.', 'Je soigne les fichiers, pas les rhumes.', 'Qui a oublié son marqueur de fin ?', 'Un point chaud ? Je prends sa température.', 'Doublon détecté… ah non, mon reflet.', 'Mon stéthoscope entend ronfler les fichiers.', 'Une mémoire saine dans un dossier sain.', 'Salle vide. Je vais en profiter pour dormir.', 'Grade stagiaire, pronostic excellent.'];
-  function infirmaryWall() {
-    const Y0 = WAIT_END[1];
-    // Vitrée, à la hauteur de la paroi du bureau du pilote.
-    let s = panelGy(Y0, 16, WAIT_END[0], 0, 112, 'rgba(31,36,43,.45)', 'stroke="#dfbd80" stroke-opacity=".6" stroke-width="1.5"');
-    // Des stores baissés sur toute la vitre : depuis la salle d'attente, on ne voit pas le patient.
-    for (let h = 4; h < 108; h += 6) s += panelGy(Y0 + 0.01, 16.05, WAIT_END[0] - 0.05, h, h + 4.4, '#b9b2a4', 'opacity=".92"');
-    s += panelGy(Y0 + 0.012, 16, WAIT_END[0], 106, 112, '#5c5a55');
-    for (const g of [17.5, 19.0, 20.5]) s += line(p(g, Y0 + 0.015, 4), p(g, Y0 + 0.015, 106), '#8f887a', 1);
-    // La croix, sur un panneau accroché à la cloison.
-    s += panelGy(Y0 + 0.02, 19.45, 20.55, 62, 104, '#2a2f36', 'stroke="#e07a6f" stroke-opacity=".7" stroke-width="1.5"');
-    s += panelGy(Y0 + 0.03, 19.92, 20.08, 68, 98, '#e07a6f') + panelGy(Y0 + 0.03, 19.72, 20.28, 79, 87, '#e07a6f');
-    return s;
-  }
   // Adieux d'un compagnon mis à la corbeille : un cercueil à l'avant de l'open space, deux bougies,
   // des fleurs, et son fantôme qui salue en s'envolant. Quelques secondes, puis plus rien.
   const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -398,20 +439,6 @@
       <g transform="translate(30 -14)"><rect width="38" height="15" rx="7" fill="#e4e8eb"/><text x="19" y="11" font-size="9" text-anchor="middle" fill="#15181d" class="office-funeral-bye">Salut !</text></g>
     </g></g>`;
     return s;
-  }
-
-  function foreground() {
-    const glass = 'stroke="#dfbd80" stroke-opacity=".7" stroke-width="1.5"';
-    let s = box(12.4, 1.65, 14.9, 2.5, 34, '#4a4f58', '#33373e', '#3d424a') + box(12.5, 1.75, 13.3, 1.85, 64, '#30363e', '#24292f', '#2a2f36', 38);
-    s += box(12.85, 1.85, 12.95, 2.0, 40, '#1a1e23', '#15181d', '#1a1e23', 34);
-    const [x, y] = p(12.9, 1.85, 52); s += `<circle cx="${x}" cy="${y}" r="3" fill="#c1d990"/>`;
-    s += box(14.2, 1.9, 14.7, 2.25, 36, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34) + textOn(p(12.75, 2.5, 14), 'PILOTE', 11, '#e4e8eb', 'office-title');
-    // La paroi vitrée passe derrière la machine à café : un masque découpe sa silhouette.
-    const outline = (g0, y0, g1, y1, h, base = 0) => poly([p(g0, y0, h), p(g1, y0, h), p(g1, y0, base), p(g1, y1, base), p(g0, y1, base), p(g0, y1, h)], '#000');
-    s += `<mask id="office-glass-mask" maskUnits="userSpaceOnUse" x="-400" y="-100" width="1500" height="1100"><rect x="-400" y="-100" width="1500" height="1100" fill="#fff"/>${outline(15.0, 4.6, 16.0, 6.0, 44)}${outline(15.25, 4.75, 15.75, 5.2, 74, 44)}</mask>`;
-    s += `<g mask="url(#office-glass-mask)">${panelGy(4, 12.3, 16, 0, 112, 'rgba(223,189,128,.06)', glass)}`;
-    for (const g of [13.5, 14.75]) s += line(p(g, 4), p(g, 4, 112), '#dfbd80', 1, 'stroke-opacity=".5"');
-    return s + '</g>' + textOn(p(12.6, 4, 92), 'BUREAU DU PILOTE', 12, '#dfbd80', 'office-title');
   }
 
   // Les silhouettes : au poste (de dos), main levée, au repos (de face, une tasse), en marche.
@@ -452,10 +479,6 @@
     pilotTag.append(node('span', 'office-tag office-tag-pilot', 'Toi · pilote'), node('span', 'office-badge', ''));
     const pilotSvg = svg(60, 96, '0 0 60 96', 'office-body'); pilotSvg.innerHTML = PILOT;
     pilot.append(pilotTag, pilotSvg);
-    const fg = svg(1420, 840, '-330 0 1420 840', 'office-fg'); fg.innerHTML = foreground();
-    // La cloison de l'infirmerie a son propre calque : au-dessus de la salle d'attente du pilote,
-    // sous les compagnons de l'infirmerie (voir place()).
-    const wall = svg(1420, 840, '-330 0 1420 840', 'office-fg'); wall.innerHTML = infirmaryWall(); wall.style.zIndex = 290;
     const foos = svg(1420, 840, '-330 0 1420 840', 'office-fg'); foos.innerHTML = foosball(); foos.style.zIndex = FOOS_Z;
     const tv = svg(1420, 840, '-330 0 1420 840', 'office-fg');
     const doctor = node('button', 'office-figure office-doctor'); doctor.type = 'button';
@@ -463,13 +486,12 @@
     doctorTalk.hidden = true; doctorTags.append(node('span', 'office-tag office-tag-doctor', 'Docteur'), doctorTalk);
     const doctorSvg = svg(60, 96, '0 0 60 96', 'office-body'); doctorSvg.innerHTML = `<g class="office-doctor-body">${DOCTOR_SVG}</g>`;
     doctor.append(doctorTags, doctorSvg); people.append(doctor);
-    const benches = benchPieces().map(({ svg: inner, z }) => { const n = svg(1420, 840, '-330 0 1420 840', 'office-fg office-bench'); n.innerHTML = inner; n.style.zIndex = z; people.append(n); return n; });
-    cam.append(bg, people, pilot, fg, wall, foos, tv); stage.append(cam);
+    cam.append(bg, people, pilot, foos, tv); stage.append(cam);
     const legend = node('div', 'office-legend');
     for (const [cls, text] of [['work', 'Au travail : terminal ouvert, tâche qui vient de partir ou mémoire en cours d’écriture'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour le soigner'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
     root.append(stage, legend);
     container.replaceChildren(root);
-    Object.assign(scene, { root, stage, cam, bg, foos, tv, people, pilot, doctor, doctorTalk, benches, count: -1, figures: new Map() });
+    Object.assign(scene, { root, stage, cam, bg, foos, tv, people, pilot, doctor, doctorTalk, props: [], count: -1, figures: new Map() });
     new ResizeObserver(() => frame()).observe(stage);
     return root;
   }
@@ -484,9 +506,8 @@
     scene.cam.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${z.toFixed(3)})`;
   }
 
-  // Profondeur d'un compagnon : selon sa case, mais derrière la vitre dans le bureau du pilote, derrière
-  // la cloison de l'infirmerie en salle d'attente, devant elle à l'infirmerie.
-  const zAt = (gx, gy) => { const z = Math.round((gx + gy) * 10); return gx > 16 ? (gy > WAIT_END[1] ? z + 100 : Math.min(z, 285)) : gx > 11 && gy < 4 ? Math.min(z, 150) : z; };
+  // Profondeur d'un compagnon : selon sa case, comme les meubles et les parois (voir props()).
+  const zAt = (gx, gy) => Math.round((gx + gy) * 10);
   function place(el, gx, gy) {
     const [x, y] = p(gx, gy);
     el.style.left = `${Math.round(x - 35)}px`; el.style.top = `${Math.round(y - 114)}px`; el.style.zIndex = zAt(gx, gy);
@@ -622,8 +643,8 @@
       if (said && !mourn && a.state === 'rest' && !scene.moving.has(f.el)) f.el.style.zIndex = 900;
       f.talk.hidden = !!mourn || !(a.state === 'rest' && !players.includes(a.key) && !gamers.includes(a.key) && scene.talking.has(a.key));
       // Bureau vide (compagnon au salon, en salle d'attente ou à l'infirmerie) : lampe et écran éteints.
-      for (const n of scene.bg.querySelectorAll(`[data-lamp="${i}"]`)) n.setAttribute('display', a.state === 'work' ? 'inline' : 'none');
-      const deskNode = scene.bg.querySelector(`[data-desk="${i}"]`);
+      for (const n of scene.cam.querySelectorAll(`[data-lamp="${i}"]`)) n.setAttribute('display', a.state === 'work' ? 'inline' : 'none');
+      const deskNode = scene.cam.querySelector(`[data-desk="${i}"]`);
       if (deskNode) {
         // Écran allumé seulement si le compagnon est assis à son bureau : sinon éteint, comme la lampe.
         deskNode.querySelector('.office-screen').setAttribute('fill', a.state === 'work' ? '#1d2418' : '#101317');
@@ -725,12 +746,12 @@
     // Les gouttes, flocons et feuilles ne sont redessinés que si le temps ou la nuit change.
     const marks = `${kind}:${night > 0.5}`;
     bg.querySelectorAll('.office-weather').forEach(n => { if (n.dataset.kind !== marks) { n.dataset.kind = marks; n.innerHTML = weatherMarks(kind, +n.dataset.g0, +n.dataset.g1, night); } }); fill('.office-moon-shade', mix(SKY, e)); fill('.office-city', mix(CITY, e));
-    const show = (sel, v) => bg.querySelectorAll(sel).forEach(n => n.setAttribute('opacity', v.toFixed(2)));
+    const show = (sel, v) => scene.cam.querySelectorAll(sel).forEach(n => n.setAttribute('opacity', v.toFixed(2)));
     show('.office-star', Math.min(1, Math.max(0, (-e - 6) / 6)) * 0.8);
     show('.office-citylight', night * 0.85);
     show('.office-veil', night * 0.32);
     // Le baby-foot a son propre calque, hors du voile : on l'assombrit de la même façon.
-    for (const layer of [scene.foos, scene.tv, ...(scene.benches || [])]) if (layer) layer.style.filter = night > 0.01 ? `brightness(${(1 - night * 0.32).toFixed(2)})` : '';
+    for (const layer of [scene.foos, scene.tv, ...scene.props.filter(n => !n.classList.contains('is-bulb'))]) if (layer) layer.style.filter = night > 0.01 ? `brightness(${(1 - night * 0.32).toFixed(2)})` : '';
     show('.office-pool', night * 0.17);
     show('.office-bulb', 0.15 + night * 0.85);
     // Le soleil traverse les fenêtres d'est en ouest et monte avec sa hauteur ; la lune prend la nuit.
@@ -818,6 +839,8 @@
     if (model.agents.length !== scene.count) {
       scene.count = model.agents.length;
       scene.bg.innerHTML = background(scene.count); lastSky = '';
+      for (const n of scene.props) n.remove();
+      scene.props = props(scene.count).map(({ svg: inner, z, bulb }) => { const n = svg(1420, 840, '-330 0 1420 840', bulb ? 'office-fg office-prop is-bulb' : 'office-fg office-prop'); n.innerHTML = inner; n.style.zIndex = z; scene.people.append(n); return n; });
       { const L = depthFor(rowsFor(scene.count)) - 11; scene.tv.innerHTML = tvCorner(L); scene.tv.style.zIndex = tvZ(L); }
       // La pièce change de taille : chacun est posé à sa place, sans marcher.
       for (const f of scene.figures.values()) { f.el._at = null; f.el._goal = null; scene.moving.delete(f.el); scene.walking.delete(f.key); }
