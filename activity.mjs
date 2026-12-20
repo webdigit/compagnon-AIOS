@@ -1,5 +1,6 @@
 // Ce qui montre qu'un compagnon travaille hors d'un terminal d'AIOS : sa tâche programmée vient
-// de partir (relancée par son pilote ou par l'horaire), ou il vient d'écrire dans sa mémoire.
+// de partir (relancée par son pilote ou par l'horaire), ou il vient d'écrire dans sa mémoire
+// ou dans son dossier d'échange.
 // AIOS ne lit que des dates de fichiers et de tâches : il ne devine rien de plus.
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -8,14 +9,36 @@ export const RUN_WINDOW_MIN = 20;      // une tâche partie il y a moins de 20 m
 export const WRITE_WINDOW_MIN = 10;    // une écriture dans la mémoire il y a moins de 10 min
 export const SESSION_WINDOW_MIN = 10;  // un échange dans une session Claude il y a moins de 10 min
 
-// Les dossiers où un passage crée des fichiers : leur date bouge à chaque création.
-const WATCHED_DIRS = ['journal', '_a-integrer']; // pas ai-memory lui-même : AIOS y crée le dossier de ses reçus
+// Les dossiers où un passage crée des fichiers. On lit la date du dossier ET celle de ses
+// fichiers les plus récents : sur un Drive synchronisé, la date du dossier ne bouge pas toujours
+// quand un fichier y arrive depuis le cloud (passage lancé à distance par le pilote).
+const WATCHED_DIRS = [['ai-memory', 'journal'], ['ai-memory', '_a-integrer']]; // pas ai-memory lui-même : AIOS y crée le dossier de ses reçus
+const NEWEST_FILES = 5; // noms horodatés : les derniers par ordre alphabétique sont les plus récents
+
+async function newestDates(dir) {
+  const dates = [];
+  try { dates.push((await stat(dir)).mtimeMs); } catch { return dates; }
+  let entries = [];
+  try { entries = await readdir(dir, { withFileTypes: true }); } catch { return dates; }
+  const files = entries.filter(e => e.isFile()).map(e => e.name).sort().slice(-NEWEST_FILES);
+  for (const name of files) {
+    try { dates.push((await stat(path.join(dir, name))).mtimeMs); } catch {}
+  }
+  return dates;
+}
+
+// Les réponses qu'un membre dépose pour son pilote vont dans <membre>/handoff/<pilote>/.
+async function handoffDirs(agentDir) {
+  try {
+    return (await readdir(path.join(agentDir, 'handoff'), { withFileTypes: true }))
+      .filter(e => e.isDirectory()).slice(0, 50).map(e => path.join(agentDir, 'handoff', e.name));
+  } catch { return []; }
+}
 
 export async function memoryActivity(agentDir, fileDates = []) {
   const dates = fileDates.map(d => Date.parse(d)).filter(Number.isFinite);
-  for (const sub of WATCHED_DIRS) {
-    try { dates.push((await stat(path.join(agentDir, 'ai-memory', sub))).mtimeMs); } catch {}
-  }
+  const dirs = [...WATCHED_DIRS.map(parts => path.join(agentDir, ...parts)), ...await handoffDirs(agentDir)];
+  for (const dir of dirs) dates.push(...await newestDates(dir));
   return dates.length ? new Date(Math.max(...dates)).toISOString() : null;
 }
 
@@ -32,7 +55,7 @@ export function backgroundWork(agent, now = Date.now()) {
   const talked = Date.parse(agent?.sessionAt || '');
   if (Number.isFinite(talked) && talked <= now + 60_000 && now - talked < SESSION_WINDOW_MIN * 60_000) return { since: talked, detail: `Session Claude en cours, dernier échange à ${hhmm(talked)}` };
   const wrote = Date.parse(agent?.activityAt || '');
-  if (Number.isFinite(wrote) && wrote <= now + 60_000 && now - wrote < WRITE_WINDOW_MIN * 60_000) return { since: wrote, detail: `A écrit dans sa mémoire à ${hhmm(wrote)}` };
+  if (Number.isFinite(wrote) && wrote <= now + 60_000 && now - wrote < WRITE_WINDOW_MIN * 60_000) return { since: wrote, detail: `A écrit dans sa mémoire ou son dossier d’échange à ${hhmm(wrote)}` };
   return null;
 }
 

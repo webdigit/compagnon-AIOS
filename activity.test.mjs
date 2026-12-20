@@ -46,9 +46,29 @@ test('memoryActivity retient la plus récente des dates : fichiers, journal, dé
   await mkdir(path.join(dir, 'ai-memory', 'journal'), { recursive: true });
   await writeFile(path.join(dir, 'ai-memory', 'journal', 'x.md'), 'x');
     const recent = new Date(now - 60_000);
+  await utimes(path.join(dir, 'ai-memory', 'journal', 'x.md'), recent, recent);
   await utimes(path.join(dir, 'ai-memory', 'journal'), recent, recent);
   assert.equal(await memoryActivity(dir, [ago(30)]), recent.toISOString());
   assert.equal(await memoryActivity(path.join(dir, 'absent'), []), null);
+});
+
+test('un fichier arrivé du cloud compte même si la date du dossier ne bouge pas', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'aios-activity-'));
+  const old = new Date(now - 3 * 3600_000), recent = new Date(now - 2 * 60_000);
+  const journal = path.join(dir, 'ai-memory', 'journal');
+  const handoff = path.join(dir, 'handoff', 'Vincent');
+  await mkdir(journal, { recursive: true });
+  await mkdir(handoff, { recursive: true });
+  await writeFile(path.join(journal, '2026-12-20-2104-run.md'), 'x');
+  await utimes(path.join(journal, '2026-12-20-2104-run.md'), old, old);
+  await writeFile(path.join(handoff, '2026-12-20_210524_D01-revue-decisions.md'), 'x');
+  await utimes(path.join(handoff, '2026-12-20_210524_D01-revue-decisions.md'), recent, recent);
+  for (const d of [journal, handoff, path.join(dir, 'handoff')]) await utimes(d, old, old);
+  assert.equal(await memoryActivity(dir, []), recent.toISOString());
+  await utimes(path.join(handoff, '2026-12-20_210524_D01-revue-decisions.md'), old, old);
+  await utimes(path.join(journal, '2026-12-20-2104-run.md'), recent, recent);
+  await utimes(journal, old, old);
+  assert.equal(await memoryActivity(dir, []), recent.toISOString());
 });
 
 test('une session Claude Code active dans le dossier : au travail', async () => {

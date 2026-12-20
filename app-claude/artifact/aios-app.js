@@ -3983,14 +3983,39 @@ var init_fs_promises = __esm({
 });
 
 // ../activity.mjs
-async function memoryActivity(agentDir, fileDates = []) {
-  const dates = fileDates.map((d) => Date.parse(d)).filter(Number.isFinite);
-  for (const sub of WATCHED_DIRS) {
+async function newestDates(dir) {
+  const dates = [];
+  try {
+    dates.push((await stat(dir)).mtimeMs);
+  } catch {
+    return dates;
+  }
+  let entries = [];
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return dates;
+  }
+  const files2 = entries.filter((e) => e.isFile()).map((e) => e.name).sort().slice(-NEWEST_FILES);
+  for (const name of files2) {
     try {
-      dates.push((await stat(path_default.join(agentDir, "ai-memory", sub))).mtimeMs);
+      dates.push((await stat(path_default.join(dir, name))).mtimeMs);
     } catch {
     }
   }
+  return dates;
+}
+async function handoffDirs(agentDir) {
+  try {
+    return (await readdir(path_default.join(agentDir, "handoff"), { withFileTypes: true })).filter((e) => e.isDirectory()).slice(0, 50).map((e) => path_default.join(agentDir, "handoff", e.name));
+  } catch {
+    return [];
+  }
+}
+async function memoryActivity(agentDir, fileDates = []) {
+  const dates = fileDates.map((d) => Date.parse(d)).filter(Number.isFinite);
+  const dirs = [...WATCHED_DIRS.map((parts) => path_default.join(agentDir, ...parts)), ...await handoffDirs(agentDir)];
+  for (const dir of dirs) dates.push(...await newestDates(dir));
   return dates.length ? new Date(Math.max(...dates)).toISOString() : null;
 }
 function backgroundWork(agent, now = Date.now()) {
@@ -4000,7 +4025,7 @@ function backgroundWork(agent, now = Date.now()) {
   const talked = Date.parse(agent?.sessionAt || "");
   if (Number.isFinite(talked) && talked <= now + 6e4 && now - talked < SESSION_WINDOW_MIN * 6e4) return { since: talked, detail: `Session Claude en cours, dernier échange à ${hhmm(talked)}` };
   const wrote = Date.parse(agent?.activityAt || "");
-  if (Number.isFinite(wrote) && wrote <= now + 6e4 && now - wrote < WRITE_WINDOW_MIN * 6e4) return { since: wrote, detail: `A écrit dans sa mémoire à ${hhmm(wrote)}` };
+  if (Number.isFinite(wrote) && wrote <= now + 6e4 && now - wrote < WRITE_WINDOW_MIN * 6e4) return { since: wrote, detail: `A écrit dans sa mémoire ou son dossier d’échange à ${hhmm(wrote)}` };
   return null;
 }
 function markBackgroundWork(data, now = Date.now()) {
@@ -4032,7 +4057,7 @@ async function attachSessionActivity(data, sessionsDir) {
   for (const agent of data?.agents || []) agent.sessionAt = await sessionActivity(sessionsDir, agent.path);
   return data;
 }
-var RUN_WINDOW_MIN, WRITE_WINDOW_MIN, SESSION_WINDOW_MIN, WATCHED_DIRS, hhmm;
+var RUN_WINDOW_MIN, WRITE_WINDOW_MIN, SESSION_WINDOW_MIN, WATCHED_DIRS, NEWEST_FILES, hhmm;
 var init_activity = __esm({
   "../activity.mjs"() {
     init_globals();
@@ -4041,7 +4066,8 @@ var init_activity = __esm({
     RUN_WINDOW_MIN = 20;
     WRITE_WINDOW_MIN = 10;
     SESSION_WINDOW_MIN = 10;
-    WATCHED_DIRS = ["journal", "_a-integrer"];
+    WATCHED_DIRS = [["ai-memory", "journal"], ["ai-memory", "_a-integrer"]];
+    NEWEST_FILES = 5;
     hhmm = (ms) => new Date(ms).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" });
   }
 });
