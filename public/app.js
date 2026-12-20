@@ -1186,7 +1186,7 @@ function renderOffice() {
     layout.append(host, side); office.replaceChildren(layout);
   }
   const running = window.aiosTerminal?.runningSessions?.() || [];
-  const all = snapshot.agents.map(a => ({ key: a.path, name: a.name, ...officeState(a, running) }));
+  const all = snapshot.agents.map(a => ({ key: a.path, name: a.name, quips: a.quips || [], ...officeState(a, running) }));
   // Le pilote est le compagnon qui pilote le plus d'agents d'après paire.md.
   const pilotGroup = (snapshot.missions?.groups || []).filter(g => all.some(a => a.key === g.coordinatorPath)).sort((x, y) => y.members.length - x.members.length)[0];
   const pilot = pilotGroup ? all.find(a => a.key === pilotGroup.coordinatorPath) : null;

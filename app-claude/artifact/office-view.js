@@ -24,7 +24,9 @@
   const textOn = (q, txt, size, fill, cls = '', slope = 0.447) => `<text transform="matrix(0.894 ${slope} 0 1 ${q[0]} ${q[1]})" font-size="${size}" fill="${fill}" class="${cls}">${txt}</text>`;
 
   const rowsFor = count => Math.max(2, Math.ceil(count / 3));
-  const depthFor = rows => Math.round((3.4 + 3.8 * rows) * 10) / 10;
+  // Au moins 13,4 de profondeur : la place du coin fatboys, entre le baby-foot et le salon, même avec
+  // deux rangées de bureaux seulement.
+  const depthFor = rows => Math.max(13.4, Math.round((3.4 + 3.8 * rows) * 10) / 10);
   const deskOf = i => [COLUMNS[i % 3], 2.2 + 3.8 * Math.floor(i / 3)];
   const seatOf = i => { const [gx, gy] = deskOf(i); return [gx + 1.15, gy + 1.75]; };
   // Salle d'attente, collée au bureau du pilote : trois bancs de cinq places, face à nous. On remplit
@@ -49,10 +51,26 @@
   const FOOS = [11, 12];
   // Places 0 et 1 : le bout du canapé, à côté de la télé, réservé aux deux joueurs de la console.
   const GAME = [0, 1];
+  // Le coin fatboys : trois poufs géants, chacun une place au repos (15, 16, 17).
+  const FATBOYS = [[11.75, 7.25], [13.0, 7.75], [14.25, 7.2]], FATBOY_COLORS = [['#c1d990', '#9fb874'], ['#e0a98a', '#c4876a'], ['#8fc1bd', '#6fa29e']];
+  function fatboys() {
+    let s = poly([p(11.0, 6.45), p(15.0, 6.45), p(15.0, 8.55), p(11.0, 8.55)], '#232a2f', 'opacity=".9"');
+    s += poly([p(11.25, 6.7), p(14.75, 6.7), p(14.75, 8.3), p(11.25, 8.3)], 'none', 'stroke="#8fc1bd" stroke-opacity=".25" stroke-dasharray="5 5"');
+    FATBOYS.forEach(([gx, gy], k) => {
+      const [x, y] = p(gx, gy), [c, d] = FATBOY_COLORS[k];
+      s += `<ellipse cx="${x}" cy="${y + 2}" rx="27" ry="12" fill="#000" opacity=".35"/>`;
+      s += `<path d="M${x - 26} ${y - 2}q-2 -22 12 -30q14 -7 28 0q14 8 12 30q-2 10 -26 10q-24 0 -26 -10z" fill="${d}"/>`;
+      s += `<path d="M${x - 24} ${y - 4}q2 -16 24 -16q22 0 24 16q-4 9 -24 9q-20 0 -24 -9z" fill="${c}"/>`;
+      s += `<path d="M${x - 10} ${y - 27}q6 -4 14 -1" stroke="#fff" stroke-opacity=".35" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+    });
+    return s + textOn(p(11.1, 8.6, 2), 'FATBOYS', 10, '#8fc1bd', 'office-title');
+  }
   const spotsFor = D => {
     const L = D - 11;
     const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.55, 5.5], [11.0, 10.0 + L], [15.4, 9.1 + L], [13.6, 5.9], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [12.35, 4.2], [11.65, 6.3], [15.5, 7.6 + L], [15.3, 6.6]];
-    // Au-delà de 15 compagnons au repos, ils se tiennent en grappe devant le salon.
+    // Places 15 à 17 : les fatboys, entre le baby-foot et le canapé.
+    spots.push(...FATBOYS);
+    // Au-delà de 18 compagnons au repos, ils se tiennent en grappe devant le salon.
     for (let k = 0; spots.length < 60; k++) spots.push([10.9 + (k % 5) * 1.0, 5.2 + Math.floor(k / 5) * 0.9 + (k % 2) * 0.3]);
     return spots;
   };
@@ -79,7 +97,6 @@
     // celle du plateau sous l'écran, le clavier et la tasse. Rien de ce qui est devant n'est éclairé par-dessus.
     const [fx, fy] = p(gx + 1.2, gy + 1.3), [dx, dy] = p(gx + 1.0, gy + 0.5, 33);
     let s = `<ellipse cx="${fx}" cy="${fy}" rx="46" ry="20" fill="#e9c98a" class="office-pool" opacity="0" data-lamp="${i}" display="none"/>`;
-    s += box(sx - 0.32, sy - 0.32, sx + 0.32, sy + 0.32, 18, '#30363e', '#202429', '#262b31');
     s += box(gx, gy, gx + 2, gy + 1, 30, '#3b4149', '#24292f', '#2b3037') + box(gx, gy, gx + 2, gy + 1, 33, '#454c55', '#32383f', '#3a4048', 30);
     s += `<ellipse cx="${dx}" cy="${dy}" rx="30" ry="13" fill="#e9c98a" class="office-pool" opacity="0" data-lamp="${i}" display="none"/>`;
     s += box(gx + 0.75, gy + 0.3, gx + 0.95, gy + 0.42, 46, '#1a1e23', '#15181d', '#1a1e23', 33);
@@ -92,6 +109,8 @@
     s += box(gx + 0.08, gy + 0.12, gx + 0.18, gy + 0.22, 70, '#3b4149', '#2b3037', '#32383f', 33);
     const [lx, ly] = p(gx + 0.13, gy + 0.17, 72);
     s += `<path d="M${lx - 9} ${ly + 8}L${lx - 4} ${ly - 4}L${lx + 4} ${ly - 4}L${lx + 9} ${ly + 8}Z" fill="#45494f"/>`;
+    // Le siège, devant le bureau : dessiné après lui, pour ne pas passer dessous.
+    s += box(sx - 0.32, sy - 0.32, sx + 0.32, sy + 0.32, 18, '#30363e', '#202429', '#262b31');
     return `<g data-desk="${i}">${s}</g>`;
   }
   // L'ampoule, posée au-dessus du voile de nuit (la lumière projetée est peinte avec le bureau).
@@ -184,6 +203,7 @@
     s += box(15.0, 4.6, 16.0, 6.0, 44, '#3b4149', '#24292f', '#2b3037') + box(15.25, 4.75, 15.75, 5.2, 74, '#121519', '#0D1117', '#1c2026', 44);
     const [lx, ly] = p(15.5, 5.2, 66); s += `<circle cx="${lx - 6}" cy="${ly}" r="2.5" fill="#c1d990" class="office-led"/>`;
     s += waitingRoom();
+    s += fatboys();
     // Puis le salon, toujours à l'avant de la pièce.
     s += poly([p(10.6, 6.4 + L), p(15.8, 6.4 + L), p(15.8, 10.6 + L), p(10.6, 10.6 + L)], '#1d211b');
     s += poly([p(11, 6.8 + L), p(15.4, 6.8 + L), p(15.4, 10.2 + L), p(11, 10.2 + L)], 'none', 'stroke="#c1d990" stroke-opacity=".25" stroke-dasharray="6 6"');
@@ -358,6 +378,9 @@
   function freeSpot(model, except) {
     const used = new Set([...scene.spots].filter(([key]) => key !== except && model.agents.some(a => a.key === key && a.state === 'rest')).map(([, v]) => v));
     const free = []; for (let k = 0; k < 60; k++) if (!used.has(k) && !FOOS.includes(k) && !GAME.includes(k)) free.push(k);
+    // Les fatboys passent tôt dans l'ordre : on s'y installe avant de remplir tout le canapé.
+    const rank = k => k >= 15 && k < 15 + FATBOYS.length ? 2.5 + (k - 15) : k;
+    free.sort((a, b) => rank(a) - rank(b));
     return free;
   }
 
@@ -458,6 +481,10 @@
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
       f.ask.hidden = !!mourn || (a.state !== 'dec' && a.state !== 'sick' && !a.pending);
       f.ask.textContent = a.state === 'sick' ? '+' : '?'; f.ask.classList.toggle('is-sick', a.state === 'sick');
+      const said = scene.talking.get(a.key);
+      f.talk.textContent = said || '…'; f.talk.classList.toggle('is-quip', !!said);
+      // Une réplique passe au-dessus des étiquettes voisines le temps de la lire.
+      if (said && !mourn && a.state === 'rest') f.el.style.zIndex = 900;
       f.talk.hidden = !!mourn || !(a.state === 'rest' && !players.includes(a.key) && !gamers.includes(a.key) && scene.talking.has(a.key));
       // Bureau vide (compagnon au salon, en salle d'attente ou à l'infirmerie) : lampe et écran éteints.
       for (const n of scene.bg.querySelectorAll(`[data-lamp="${i}"]`)) n.setAttribute('display', a.state === 'work' ? 'inline' : 'none');
@@ -545,12 +572,15 @@
     if (!resting.length) return;
     const a = resting[Math.floor(Math.random() * resting.length)];
     if (Math.random() < 0.5) {
-      const free = freeSpot(model, a.key).filter(k => k < 15);
+      const free = freeSpot(model, a.key).filter(k => k < 18);
       if (!free.length) return;
       scene.spots.set(a.key, free[Math.floor(Math.random() * free.length)]);
     } else {
-      scene.talking.set(a.key, true);
-      scene.timers.push(setTimeout(() => { scene.talking.delete(a.key); draw(scene.model); }, 2600));
+      // Une réplique écrite par l'agent lui-même (repliques.md), sinon « … ». Toujours en texte simple.
+      const quips = (a.quips || []).filter(q => q !== scene.talking.get(a.key));
+      const quip = quips.length ? quips[Math.floor(Math.random() * quips.length)] : '';
+      scene.talking.set(a.key, quip);
+      scene.timers.push(setTimeout(() => { scene.talking.delete(a.key); draw(scene.model); }, quip ? 4800 : 2600));
     }
     draw(model);
   }
