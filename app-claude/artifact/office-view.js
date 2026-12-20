@@ -183,6 +183,9 @@
       s += panelGx(0.02, g0 + u - 0.12, g0 + u + 0.12, 50, 50 + 60 * hh, '#222a36', 'class="office-city"');
       for (let r = 0; r < 3; r++) if ((k + r) % 2 === 0) s += panelGx(0.021, g0 + u - 0.06, g0 + u - 0.01, 58 + r * 12, 63 + r * 12, '#e9c98a', 'class="office-citylight"');
     });
+    // La météo du jour, découpée à la forme de la vitre : remplie par sky().
+    const id = `office-clip-${String(g0).replace('.', '_')}`;
+    s += `<clipPath id="${id}">${poly([p(0.01, g0, 50), p(0.01, g1, 50), p(0.01, g1, 128), p(0.01, g0, 128)], '#000')}</clipPath><g class="office-weather" data-g0="${g0}" data-g1="${g1}" clip-path="url(#${id})"></g>`;
     return s + panelGx(0.03, g0 + 1.08, g0 + 1.12, 50, 128, '#30363e') + line(p(0.03, g0, 50), p(0.03, g1, 50), '#30363e', 5);
   }
   function desk(i) {
@@ -642,13 +645,62 @@
   const HORIZON = [[-18, '#141a24'], [-10, '#242838'], [-4, '#5a4a56'], [0, '#b0846a'], [6, '#c4a27e'], [14, '#93aabb'], [50, '#9cb5c8']];
   const CITY = [[-8, '#1e2531'], [0, '#3a4150'], [10, '#5c6676']];
   let lastSky = '';
+
+  // Météo simulée : tirée chaque jour selon la saison, à partir de la date seule (la même toute la
+  // journée, aucun service en ligne). Hiver : neige, pluie ou gris ; été : surtout du soleil, parfois
+  // l'orage ; automne : feuilles au vent.
+  const SEASONS = {
+    winter: [['snow', 30], ['rain', 30], ['clouds', 25], ['clear', 15]],
+    spring: [['clear', 40], ['clouds', 30], ['rain', 30]],
+    summer: [['clear', 60], ['clouds', 25], ['storm', 15]],
+    autumn: [['leaves', 30], ['rain', 35], ['clouds', 25], ['clear', 10]]
+  };
+  function weather(date) {
+    const m = date.getMonth(), season = m === 11 || m < 2 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
+    let h = 2166136261; for (const c of date.toDateString()) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+    let roll = (h >>> 0) % 100;
+    for (const [kind, w] of SEASONS[season]) { if (roll < w) return kind; roll -= w; }
+    return 'clear';
+  }
+  // Part de gris dans le ciel, selon le temps.
+  const OVERCAST = { clear: 0, leaves: 0.2, clouds: 0.45, snow: 0.8, rain: 0.7, storm: 0.85 };
+  const GREY = [[-10, '#14171c'], [0, '#4a4f58'], [10, '#7a818b']];
+  function weatherMarks(kind, g0, g1, night) {
+    const rnd = () => Math.random(), at = (u, h) => p(0.01, g0 + u * (g1 - g0), h);
+    let s = '';
+    const cloudy = kind !== 'clear' && kind !== 'leaves';
+    const cloud = mix([[0, night > 0.5 ? '#2a303a' : '#c5ccd4'], [1, night > 0.5 ? '#1c2129' : '#7d858f']], kind === 'clouds' ? 0 : 1);
+    for (let k = 0; k < (cloudy ? 4 : kind === 'leaves' ? 1 : 0); k++) {
+      const [x, y] = at(0.15 + k * 0.25, 112 + (k % 2) * 8);
+      s += `<g class="office-cloud" style="animation-delay:-${(k * 9 + rnd() * 6).toFixed(1)}s"><ellipse cx="${x}" cy="${y}" rx="26" ry="8" fill="${cloud}" opacity=".85"/><ellipse cx="${x + 10}" cy="${y - 5}" rx="14" ry="7" fill="${cloud}" opacity=".85"/></g>`;
+    }
+    if (kind === 'snow') {
+      s += panelGx(0.012, g0, g1, 50, 55, '#e4e8eb', 'opacity=".75"');
+      for (let k = 0; k < 30; k++) { const [x, y] = at(rnd(), 50 + rnd() * 78); s += `<circle cx="${x}" cy="${y}" r="${(1.6 + rnd() * 1.2).toFixed(1)}" fill="#f1f3f5" class="office-snow" style="animation-delay:-${(rnd() * 7).toFixed(1)}s"/>`; }
+    }
+    if (kind === 'rain' || kind === 'storm') {
+      const n = kind === 'storm' ? 34 : 24, c = night > 0.5 ? '#6f7c8d' : '#b8c4d2';
+      for (let k = 0; k < n; k++) { const [x, y] = at(rnd(), 50 + rnd() * 78); s += `<path d="M${x} ${y}l-2 8" stroke="${c}" stroke-width="1.2" stroke-linecap="round" opacity=".75" class="office-rain${kind === 'storm' ? ' is-storm' : ''}" style="animation-delay:-${(rnd() * 0.7).toFixed(2)}s"/>`; }
+      if (kind === 'storm') s += panelGx(0.013, g0, g1, 50, 128, '#e8ecf2', `class="office-flash" style="animation-delay:-${(rnd() * 9).toFixed(1)}s"`);
+    }
+    if (kind === 'leaves') {
+      for (let k = 0; k < 6; k++) { const [x, y] = at(rnd(), 60 + rnd() * 60); s += `<ellipse cx="${x}" cy="${y}" rx="3" ry="1.6" fill="${['#c98a4b', '#b5643a', '#d9a74a'][k % 3]}" class="office-leaf" style="animation-delay:-${(rnd() * 6).toFixed(1)}s"/>`; }
+    }
+    return s;
+  }
   function sky(now) {
     const { elevation: e, hourAngle } = sun(now), bg = scene.bg;
-    const stamp = `${Math.round(e * 2)}:${scene.count}`;
+    const kind = scene.weather || weather(now), grey = OVERCAST[kind];
+    const stamp = `${Math.round(e * 2)}:${scene.count}:${kind}`;
     if (stamp === lastSky) return; lastSky = stamp;
     const night = Math.min(1, Math.max(0, (-e - 1) / 9)); // 0 le jour, 1 la nuit noire
     const fill = (sel, color) => bg.querySelectorAll(sel).forEach(n => n.setAttribute('fill', color));
-    fill('.office-sky', mix(SKY, e)); fill('.office-horizon', mix(HORIZON, e)); fill('.office-moon-shade', mix(SKY, e)); fill('.office-city', mix(CITY, e));
+    const dull = c => mix([[0, c], [1, mix(GREY, e)]], grey);
+    fill('.office-sky', dull(mix(SKY, e))); fill('.office-horizon', dull(mix(HORIZON, e)));
+    // Les gouttes, flocons et feuilles ne sont redessinés que si le temps ou la nuit change.
+    const marks = `${kind}:${night > 0.5}`;
+    bg.querySelectorAll('.office-weather').forEach(n => { if (n.dataset.kind !== marks) { n.dataset.kind = marks; n.innerHTML = weatherMarks(kind, +n.dataset.g0, +n.dataset.g1, night); } }); fill('.office-moon-shade', mix(SKY, e)); fill('.office-city', mix(CITY, e));
     const show = (sel, v) => bg.querySelectorAll(sel).forEach(n => n.setAttribute('opacity', v.toFixed(2)));
     show('.office-star', Math.min(1, Math.max(0, (-e - 6) / 6)) * 0.8);
     show('.office-citylight', night * 0.85);
@@ -659,7 +711,7 @@
     show('.office-bulb', 0.15 + night * 0.85);
     // Le soleil traverse les fenêtres d'est en ouest et monte avec sa hauteur ; la lune prend la nuit.
     const across = Math.min(1, Math.max(0, (hourAngle + 120) / 240));
-    for (const [cls, on, h] of [['.office-sun', e > -2, 58 + Math.min(1, Math.max(0, (e + 2) / 30)) * 64], ['.office-moon', e < -5, 112]]) {
+    for (const [cls, on, h] of [['.office-sun', e > -2 && grey < 0.6, 58 + Math.min(1, Math.max(0, (e + 2) / 30)) * 64], ['.office-moon', e < -5 && grey < 0.6, 112]]) {
       bg.querySelectorAll(cls).forEach(n => {
         const g0 = +n.dataset.g0, g1 = +n.dataset.g1, u = cls === '.office-sun' ? across : 1 - across;
         const [x, y] = p(0.015, g0 + 0.35 + u * (g1 - g0 - 0.7), h);
