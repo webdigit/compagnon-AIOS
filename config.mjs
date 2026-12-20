@@ -1,6 +1,7 @@
 import { readFile, mkdir, writeFile, rename, unlink, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { normalizeRound } from './pilot-round.mjs';
 
 export function agentDisplayKey(directory) {
   if (typeof directory !== 'string' || !path.isAbsolute(directory) || directory.includes('\0')) throw Error('Chemin de compagnon invalide.');
@@ -47,7 +48,24 @@ export async function loadConfig(file, defaults) {
   try { config = JSON.parse(await readFile(file, 'utf8')); }
   catch (e) { if (e.code !== 'ENOENT') throw e; config = {}; }
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw Error('Configuration AIOS invalide.');
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark', agentDisplayNames: displayNames(config.agentDisplayNames) };
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark', agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds) };
+}
+function pilotRounds(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key, round] of Object.entries(value)) { try { out[agentDisplayKey(key)] = normalizeRound(round); } catch { /* clé illisible : ignorée */ } }
+  return out;
+}
+// Réglage et dernière tournée d'un pilote, rangés dans la configuration d'AIOS, jamais chez l'agent.
+export async function savePilotRound(file, directory, patch, defaults = []) {
+  const key = agentDisplayKey(directory), current = await loadConfig(file, defaults);
+  const rounds = { ...current.pilotRounds, [key]: normalizeRound({ ...current.pilotRounds[key], ...patch }) };
+  await writeConfiguration(file, { ...current, pilotRounds: rounds });
+  return rounds;
+}
+export function applyPilotRounds(snapshot, rounds = {}) {
+  for (const agent of snapshot.agents) if (agent.team) agent.pilotRound = normalizeRound(rounds[agentDisplayKey(agent.path)]);
+  return snapshot;
 }
 
 export async function saveConfig(file, roots) {
