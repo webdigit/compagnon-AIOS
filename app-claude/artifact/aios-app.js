@@ -3982,6 +3982,30 @@ var init_fs_promises = __esm({
   }
 });
 
+// ../quips.mjs
+function parseQuips(text) {
+  if (typeof text !== "string" || !text) return [];
+  const quips = [];
+  for (const line of text.slice(0, MAX_TEXT).split(/\r?\n/)) {
+    const match = /^\s*[-*]\s+(.+?)\s*$/.exec(line);
+    if (!match || /[<>]/.test(match[1])) continue;
+    const quip = match[1].replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+    if (!quip || quip.length > MAX_LENGTH) continue;
+    if (!quips.includes(quip)) quips.push(quip);
+    if (quips.length >= MAX_QUIPS) break;
+  }
+  return quips;
+}
+var MAX_TEXT, MAX_QUIPS, MAX_LENGTH;
+var init_quips = __esm({
+  "../quips.mjs"() {
+    init_globals();
+    MAX_TEXT = 4e3;
+    MAX_QUIPS = 12;
+    MAX_LENGTH = 80;
+  }
+});
+
 // ../activity.mjs
 async function newestDates(dir) {
   const dates = [];
@@ -4714,12 +4738,13 @@ function declaredRenames(text = "") {
   return renames;
 }
 function healthProfile(version) {
-  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51)\.\d+$/.exec(version || "");
+  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52)\.\d+$/.exec(version || "");
   if (!match) return null;
   const minor = Number(match[1]), files2 = [...required];
   if (minor >= 43) files2.push("noyau/recollage.md");
   if (minor >= 46) files2.push("noyau/delegations.md");
   if (minor >= 48) files2.push("noyau/maintenance-pilote.md");
+  if (minor >= 52) files2.push("noyau/salon.md");
   return { required: files2, optional, hotPointRecommendation: minor !== 41, delegations: minor >= 47 ? DELEGATIONS_047 : minor >= 46 ? DELEGATIONS_046 : [] };
 }
 function maintenanceFindings(agent, profile, add) {
@@ -4852,7 +4877,7 @@ async function buildHealthReport(data, parseTables) {
     group.occurrences++;
     grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.51, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.52, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
 }
 var required, optional, titles, DELEGATIONS_046, DELEGATIONS_047, actions, activeDelegation, kb, repairableRules, isRepairable, watched;
 var init_health = __esm({
@@ -4861,7 +4886,7 @@ var init_health = __esm({
     init_fs_promises();
     init_path();
     required = ["README.md", "NOYAU-instructions-projet.md", "noyau-local.md", "principles.md", "learned-rules.md", "examples.md", "mistakes.md", "operational-state.md", "objectives.md", "capabilities.md", "VERSION.md"];
-    optional = ["report.md", "equipe.md", "paire.md"];
+    optional = ["report.md", "equipe.md", "paire.md", "repliques.md"];
     titles = { FILE_MISSING: "Fichier attendu absent", FILE_OUTSIDE: "Fichier trouvé hors du dossier mémoire", FILE_UNREADABLE: "Lecture impossible à vérifier", END_MARKER: "Marqueur final absent ou différent", VERSION_PROFILE: "Version hors des profils contrôlés", DUPLICATE_ID: "Identifiant de point répété", RECOMMENDATION_MISSING: "Décision sans recommandation écrite", RELATION_REVIEW: "Relation à examiner", PAIR_CONFLICT: "Rôles de paire contradictoires", VOLUME_OVER: "Fichier au-dessus de son plafond", QUEUE_PENDING: "Dépôts en attente d’intégration", SYNC_DUPLICATE: "Doublon de synchronisation", DELEGATIONS_INCOMPLETE: "Délégations de la version absentes" };
     DELEGATIONS_046 = ["Intégration", "Tri de volume"];
     DELEGATIONS_047 = ["Doublons de synchro", "Intégration de la file", "Règles dormantes", "Tri de volume", "Découpe préparée", "Intégration"];
@@ -4884,7 +4909,7 @@ var init_health = __esm({
     kb = (bytes) => `${(bytes / 1e3).toLocaleString("fr-BE", { maximumFractionDigits: 1 })} Ko`;
     repairableRules = /* @__PURE__ */ new Set(["RECOMMENDATION_MISSING"]);
     isRepairable = (finding) => finding.severity === "confirmed" || repairableRules.has(finding.rule);
-    watched = [.../* @__PURE__ */ new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48, 49].flatMap((minor) => healthProfile(`0.${minor}.0`).required), ...optional])];
+    watched = [.../* @__PURE__ */ new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48, 49, 52].flatMap((minor) => healthProfile(`0.${minor}.0`).required), ...optional])];
   }
 });
 
@@ -5439,7 +5464,7 @@ async function discover(roots) {
           texts[file] = await readFile(location2, "utf8");
           metadata[file] = { modified: info.mtime.toISOString() };
         } catch (e) {
-          if (!(["equipe.md", "principles.md", "paire.md", "report.md"].includes(file) && e.code === "ENOENT")) issues.push(`${file} : ${e.code === "ENOENT" ? "absent" : e.code || e.message}`);
+          if (!(["equipe.md", "principles.md", "paire.md", "report.md", "repliques.md"].includes(file) && e.code === "ENOENT")) issues.push(`${file} : ${e.code === "ENOENT" ? "absent" : e.code || e.message}`);
         }
       }
       const parsed = parse3(texts);
@@ -5460,6 +5485,7 @@ async function discover(roots) {
         issues.push(`Reçus de maintenance : ${e.message}`);
       }
       parsed.activityAt = await memoryActivity(dir, Object.values(metadata).map((m) => m.modified));
+      parsed.quips = parseQuips(texts["repliques.md"]);
       agents.push({ name: path_default.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;
@@ -5477,6 +5503,7 @@ var files, clean2, normalized, IGNORED_DIRS;
 var init_lib = __esm({
   "../lib.mjs"() {
     init_globals();
+    init_quips();
     init_activity();
     init_fs_promises();
     init_path();
@@ -5488,7 +5515,7 @@ var init_lib = __esm({
     init_missions_exchange();
     init_delegations();
     init_pilot_maintenance();
-    files = ["operational-state.md", "capabilities.md", "mistakes.md", "learned-rules.md", "VERSION.md", "objectives.md", "equipe.md", "principles.md", "paire.md", "report.md"];
+    files = ["operational-state.md", "capabilities.md", "mistakes.md", "learned-rules.md", "VERSION.md", "objectives.md", "equipe.md", "principles.md", "paire.md", "report.md", "repliques.md"];
     clean2 = (s) => s.replace(/[*`]/g, "").trim();
     normalized = (value) => value.normalize("NFKC").replace(/\\/g, "/").replace(/\s+/gu, " ").trim().toLowerCase();
     IGNORED_DIRS = /* @__PURE__ */ new Set([".git", "node_modules", "_archive", "template", ".local", ".venv", "venv", "_ecran"]);
