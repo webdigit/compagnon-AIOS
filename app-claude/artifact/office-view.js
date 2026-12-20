@@ -459,12 +459,13 @@
       f.ask.hidden = !!mourn || (a.state !== 'dec' && a.state !== 'sick' && !a.pending);
       f.ask.textContent = a.state === 'sick' ? '+' : '?'; f.ask.classList.toggle('is-sick', a.state === 'sick');
       f.talk.hidden = !!mourn || !(a.state === 'rest' && !players.includes(a.key) && !gamers.includes(a.key) && scene.talking.has(a.key));
-      // Bureau vide (compagnon au salon, ou en salle d'attente) : lampe éteinte.
+      // Bureau vide (compagnon au salon, en salle d'attente ou à l'infirmerie) : lampe et écran éteints.
       for (const n of scene.bg.querySelectorAll(`[data-lamp="${i}"]`)) n.setAttribute('display', a.state === 'work' ? 'inline' : 'none');
       const deskNode = scene.bg.querySelector(`[data-desk="${i}"]`);
       if (deskNode) {
-        deskNode.querySelector('.office-screen').setAttribute('fill', a.state === 'work' ? '#1d2418' : a.state === 'dec' ? '#2a2418' : '#101317');
-        for (const c of deskNode.querySelectorAll('.office-code')) { c.setAttribute('fill', a.state === 'dec' ? '#dfbd80' : '#c1d990'); c.setAttribute('opacity', '.9'); c.style.display = a.state === 'rest' ? 'none' : ''; }
+        // Écran allumé seulement si le compagnon est assis à son bureau : sinon éteint, comme la lampe.
+        deskNode.querySelector('.office-screen').setAttribute('fill', a.state === 'work' ? '#1d2418' : '#101317');
+        for (const c of deskNode.querySelectorAll('.office-code')) { c.setAttribute('fill', '#c1d990'); c.setAttribute('opacity', '.9'); c.style.display = a.state === 'work' ? '' : 'none'; }
       }
     });
     // Le pilote vient aussi, au premier rang, puis retourne à son bureau.
