@@ -38,3 +38,11 @@ test('tournée : la demande reste dans les accords et ne lit jamais la mémoire 
   assert.match(text, /jamais sa mémoire/);
   assert.match(text, /Rien au-delà des accords/);
 });
+
+test('tournée : la demande commence par l’en-tête que reconnaît le gabarit 0.50, et relance dans les limites', () => {
+  const text = pilotRoundPrompt({ name: 'Vincent' }, new Date(2026, 11, 20, 18, 30).getTime());
+  assert.ok(text.startsWith('[tournée du pilote · AIOS · 2026-12-20 18:30]'));
+  assert.match(text, /« Relance seule » est ouverte/);
+  assert.match(text, /coordination\.md, point 5/);
+  assert.match(text, /ne contourne pas/);
+});
