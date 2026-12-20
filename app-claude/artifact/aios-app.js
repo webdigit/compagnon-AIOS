@@ -4688,7 +4688,7 @@ function declaredRenames(text = "") {
   return renames;
 }
 function healthProfile(version) {
-  const match = /^0\.(41|42|43|44|45|46|47|48|49)\.\d+$/.exec(version || "");
+  const match = /^0\.(41|42|43|44|45|46|47|48|49|50)\.\d+$/.exec(version || "");
   if (!match) return null;
   const minor = Number(match[1]), files2 = [...required];
   if (minor >= 43) files2.push("noyau/recollage.md");
@@ -4826,7 +4826,7 @@ async function buildHealthReport(data, parseTables) {
     group.occurrences++;
     grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.49, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.50, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
 }
 var required, optional, titles, DELEGATIONS_046, DELEGATIONS_047, actions, activeDelegation, kb, repairableRules, isRepairable, watched;
 var init_health = __esm({
@@ -4877,11 +4877,11 @@ function parseHandoffFile(name) {
     slug: numbered ? numbered[3] : match[3]
   };
 }
-function formatHandoffStamp(stamp) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(stamp);
-  if (!match) return stamp;
+function formatHandoffStamp(stamp2) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(stamp2);
+  if (!match) return stamp2;
   const month = months[Number(match[2]) - 1];
-  if (!month) return stamp;
+  if (!month) return stamp2;
   return `${Number(match[3])} ${month} ${match[1]} à ${Number(match[4])} h ${match[5]}`;
 }
 function titleFrom(head, slug) {
@@ -4919,7 +4919,7 @@ function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
     });
   }
   exchanges.sort((a, b) => b.stamp.localeCompare(a.stamp) || a.title.localeCompare(b.title, "fr"));
-  return exchanges.slice(0, 80).map(({ stamp, ...exchange }) => exchange);
+  return exchanges.slice(0, 80).map(({ stamp: stamp2, ...exchange }) => exchange);
 }
 async function childDir(parent, label) {
   const wanted = handoffSlug(label);
@@ -5185,9 +5185,9 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kin
       const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key2(m.targetPath) === key2(memberPath));
       if (!member) throw Error("Ce compagnon ne fait pas partie de l’équipe du pilote. Actualisez.");
       if (key2(member.targetPath) === key2(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
-      const id = randomUUID(), stamp = at.toISOString().slice(0, 19).replace(/:/g, "");
+      const id = randomUUID(), stamp2 = at.toISOString().slice(0, 19).replace(/:/g, "");
       const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: "noyau/maintenance-pilote.md" };
-      const name = `${PILOT_KINDS[kind].prefix}-${stamp}-${id.slice(0, 8)}.json`;
+      const name = `${PILOT_KINDS[kind].prefix}-${stamp2}-${id.slice(0, 8)}.json`;
       await publish(member.targetPath, receipt, name);
       await publish(group.coordinatorPath, receipt, name);
       done.push({ memberPath: member.targetPath, receiptFile: `${folder2}/${name}` });
@@ -5524,8 +5524,12 @@ function normalizeRound(value = {}) {
     last: typeof v.last === "string" && Number.isFinite(Date.parse(v.last)) ? v.last : null
   };
 }
-function pilotRoundPrompt(coordinator) {
-  return `Fais ta tournée maintenant : c'est ton passage de coordination (noyau/coordination.md), lancé par AIOS à son ouverture, à ma demande, une fois par intervalle. Pour chaque membre de equipe.md, dans l'ordre : lis son rapport, jamais sa mémoire. Réponds à ses missions D en attente, et tranche par consigne de maintenance ce que son reçu maintenance-pilote t'accorde (noyau/maintenance-pilote.md). Ouvre une mission U à un membre en retard de version si son reçu mise-a-jour-pilote le permet. Rien au-delà des accords déjà donnés, aucune relance de tâche programmée sans la capacité qui la permet, rien vers l'extérieur. Termine par ton rapport, puis dis-moi en quelques lignes, membre par membre, ce que tu as fait et ce qui m'attend, ${coordinator.name ? `en signant ${coordinator.name}` : "en signant de ton nom"}.`;
+var stamp = (ms) => {
+  const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+};
+function pilotRoundPrompt(coordinator, now = Date.now()) {
+  return `[tournée du pilote · AIOS · ${stamp(now)}] Fais ta tournée maintenant : c'est ton passage de coordination (noyau/coordination.md), lancé par AIOS à son ouverture, à ma demande, une fois par intervalle. Pour chaque membre de equipe.md, dans l'ordre : lis son rapport, jamais sa mémoire. Réponds à ses missions D en attente, et tranche par consigne de maintenance ce que son reçu maintenance-pilote t'accorde (noyau/maintenance-pilote.md). Ouvre une mission U à un membre en retard de version si son reçu mise-a-jour-pilote le permet. Relance toi-même la tâche programmée d'un membre dont la capacité « Relance seule » est ouverte, aux conditions de noyau/coordination.md, point 5 : cette tournée vaut un run de ta tâche programmée. Sans cette capacité, propose la relance. Si cette session ne sait pas déclencher une tâche, ne contourne pas : liste les relances que tu aurais faites, consigne comprise. Rien au-delà des accords déjà donnés, rien vers l'extérieur. Termine par ton rapport, puis dis-moi en quelques lignes, membre par membre, ce que tu as fait et ce qui m'attend, ${coordinator.name ? `en signant ${coordinator.name}` : "en signant de ton nom"}.`;
 }
 
 // ../config.mjs

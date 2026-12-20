@@ -77,7 +77,7 @@ test('santé : 0.44 et 0.45 gardent le profil 0.43 ; chaque constat dit quoi fai
     assert.deepEqual(findings.map(f => [f.rule, f.file]), [['FILE_MISSING', 'noyau/recollage.md']]);
     assert.match(findings[0].action, /Proposer un correctif/);
   }
-  const unknown = auditAgent({ ...agent, version: '0.50.0' }, records(), tables).findings;
+  const unknown = auditAgent({ ...agent, version: '0.51.0' }, records(), tables).findings;
   assert.equal(unknown[0].rule, 'VERSION_PROFILE'); assert.match(unknown[0].action, /Rien à faire/);
 });
 test('santé : un fichier renommé par un écart assumé de VERSION.md est lu sous son nom', async () => {
@@ -132,4 +132,10 @@ test('santé : chaque fichier exigé par un profil est lu, dont les modules 0.46
   for (const name of ['recollage', 'delegations', 'maintenance-pilote']) await writeFile(path.join(memory, 'noyau', `${name}.md`), `# Module\n[fin de ${name}.md]\n`);
   const report = await buildHealthReport({ scannedAt: new Date().toISOString(), agents: [{ path: agentDir, version: '0.48.0', texts: {} }], coordination: { groups: [] }, missions: { groups: [], unresolved: [] } }, tables);
   assert.deepEqual(report.agents[0].findings.filter(f => f.rule === 'FILE_MISSING').map(f => f.file), []);
+});
+
+test('Docteur : le profil 0.50 garde les fichiers de la 0.48', async () => {
+  const { healthProfile } = await import('./health.mjs');
+  assert.deepEqual(healthProfile('0.50.0').required, healthProfile('0.48.0').required);
+  assert.equal(healthProfile('0.51.0'), null);
 });
