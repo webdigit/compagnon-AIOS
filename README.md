@@ -2,74 +2,143 @@
 
 # Compagnon AIOS
 
-A local application for supervising agents whose instructions, memory and decisions are kept in folders.
+**The supervision desk for your [compagnon](https://github.com/webdigit/compagnon) agents.** AIOS
+reads your agents' folders on your computer and shows you, in one place, who is working, who is
+waiting for your decision and who needs care. You decide in one click, the agent applies it.
 
-> The interface and the documentation in `docs/` are in French for now. The French version of this page is [`README.fr.md`](README.fr.md).
+> The interface and the documentation in `docs/` are in French for now. Button names quoted below
+> keep their French label, with a translation.
 
-## Goal
+![The Floor: agents at their desk, in the lounge or waiting for your decision, and the selected agent's panel](docs/images/plateau.png)
 
-Bring together in one interface the interventions waiting for the operator: capability requests, evaluations, mistakes, rules to review and decision points. The operator should be able to look at the evidence and record a decision without opening each agent separately.
+_Screenshots taken with fictitious agents: no real data._
+
+## What AIOS does
+
+### The Floor (*Plateau*)
+
+The home screen is an office seen from above, where each agent has its place according to what it
+is doing:
+
+- **at work**, at its desk, while a session is running: a terminal open in AIOS, but also an active
+  Claude Code session, a scheduled task that started recently, or a recent write to its memory;
+- **in the infirmary**, when the Doctor has found a problem to fix;
+- **in the waiting room**, in front of the pilot's office, when a decision is waiting for you;
+- **in the lounge**, when it is resting (sometimes at the foosball table).
+
+The team's pilot (named in `paire.md`), or you, sits in the pilot's office. Clicking an agent
+opens its panel: the pending decision, the agent's recommendation, and the button to accept it and
+pass it on to the agent's terminal. The light in the windows follows the time of day and the
+season.
+
+### Interventions and decisions
+
+AIOS gathers what is waiting for the operator across all agents: decision points, capability
+requests, evaluations, mistakes, rules to review. Each item shows its source (file, line) and the
+agent's recommendation. **Accepting** (*Accepter*) records a dated receipt in the agent's folder,
+then passes your agreement on in its terminal; the agent checks it and applies it.
+
+![Interventions: each item with its recommendation and its source](docs/images/interventions.png)
+
+### The Doctor (*Docteur*)
+
+A read-only health check of each agent: an expected file missing or over its size limit, drop-offs
+waiting to be integrated, a sync duplicate, a decision without a recommendation, delegations
+missing after a migration. Each finding says what to do, and a button asks the agent for its
+recommendation. Deviations an instance has deliberately declared (a renamed file, for example) are
+respected.
+
+### The pilot and the team
+
+- **Coordination** and **Missions** show the teams (`equipe.md`) and the pairs (`paire.md`).
+- **Maintenance by the pilot**: a checkbox, per agent or for the whole team, lets the pilot settle
+  the routine maintenance of its members and update them to a new version of the template. Your
+  first correction closes it again.
+- **Open the channel** (*Ouvrir le canal*): one button sets up, on both sides, the decision channel
+  between the pilot and a member.
+- **The pilot's round**: when AIOS opens, once a day, it starts the pilot's coordination pass.
+
+### The agents' life cycle
+
+- **Create a companion** from AIOS, from the template published on GitHub.
+- **Update** an agent to the latest version of the template: AIOS opens its terminal with the
+  request, and the agent runs the migration. An interrupted update resumes with one button.
+- **Companion settings**: its delegations (withdraw, enable, change a threshold) and the Project
+  instructions to copy. Its scheduled tasks can be viewed, read-only.
+- **Delete** an agent: you retype the folder name and a code, then the folder goes to your system's
+  trash. Its colleagues say goodbye to it on the Floor.
+
+![Coordination: the coordinator and the members of its team](docs/images/coordination.png)
+
+## Install
+
+### From the Claude desktop app (recommended)
+
+AIOS installs as an app from the Claude desktop app, on **Windows** or **macOS**, with no
+executable to sign. Each person publishes their own copy from their own Claude account: that is
+what gives it access to your folders and to the terminal. The four steps are in
+[`app-claude/README.md`](app-claude/README.md) (in French).
+
+You need Claude CLI or Codex CLI on the computer. If it is missing, **Settings** (*Réglages*)
+offers to install it with the official command, run in AIOS's terminal.
+
+When a new version is published, a banner says so at the bottom of the screen; the **Update**
+(*Mettre à jour*) button copies the request to paste into a Claude conversation, which republishes
+your app.
+
+### Windows application (Electron)
+
+A portable Windows version can be built from source (`npm run package:win`). It is not signed yet:
+Smart App Control may block it, and we do not recommend turning that protection off. Details in
+[Windows signing and blocking](docs/DISTRIBUTION-WINDOWS.md) (in French).
 
 ## Principles
 
-- The agents' files remain the source of truth. They stay readable and usable without AIOS.
-- AIOS runs on the user's PC, with no hosted platform.
-- Claude, Codex or another host works in the agent's folder. AIOS does not need a connection to these applications.
-- AIOS does not start any AI reasoning itself. A recorded mission is handled when the host works in the folder concerned.
-- Grades and capabilities are tracked per skill, as in Compagnon.
-- Decisions are explicit, dated, attributed and traceable. A corrected mistake does not automatically become resolved.
-- Concurrent changes and unrecognized files must be flagged; no data may be silently overwritten.
+- **The agents' files remain the source of truth.** They stay readable and usable without AIOS.
+- **AIOS does not reason.** It starts no AI reasoning on its own: Claude, Codex or another host
+  works in the agent's folder, and AIOS opens a terminal for it.
+- **AIOS does not write into the agents' memory.** It only records dated agreement receipts there
+  (`ai-memory/decisions-operateur-aios/`), and moves a folder to the trash when you delete it,
+  after confirmation. The contract is in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+- **Everything stays on your computer.** No hosted platform; the agents' folders and texts are sent
+  nowhere. AIOS only contacts GitHub, to check the published versions and download the template.
+- **Decisions are explicit, dated and traceable.** A corrected mistake does not become resolved by
+  itself.
 
-## How the projects fit together
+## Choosing the folders
 
-[Compagnon](https://github.com/webdigit/compagnon) provides the seed and its method. Compagnon AIOS provides the management tool. The seed's repository stays independent; none of its files need to change for this framing to apply.
+By default, AIOS scans the `Claude` and `Codex` folders of your user profile. In **Settings**, add,
+change or remove root folders; AIOS recognises the agents in them (`ai-memory/`), even in a synced
+Google Drive or OneDrive. Removing a location deletes nothing. AIOS's configuration is the only
+file it writes for itself (`config.local.json`, in `%APPDATA%\Compagnon-AIOS\` on Windows,
+`~/Library/Application Support/Compagnon-AIOS/` on macOS).
 
-AIOS must be able to select one or more root folders and recognize the instances found in them. Its own folder does not need to be the parent of the agents.
+## Development
+
+Node.js 22 or later.
+
+```sh
+npm ci
+npm start            # Electron desktop application
+npm run start:web    # browser mode, on http://127.0.0.1:4317 (loopback only)
+npm test             # unit tests
+npm run test:desktop # desktop view walkthrough, with a separate test configuration
+```
+
+The Claude app is built in `app-claude/` (`npm run build`), from the same modules: see
+[`app-claude/README.md`](app-claude/README.md).
 
 ## Documentation (in French)
 
 - [User guide](docs/GUIDE.md)
-- [Planned architecture](docs/ARCHITECTURE.md)
+- [Decision contract](docs/DECISIONS.md)
+- [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
-- [Planned interface and features](docs/INTERFACE.md)
-- [Signing and Windows blocking](docs/DISTRIBUTION-WINDOWS.md)
+- [Interface](docs/INTERFACE.md)
+- [Windows signing and blocking](docs/DISTRIBUTION-WINDOWS.md)
 
-**Windows distribution not validated:** the executables currently generated are not signed, and Smart App Control blocks them on the test machine. Do not turn this protection off. Signing with a recognized publisher identity is still needed before delivering to users; the prerequisites and the signature check are described in the guide above.
+## Licence
 
-## Project status
-
-A first read-only prototype is available. It reads existing agents directly and changes none of their files. The write contract remains to be defined.
-
-## Trying the prototype
-
-From the sources, close and restart the application with `npm.cmd start` after an update. **Ouvrir avec Claude CLI** (open with Claude CLI) and **Mettre à jour** (update) now use a built-in terminal, with interactive input, tabs, maximizing, hiding and explicit stop. Claude Code must be installed. AIOS does not change files directly; the Claude session keeps its own permissions. The terminal libraries are installed by `npm.cmd ci`, and its local resources are prepared automatically at startup.
-
-### Windows desktop application
-
-Version 0.3.0, with folder selection, is generated in `dist/v0.3.0-rebuild/Compagnon-AIOS-win32-x64/`. Open `Compagnon-AIOS.exe`. Earlier prototypes stay in their own folders. Close the previous version before starting the new one: AIOS allows only one instance at a time. Keep the whole distribution folder: the executable alone is not enough. Node.js is embedded; no separate installation is needed on the user's machine. This prototype has no installer or distribution signature yet.
-
-To develop from the sources: Node.js 22 or later, `npm ci`, then `npm start`. If npm install scripts are disabled, run `node node_modules/electron/install.js` to download the official engine. `npm run package:win` produces the portable Windows x64 version.
-
-### Browser mode, kept
-
-Open `Demarrer.cmd` or run `npm run start:web`, then go to http://127.0.0.1:4317. This mode requires Node.js installed and a command window left open. Ctrl+C stops the program.
-
-By default, the prototype scans the `Claude` and `Codex` folders of the user profile. In the desktop application, go to **Réglages** (settings) to add, change or remove folders with the Windows picker, then **Enregistrer et relire** (save and reload). The change applies immediately and persists at the next startup. Removing a location does not delete its contents. Cancelling keeps the previous scope. An empty list is allowed; a missing or inaccessible path prevents saving, with an explicit message.
-
-Only AIOS's own configuration is written, never the agents. It lives in `config.local.json`, not versioned, at the root of the project in development, or in the Electron user data folder (`%APPDATA%/compagnon-aios/` on Windows) for the distributed application. Example:
-
-```json
-{ "roots": ["C:/path/to/my-agents"] }
-```
-
-The view shows a filterable queue, the source files and their modification dates. It rereads the folders every 15 seconds. The roots, data and texts of the agents are neither copied into the repository nor sent to a remote service. Browser mode listens only on the local loopback; the desktop version opens no HTTP server. Electron may create its cache and preferences in its own data folder; the agents' folders are never changed.
-
-Limits: partial extraction of the hot-spot and request tables, and of the M### mistakes; no interpretation of free text, no automatic grade evaluation, no indicator of an active AI session. Rules can be read as source text. An `ai-memory` folder is a candidate, not proof that an agent is active. The diagnostics state the missing files and the limits of the scan.
-
-Browser mode keeps a manual configuration at the root of the project and needs a server restart after a change; the graphical picker is only in the desktop application.
-
-Checks: `npm test` and `npm run test:desktop`. The second checks the view, isolation and the settings flow with a simulated picker and a separate test configuration. No real user setting is changed by this test.
-
-## License
-
-Free use allowed; modification and redistribution forbidden without written consent from WEBDIGIT srl. Details in [LICENSE](LICENSE). The [compagnon](https://github.com/webdigit/compagnon) template remains under CC BY 4.0.
+Free use permitted; modification and redistribution prohibited without written consent from
+WEBDIGIT srl. Details in [LICENSE](LICENSE). The [compagnon](https://github.com/webdigit/compagnon)
+template remains under CC BY 4.0.
