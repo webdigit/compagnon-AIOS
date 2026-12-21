@@ -720,6 +720,8 @@ window.AIOS_EN = {
 "Tournée de {0} : son passage de coordination, lancé par AIOS dans son terminal. Il lit le rapport de chaque membre, tranche dans la limite des accords cochés et demande les mises à jour.": "{0}'s round: its coordination pass, started by AIOS in its terminal. It reads each member's report, settles within the ticked approvals and asks for the updates.",
 "Tournée lancée": "Round started",
 "Tournée lancée à l’ouverture d’AIOS": "Round started when AIOS opened",
+"Mises à jour qui attendent une session sur le poste : {0}. AIOS les ouvre dans le terminal de chacun.": "Updates waiting for a session on this computer: {0}. AIOS opens them in each member’s terminal.",
+"Mise à jour de {0} (mission {1}) lancée dans son terminal, sur le poste.": "Update of {0} (mission {1}) started in its terminal, on this computer.",
 "Tournée maintenant": "Round now",
 "Tous les": "Every",
 "Tous les compagnons": "All companions",

@@ -436,6 +436,30 @@ async function startPilotRound(pilot, auto = false) {
   } catch (e) { pilotMessages.set(pilot.path, { error: true, text: e.message }); }
   finally { startingRound = false; if (companionSettings.open) renderCompanionPilot(); }
 }
+// La mise à jour demandée par le pilote, menée sur le poste (gabarit 0.55.0) : quand un membre a une mission U
+// sans réponse, ou y a répondu qu'elle attend un hôte qui écrit, AIOS ouvre sa session dans son terminal.
+// Une fois par mission et par réponse, tant que la tournée automatique du pilote est active.
+const memberUpdateAttempts = new Set();
+let startingMemberUpdate = false;
+async function autoMemberUpdates() {
+  if (!window.aios?.startMemberUpdate || !activeTool() || startingMemberUpdate) return;
+  const running = new Set((window.aiosTerminal?.runningSessions?.() || []).map(s => s.directory.toLowerCase()));
+  for (const pilot of (snapshot?.agents || []).filter(a => a.team && a.pilotRound?.enabled !== false && a.memberUpdates?.length)) {
+    for (const u of pilot.memberUpdates) {
+      const attempt = `${u.member}|${u.mission}|${u.replyStamp || ''}`.toLowerCase();
+      if (running.has(u.member.toLowerCase()) || memberUpdateAttempts.has(attempt)) continue;
+      memberUpdateAttempts.add(attempt);
+      startingMemberUpdate = true;
+      try {
+        const result = await window.aios.startMemberUpdate(u.member, pilot.path);
+        if (!result.ok) throw Error(result.error);
+        running.add(u.member.toLowerCase());
+        pilotMessages.set(pilot.path, { error: false, text: `Mise à jour de ${u.name} (mission ${u.mission}) lancée dans son terminal, sur le poste.` });
+      } catch (e) { pilotMessages.set(pilot.path, { error: true, text: `${u.name} : ${e.message}` }); }
+      finally { startingMemberUpdate = false; if (companionSettings.open) renderCompanionPilot(); }
+    }
+  }
+}
 async function savePilotRound(pilot, patch) {
   try {
     const result = await window.aios.savePilotRound(pilot.path, patch);
@@ -458,6 +482,7 @@ function pilotRoundControl(pilot) {
   const line = el('div', undefined, 'delegation-actions'); line.append(label, select); box.append(line);
   box.append(el('p', r.last ? `Dernière tournée : ${new Date(r.last).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}.` : 'Aucune tournée encore.', 'muted'));
   if (!pilotHasAccord(pilot)) box.append(el('p', 'Elle ne part toute seule que si au moins un membre lui a été confié (cases ci-dessus).', 'muted'));
+  if (pilot.memberUpdates?.length) box.append(el('p', `Mises à jour qui attendent une session sur le poste : ${pilot.memberUpdates.map(u => `${u.name} (${u.mission})`).join(', ')}. AIOS les ouvre dans le terminal de chacun.`, 'muted'));
   const now = button('Tournée maintenant', () => startPilotRound(pilot)); now.type = 'button'; now.id = 'pilotRoundNow';
   now.disabled = startingRound || !window.aios?.startPilotRound || !activeTool();
   box.append(now);
@@ -1600,6 +1625,7 @@ async function load(forceRelease = false) {
     $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString(window.aiosI18n?.locale || 'fr-FR')} · toutes les 15 s`;
     if (!roundsChecked) { roundsChecked = true; setTimeout(autoPilotRounds, 0); }
     setTimeout(autoMeetings, 3000);
+    setTimeout(autoMemberUpdates, 6000);
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }
 }

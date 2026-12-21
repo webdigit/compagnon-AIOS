@@ -22,6 +22,7 @@ async function createWindow() {
   const { parseDelegations, delegationPrompt } = await import('../delegations.mjs');
   const { teamChannelPrompt, memberChannelPrompt } = await import('../team-channel.mjs');
   const { pilotRoundPrompt } = await import('../pilot-round.mjs');
+  const { pendingMemberUpdates, memberUpdatePrompt, teamMembersOf } = await import('../member-updates.mjs');
   const { creationDestination, creationPrompt, installCompanion, installPublishedCompanion } = await import('../companion-create.mjs');
   const { withSchedules } = await import('../schedules.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
@@ -201,7 +202,7 @@ async function createWindow() {
     let updateRecorded = false;
     try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round'].includes(mode)) throw Error('Action non reconnue.');
+      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       let delegationText = '';
@@ -214,6 +215,16 @@ async function createWindow() {
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon : la tournée attendra.');
         pilotRounds = await savePilotRound(configFile, agent.path, { last: new Date().toISOString() }, roots);
         delegationText = pilotRoundPrompt(agent);
+      }
+      if (mode === 'pilot-update') {
+        // La mission U d'un membre, menée sur le poste (gabarit 0.55.0) : AIOS relit les fichiers d'échange avant d'ouvrir.
+        if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon : la mise à jour attendra.');
+        const pilot = typeof createdVersion?.pilot === 'string' && knownAgents.get(path.resolve(createdVersion.pilot).toLowerCase());
+        if (!pilot?.team) throw Error('Ce pilote ne fait plus partie des répertoires parcourus. Actualisez la vue.');
+        const key = p => path.resolve(p).toLowerCase();
+        const waiting = (await pendingMemberUpdates(pilot, teamMembersOf(pilot, knownCoordination, p => knownAgents.get(key(p))))).find(u => key(u.member) === key(agent.path));
+        if (!waiting) throw Error('Aucune mission de mise à jour n’attend ce compagnon. Actualisez la vue.');
+        delegationText = memberUpdatePrompt(pilot, waiting);
       }
       if (mode === 'member-channel') {
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
@@ -236,7 +247,7 @@ async function createWindow() {
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
       const chosen = await transmissions.provider();
-      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round'].includes(mode) ? delegationText : '';
+      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update'].includes(mode) ? delegationText : '';
       const session = await terminals.start(agent, mode, prompt, chosen);
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
       return { ok: true, session };
@@ -331,6 +342,8 @@ async function createWindow() {
       const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
         applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds);
         await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, qualityDir, teamMeetings[meetingKey(a.path)]); } catch (e) { a.meeting = { stage: 'idle', error: e.message }; } }));
+        const scanned = new Map(data.agents.map(a => [meetingKey(a.path), a]));
+        await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.memberUpdates = await pendingMemberUpdates(a, teamMembersOf(a, data.coordination, p => scanned.get(meetingKey(p)))); } catch { a.memberUpdates = []; } }));
         data.release = release;
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });

@@ -3901,8 +3901,8 @@ async function writeFile(p2, data, options) {
   return call(() => fs().writeFile(p2, new Uint8Array(data.buffer ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data)), p2);
 }
 async function readdir(p2, options) {
-  const entries = await call(() => fs().readdir(p2), p2);
-  return options?.withFileTypes ? entries.map((e) => dirent(e, p2)) : entries.map((e) => e.name);
+  const entries2 = await call(() => fs().readdir(p2), p2);
+  return options?.withFileTypes ? entries2.map((e) => dirent(e, p2)) : entries2.map((e) => e.name);
 }
 async function mkdir(p2, options) {
   const recursive = typeof options === "object" && !!options?.recursive;
@@ -3983,10 +3983,10 @@ var init_fs_promises = __esm({
 });
 
 // ../quips.mjs
-function parseQuips(text) {
-  if (typeof text !== "string" || !text) return [];
+function parseQuips(text2) {
+  if (typeof text2 !== "string" || !text2) return [];
   const quips = [];
-  for (const line of text.slice(0, MAX_TEXT).split(/\r?\n/)) {
+  for (const line of text2.slice(0, MAX_TEXT).split(/\r?\n/)) {
     const match = /^\s*[-*]\s+(.+?)\s*$/.exec(line);
     if (!match || /[<>]/.test(match[1])) continue;
     const quip = match[1].replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
@@ -4014,13 +4014,13 @@ async function newestDates(dir) {
   } catch {
     return dates;
   }
-  let entries = [];
+  let entries2 = [];
   try {
-    entries = await readdir(dir, { withFileTypes: true });
+    entries2 = await readdir(dir, { withFileTypes: true });
   } catch {
     return dates;
   }
-  const files2 = entries.filter((e) => e.isFile()).map((e) => e.name).sort().slice(-NEWEST_FILES);
+  const files2 = entries2.filter((e) => e.isFile()).map((e) => e.name).sort().slice(-NEWEST_FILES);
   for (const name of files2) {
     try {
       dates.push((await stat(path_default.join(dir, name))).mtimeMs);
@@ -4062,14 +4062,14 @@ function claudeProjectDir(agentPath) {
 async function sessionActivity(sessionsDir, agentPath) {
   if (!sessionsDir || !agentPath) return null;
   const dir = path_default.join(sessionsDir, claudeProjectDir(agentPath));
-  let entries;
+  let entries2;
   try {
-    entries = await readdir(dir, { withFileTypes: true });
+    entries2 = await readdir(dir, { withFileTypes: true });
   } catch {
     return null;
   }
   let latest = 0;
-  for (const entry of entries.filter((e) => e.isFile() && e.name.endsWith(".jsonl")).slice(0, 400)) {
+  for (const entry of entries2.filter((e) => e.isFile() && e.name.endsWith(".jsonl")).slice(0, 400)) {
     try {
       latest = Math.max(latest, (await stat(path_default.join(dir, entry.name))).mtimeMs);
     } catch {
@@ -4097,9 +4097,9 @@ var init_activity = __esm({
 });
 
 // ../competency-descriptions.mjs
-function linesOutsideExamples(text = "") {
+function linesOutsideExamples(text2 = "") {
   let fence = false;
-  return text.split(/\r?\n/).map((line) => {
+  return text2.split(/\r?\n/).map((line) => {
     if (/^\s*(```|~~~)/.test(line)) {
       fence = !fence;
       return "";
@@ -4156,13 +4156,13 @@ var plain, idOf, compact, useful;
 var init_competency_descriptions = __esm({
   "../competency-descriptions.mjs"() {
     init_globals();
-    plain = (text) => text.replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
-    idOf = (text) => text.match(/\bC0*(\d+)\b/i)?.[1] || text.match(/Compétence\s+0*(\d+)\b/i)?.[1] || null;
-    compact = (text) => {
-      const value = plain(text);
+    plain = (text2) => text2.replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
+    idOf = (text2) => text2.match(/\bC0*(\d+)\b/i)?.[1] || text2.match(/Compétence\s+0*(\d+)\b/i)?.[1] || null;
+    compact = (text2) => {
+      const value = plain(text2);
       return value.length <= 230 ? value : value.slice(0, 227).replace(/\s+\S*$/, "") + "…";
     };
-    useful = (text) => text && !/<[^>]*>/.test(text) && /\s/.test(text.trim());
+    useful = (text2) => text2 && !/<[^>]*>/.test(text2) && /\s/.test(text2.trim());
   }
 });
 
@@ -4543,25 +4543,25 @@ var init_crypto = __esm({
 });
 
 // ../decision-format.mjs
-function decisionFields(text, file, row, rows) {
+function decisionFields(text2, file, row, rows) {
   const rowId = (r) => r.values["#"] || (file === "capabilities.md" && r.values.Date && r.values["Capacité"] ? `${r.values.Date} · ${r.values["Capacité"]}` : "");
   const id = rowId(row);
   const recommendation = row.values.Recommandation || "";
   const scope = row.values["Portée de l'accord"] || row.values["Portée de l’accord"] || "";
   const hasScope = !!scope.trim() && !/^(?:[—–-]|<[^>]*>)$/.test(scope.trim());
-  const raw = text.split(/\r?\n/)[row.line - 1];
+  const raw = text2.split(/\r?\n/)[row.line - 1];
   const unique = rows.filter((r) => r.section === row.section && rowId(r) === id).length === 1;
   const reason = explicitAbsence(recommendation) ? "Aucune recommandation à accepter." : !usable(recommendation) ? "Recommandation à préparer par l’agent." : !usable(id) || !unique ? "Identifiant absent ou ambigu : acceptation indisponible." : "";
-  return { decisionKey: fingerprint(JSON.stringify([file, row.section, id, raw, file === "report.md" ? fingerprint(text) : null])), revision: fingerprint(text), sourceId: id, sourceSection: row.section, decisionIdentified: usable(id) && unique, recommendation: usable(recommendation) || explicitAbsence(recommendation) ? recommendation : null, agreementScope: hasScope ? scope : null, acceptanceReason: reason };
+  return { decisionKey: fingerprint(JSON.stringify([file, row.section, id, raw, file === "report.md" ? fingerprint(text2) : null])), revision: fingerprint(text2), sourceId: id, sourceSection: row.section, decisionIdentified: usable(id) && unique, recommendation: usable(recommendation) || explicitAbsence(recommendation) ? recommendation : null, agreementScope: hasScope ? scope : null, acceptanceReason: reason };
 }
 var fingerprint, explicitAbsence, usable;
 var init_decision_format = __esm({
   "../decision-format.mjs"() {
     init_globals();
     init_crypto();
-    fingerprint = (text) => createHash("sha256").update(text).digest("hex");
-    explicitAbsence = (text) => typeof text === "string" && /^(?:aucune|sans objet$)/i.test(text.trim());
-    usable = (text) => typeof text === "string" && !!text.trim() && !explicitAbsence(text) && !/^(?:[—–-]|<[^>]*>|à (?:définir|instruire)|non renseigné)$/i.test(text.trim()) && !/^(?:non préparée|recommandation non préparée|à instruire|information manquante|impossible de recommander)\b/i.test(text.trim());
+    fingerprint = (text2) => createHash("sha256").update(text2).digest("hex");
+    explicitAbsence = (text2) => typeof text2 === "string" && /^(?:aucune|sans objet$)/i.test(text2.trim());
+    usable = (text2) => typeof text2 === "string" && !!text2.trim() && !explicitAbsence(text2) && !/^(?:[—–-]|<[^>]*>|à (?:définir|instruire)|non renseigné)$/i.test(text2.trim()) && !/^(?:non préparée|recommandation non préparée|à instruire|information manquante|impossible de recommander)\b/i.test(text2.trim());
   }
 });
 
@@ -4608,9 +4608,9 @@ async function readReceipts(agent) {
     throw e;
   }
   const result = [];
-  const entries = await readdir(dir);
-  if (entries.length > 5e3) throw Error("Trop de fichiers de décision à parcourir.");
-  for (const name of entries.filter((n) => /^[a-f0-9-]+\.json$/.test(n))) {
+  const entries2 = await readdir(dir);
+  if (entries2.length > 5e3) throw Error("Trop de fichiers de décision à parcourir.");
+  for (const name of entries2.filter((n) => /^[a-f0-9-]+\.json$/.test(n))) {
     const file = path_default.join(dir, name);
     if ((await regular(file)).size > 1e6) throw Error("Reçu de décision trop volumineux.");
     const data = JSON.parse(await readFile(file, "utf8"));
@@ -4740,10 +4740,10 @@ function keyLine(line, keys) {
   values[key2] = rest.slice(start2).trim();
   return values;
 }
-function sectionLines(text = "") {
+function sectionLines(text2 = "") {
   let section = "", fence = false;
   const out = [];
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
+  for (const [index, line] of text2.split(/\r?\n/).entries()) {
     if (/^\s*(?:```|~~~)/.test(line)) {
       fence = !fence;
       continue;
@@ -4757,15 +4757,15 @@ function sectionLines(text = "") {
   }
   return out;
 }
-function versionLine(text = "") {
-  for (const { text: line } of sectionLines(text)) {
+function versionLine(text2 = "") {
+  for (const { text: line } of sectionLines(text2)) {
     const values = keyLine(line, ["Version courante"]);
     if (values) return values["Version courante"];
   }
   return null;
 }
-function gradeLines(text = "") {
-  return sectionLines(text).filter((l) => /Grades actuels/i.test(l.section)).flatMap((l) => {
+function gradeLines(text2 = "") {
+  return sectionLines(text2).filter((l) => /Grades actuels/i.test(l.section)).flatMap((l) => {
     const found = keyLine(l.text, GRADE_KEYS);
     if (!found) return [];
     const values = Object.fromEntries(Object.entries(found).map(([k, v]) => [k, plain2(v)]));
@@ -4774,17 +4774,17 @@ function gradeLines(text = "") {
 }
 function formFindings(records, parseTables) {
   const out = [];
-  const text = (file) => records[file]?.text;
+  const text2 = (file) => records[file]?.text;
   const push = (file, line, detail, evidence = "") => out.push({ file, line: line || 1, detail, evidence });
-  const raw = (file, line) => (text(file) || "").split(/\r?\n/)[line - 1] || "";
-  const version = text("VERSION.md");
+  const raw = (file, line) => (text2(file) || "").split(/\r?\n/)[line - 1] || "";
+  const version = text2("VERSION.md");
   if (version !== void 0) {
     const lines = sectionLines(version).filter((l) => keyLine(l.text, ["Version courante"]));
     if (!lines.length) push("VERSION.md", 1, "Aucune ligne « Version courante : x.y.z » en début de ligne. Depuis la 0.54.0, l’en-tête de VERSION.md est en lignes « Clé : valeur », plus en tableau.");
     else if (lines.length > 1) push("VERSION.md", lines[1].line, `« Version courante » apparaît ${lines.length} fois. Une seule ligne fait foi.`, lines[1].text);
     else if (!/^v?\d+\.\d+\.\d+$/.test(plain2(keyLine(lines[0].text, ["Version courante"])["Version courante"])) || /[*`]/.test(lines[0].text) || /^\s/.test(lines[0].text)) push("VERSION.md", lines[0].line, "La ligne doit être exactement « Version courante : x.y.z », sans gras, sans accent grave, sans retrait.", lines[0].text);
   }
-  const capabilities = text("capabilities.md");
+  const capabilities = text2("capabilities.md");
   if (capabilities !== void 0) {
     const section = sectionLines(capabilities).filter((l) => /Grades actuels/i.test(l.section));
     if (!/^#{1,6} .*Grades actuels/im.test(capabilities)) push("capabilities.md", 1, "Section « Grades actuels » introuvable.");
@@ -4810,7 +4810,7 @@ function formFindings(records, parseTables) {
     }
   }
   for (const spec of FROZEN_TABLES) {
-    const source = text(spec.file);
+    const source = text2(spec.file);
     if (source === void 0) continue;
     const lines = source.split(/\r?\n/);
     let section = "", fence = false;
@@ -4830,7 +4830,7 @@ function formFindings(records, parseTables) {
       if (wrong >= 0) push(spec.file, index + 1, `En-tête figé de « ${spec.label} » : la colonne ${wrong + 1} doit s’appeler « ${spec.columns[wrong]} »${header[wrong] ? ` (lu : « ${header[wrong]} »)` : " (absente)"}. Les premières colonnes sont, dans l’ordre : ${spec.columns.join(" | ")}.`, line);
     }
   }
-  const rows = (file, section) => text(file) === void 0 ? [] : parseTables(text(file)).filter((r) => section.test(r.section) && !r.cells.some(placeholder));
+  const rows = (file, section) => text2(file) === void 0 ? [] : parseTables(text2(file)).filter((r) => section.test(r.section) && !r.cells.some(placeholder));
   for (const row of rows("operational-state.md", /Points chauds/i)) {
     if (!row.values.Sujet || !Object.hasOwn(row.values, "Type")) continue;
     if (!["décision", "attente"].includes(row.values.Type)) push("operational-state.md", row.line, `Type « ${row.values.Type} » : seuls « décision » et « attente » sont lus.`, raw("operational-state.md", row.line));
@@ -4849,7 +4849,7 @@ function formFindings(records, parseTables) {
     if (!row.values["Collègue"] || !Object.hasOwn(row.values, "Mon rôle")) continue;
     if (!["pilote", "exécutant"].includes(row.values["Mon rôle"])) push("paire.md", row.line, `« Mon rôle » vaut « ${row.values["Mon rôle"]} » : seuls « pilote » et « exécutant » sont lus.`, raw("paire.md", row.line));
   }
-  const mistakes = text("mistakes.md");
+  const mistakes = text2("mistakes.md");
   if (mistakes !== void 0) for (const match of mistakes.matchAll(/^## (M\d+\s*[:：].*)(?:\r?\n)([\s\S]*?)(?=^## |$(?![\s\S]))/gm)) {
     if (/exemple fictif/i.test(match[1])) continue;
     const line = mistakes.slice(0, match.index).split("\n").length;
@@ -4882,8 +4882,8 @@ var init_fields = __esm({
 });
 
 // ../health.mjs
-function declaredRenames(text = "") {
-  const lines = text.split(/\r?\n/), start2 = lines.findIndex((l) => /^#{2,6}\s+.*[ée]carts? assum[ée]s?/i.test(l));
+function declaredRenames(text2 = "") {
+  const lines = text2.split(/\r?\n/), start2 = lines.findIndex((l) => /^#{2,6}\s+.*[ée]carts? assum[ée]s?/i.test(l));
   if (start2 < 0) return {};
   const end = lines.findIndex((l, i) => i > start2 && /^#{1,6}\s/.test(l));
   const section = lines.slice(start2 + 1, end < 0 ? void 0 : end).join("\n").replace(/[*`]/g, "");
@@ -4966,22 +4966,22 @@ function auditAgent(agent, records, parseTables) {
     }
   }
   for (const file of ["operational-state.md", "report.md"]) {
-    const text = records[file]?.text;
-    if (text === void 0) continue;
-    const rows = parseTables(text).filter((r) => (file === "operational-state.md" ? /Points chauds/i : /En attente d.une décision/i).test(r.section) && r.values.Sujet && !r.cells.some((c) => /^<.*>$/.test(c) || /^_?ex\./i.test(c)));
+    const text2 = records[file]?.text;
+    if (text2 === void 0) continue;
+    const rows = parseTables(text2).filter((r) => (file === "operational-state.md" ? /Points chauds/i : /En attente d.une décision/i).test(r.section) && r.values.Sujet && !r.cells.some((c) => /^<.*>$/.test(c) || /^_?ex\./i.test(c)));
     const seen = /* @__PURE__ */ new Map();
     for (const row of rows) {
       checks++;
       const id = row.values["#"];
       if (id) {
         const key2 = `${row.section}|${id}`;
-        if (seen.has(key2)) add("DUPLICATE_ID", "confirmed", shown(file), row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key2)}.`, text.split(/\r?\n/)[row.line - 1]);
+        if (seen.has(key2)) add("DUPLICATE_ID", "confirmed", shown(file), row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key2)}.`, text2.split(/\r?\n/)[row.line - 1]);
         else seen.set(key2, row.line);
       }
       const isDecision = file === "report.md" || row.values.Type === "décision";
       const expectsRecommendation = file === "report.md" && !!profile || file === "operational-state.md" && !!profile?.hotPointRecommendation || Object.hasOwn(row.values, "Recommandation");
       const value = (row.values.Recommandation || "").trim();
-      if (isDecision && expectsRecommendation && (!value || /^[—–-]$/.test(value))) add("RECOMMENDATION_MISSING", "review", shown(file), row.line, `Le point ${id || "sans numéro"} ne porte pas de recommandation écrite. L’agent doit la préparer, ou expliciter pourquoi il n’en propose aucune.`, text.split(/\r?\n/)[row.line - 1]);
+      if (isDecision && expectsRecommendation && (!value || /^[—–-]$/.test(value))) add("RECOMMENDATION_MISSING", "review", shown(file), row.line, `Le point ${id || "sans numéro"} ne porte pas de recommandation écrite. L’agent doit la préparer, ou expliciter pourquoi il n’en propose aucune.`, text2.split(/\r?\n/)[row.line - 1]);
     }
   }
   if (profile?.fixedFields) {
@@ -5092,17 +5092,17 @@ function parseHandoffFile(name) {
     slug: numbered ? numbered[3] : match[3]
   };
 }
-function formatHandoffStamp(stamp3) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(stamp3);
-  if (!match) return stamp3;
+function formatHandoffStamp(stamp4) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(stamp4);
+  if (!match) return stamp4;
   const month = months[Number(match[2]) - 1];
-  if (!month) return stamp3;
+  if (!month) return stamp4;
   return `${Number(match[3])} ${month} ${match[1]} à ${Number(match[4])} h ${match[5]}`;
 }
 function titleFrom(head, slug) {
   const heading = String(head || "").split(/\r?\n/).find((line) => /^#\s+\S/.test(line));
-  const text = heading ? heading.replace(/^#\s+/, "").replace(/^(?:mission\s+)?(?:D?\d+\s*[·:.-]\s*)/i, "").replace(/^(?:demande|réponse|revue|complément|clôture)\s*[:·-]\s*/i, "").trim() : slug.replace(/-/g, " ");
-  return text.replace(/\s+/g, " ").slice(0, 140);
+  const text2 = heading ? heading.replace(/^#\s+/, "").replace(/^(?:mission\s+)?(?:D?\d+\s*[·:.-]\s*)/i, "").replace(/^(?:demande|réponse|revue|complément|clôture)\s*[:·-]\s*/i, "").trim() : slug.replace(/-/g, " ");
+  return text2.replace(/\s+/g, " ").slice(0, 140);
 }
 function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
   const grouped = /* @__PURE__ */ new Map();
@@ -5134,33 +5134,33 @@ function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
     });
   }
   exchanges.sort((a, b) => b.stamp.localeCompare(a.stamp) || a.title.localeCompare(b.title, "fr"));
-  return exchanges.slice(0, 80).map(({ stamp: stamp3, ...exchange }) => exchange);
+  return exchanges.slice(0, 80).map(({ stamp: stamp4, ...exchange }) => exchange);
 }
 async function childDir(parent, label) {
   const wanted = handoffSlug(label);
   if (!wanted) return "";
-  let entries;
+  let entries2;
   try {
-    entries = await readdir(parent, { withFileTypes: true });
+    entries2 = await readdir(parent, { withFileTypes: true });
   } catch (e) {
     if (e.code === "ENOENT" || e.code === "ENOTDIR") return "";
     throw e;
   }
   const found = [];
-  for (const entry of entries) if (handoffSlug(entry.name) === wanted && await isRealDirectory(parent, entry)) found.push(entry);
+  for (const entry of entries2) if (handoffSlug(entry.name) === wanted && await isRealDirectory(parent, entry)) found.push(entry);
   return found.length === 1 ? path_default.join(parent, found[0].name) : "";
 }
 async function listOpen(dir) {
   if (!dir) return [];
-  let entries;
+  let entries2;
   try {
-    entries = await readdir(dir, { withFileTypes: true });
+    entries2 = await readdir(dir, { withFileTypes: true });
   } catch (e) {
     if (e.code === "ENOENT" || e.code === "ENOTDIR") return [];
     throw e;
   }
   const files2 = [];
-  for (const entry of entries) {
+  for (const entry of entries2) {
     if (!entry.name.toLowerCase().endsWith(".md") || await entryKind(dir, entry) !== "file") continue;
     const full = path_default.join(dir, entry.name);
     try {
@@ -5213,8 +5213,8 @@ var init_missions_exchange = __esm({
 });
 
 // ../delegations.mjs
-function parseDelegations(text = "") {
-  return tables(text).filter((row) => /^Délégations\b/i.test(row.section) && row.values["Délégation"] && !/<.*>/.test(row.values["Délégation"])).map((row) => {
+function parseDelegations(text2 = "") {
+  return tables(text2).filter((row) => /^Délégations\b/i.test(row.section) && row.values["Délégation"] && !/<.*>/.test(row.values["Délégation"])).map((row) => {
     const name = clean(row.values["Délégation"]);
     const threshold = clean(row.values.Seuil);
     const raw = clean(row.values["État"] ?? row.values["Accordée le"]).toLowerCase();
@@ -5254,9 +5254,9 @@ function delegationPrompt(delegations, change) {
   }
   throw Error("Action de délégation non reconnue.");
 }
-function hostLocalSize(text = "") {
-  const lines = text.split(/(?<=\n)/), start2 = lines.findIndex((l) => /^##\s+Constaté ici/i.test(l));
-  return start2 < 0 ? utf8Bytes(text) : utf8Bytes(lines.slice(start2).join(""));
+function hostLocalSize(text2 = "") {
+  const lines = text2.split(/(?<=\n)/), start2 = lines.findIndex((l) => /^##\s+Constaté ici/i.test(l));
+  return start2 < 0 ? utf8Bytes(text2) : utf8Bytes(lines.slice(start2).join(""));
 }
 async function sizes(dir, ceilings) {
   const out = [];
@@ -5311,7 +5311,7 @@ var init_delegations = __esm({
     CUT_CEILINGS = { "noyau-local.md": 12, "principles.md": 12, "equipe.md": 12, "paire.md": 12 };
     HOST_CEILING = 12;
     syncVariant = (name) => /\s\(\d+\)\.[a-z]+$/i.test(name) || /\((?:copie en conflit|conflicted copy)[^)]*\)/i.test(name);
-    utf8Bytes = (text) => new TextEncoder().encode(text).length;
+    utf8Bytes = (text2) => new TextEncoder().encode(text2).length;
     heaviest = (list) => list.sort((a, b) => b.size / b.ceiling - a.size / a.ceiling);
   }
 });
@@ -5356,10 +5356,10 @@ async function readPilotReceipts(agent) {
 }
 function pilotState(allReceipts, agentPath, kind = "maintenance") {
   const receipts = allReceipts.filter((r) => (r.kind || "maintenance") === kind);
-  const same2 = (a, b) => typeof a === "string" && path_default.resolve(a).toLowerCase() === path_default.resolve(b).toLowerCase();
-  const asMember = receipts.filter((r) => same2(r.memberPath, agentPath)).at(-1) || null;
+  const same3 = (a, b) => typeof a === "string" && path_default.resolve(a).toLowerCase() === path_default.resolve(b).toLowerCase();
+  const asMember = receipts.filter((r) => same3(r.memberPath, agentPath)).at(-1) || null;
   const asPilot = {};
-  for (const r of receipts) if (same2(r.pilotPath, agentPath) && r.memberPath) asPilot[path_default.resolve(r.memberPath).toLowerCase()] = r;
+  for (const r of receipts) if (same3(r.pilotPath, agentPath) && r.memberPath) asPilot[path_default.resolve(r.memberPath).toLowerCase()] = r;
   return { asMember, asPilot };
 }
 async function publish(agent, receipt, name) {
@@ -5400,9 +5400,9 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kin
       const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key2(m.targetPath) === key2(memberPath));
       if (!member) throw Error("Ce compagnon ne fait pas partie de l’équipe du pilote. Actualisez.");
       if (key2(member.targetPath) === key2(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
-      const id = randomUUID(), stamp3 = at.toISOString().slice(0, 19).replace(/:/g, "");
+      const id = randomUUID(), stamp4 = at.toISOString().slice(0, 19).replace(/:/g, "");
       const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: PILOT_KINDS[kind].module };
-      const name = `${PILOT_KINDS[kind].prefix}-${stamp3}-${id.slice(0, 8)}.json`;
+      const name = `${PILOT_KINDS[kind].prefix}-${stamp4}-${id.slice(0, 8)}.json`;
       await publish(member.targetPath, receipt, name);
       await publish(group.coordinatorPath, receipt, name);
       done.push({ memberPath: member.targetPath, receiptFile: `${folder2}/${name}` });
@@ -5447,10 +5447,10 @@ __export(lib_exports, {
   parseVersion: () => parseVersion,
   tables: () => tables
 });
-function tables(text) {
+function tables(text2) {
   let section = "", header = null, fence = false;
   const result = [];
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
+  for (const [index, line] of text2.split(/\r?\n/).entries()) {
     if (/^\s*```/.test(line)) {
       fence = !fence;
       header = null;
@@ -5475,9 +5475,9 @@ function tables(text) {
   }
   return result;
 }
-function parseVersion(text = "") {
-  const row = tables(text).find((r) => r.cells[0]?.toLowerCase() === "version courante");
-  const value = clean2(versionLine(text) ?? row?.cells[1] ?? "");
+function parseVersion(text2 = "") {
+  const row = tables(text2).find((r) => r.cells[0]?.toLowerCase() === "version courante");
+  const value = clean2(versionLine(text2) ?? row?.cells[1] ?? "");
   return value.match(/^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?=\s|$)/)?.[1] || null;
 }
 function parse3(memory) {
@@ -5612,14 +5612,14 @@ async function discover(roots) {
   const agents = [], warnings = [];
   const ignored = IGNORED_DIRS;
   async function visit(dir, depth) {
-    let entries;
+    let entries2;
     try {
-      entries = await readdir(dir, { withFileTypes: true });
+      entries2 = await readdir(dir, { withFileTypes: true });
     } catch (e) {
       warnings.push(`${dir} : ${e.code}`);
       return;
     }
-    const memoryEntry = entries.find((e) => e.name === "ai-memory");
+    const memoryEntry = entries2.find((e) => e.name === "ai-memory");
     const memory = memoryEntry && await isRealDirectory(dir, memoryEntry);
     if (memory) {
       const texts = {}, metadata = {}, issues = [];
@@ -5657,7 +5657,7 @@ async function discover(roots) {
       agents.push({ name: path_default.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;
-    for (const entry of entries) if (!ignored.has(entry.name) && entry.name !== "ai-memory" && await isRealDirectory(dir, entry)) await visit(path_default.join(dir, entry.name), depth + 1);
+    for (const entry of entries2) if (!ignored.has(entry.name) && entry.name !== "ai-memory" && await isRealDirectory(dir, entry)) await visit(path_default.join(dir, entry.name), depth + 1);
   }
   for (const root of [...new Set(roots.map((r) => path_default.resolve(r)))]) await visit(root, 0);
   const unique = [...new Map(agents.map((a) => [a.path.toLowerCase(), a])).values()];
@@ -5804,9 +5804,9 @@ async function fileState(location2, marker2) {
   try {
     const info = await lstat(location2);
     if (!info.isFile() || info.isSymbolicLink() || info.size > 5e5) return { state: "unreadable" };
-    const text = await readFile(location2, "utf8");
-    const last = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) || "";
-    return { state: last === marker2 ? "ready" : "partial", text };
+    const text2 = await readFile(location2, "utf8");
+    const last = text2.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) || "";
+    return { state: last === marker2 ? "ready" : "partial", text: text2 };
   } catch (e) {
     return { state: e.code === "ENOENT" ? "missing" : "unreadable" };
   }
@@ -5832,13 +5832,13 @@ async function readMeeting(pilot, qualityDir, settings) {
   const files2 = { proposals: proposals.state, verdict: verdict.state, summary: summary.state };
   return { ...base, files: files2, stage: meetingStage(files2), summary: summary.state === "ready" ? cleanSummary(summary.text) : null, verdictPath: p2.verdict };
 }
-function cleanSummary(text = "") {
-  return text.split(/\r?\n/).filter((l) => !/^\[fin de .*\]$/.test(l.trim())).join("\n").replace(/[*_`]/g, "").trim().slice(0, 4e3);
+function cleanSummary(text2 = "") {
+  return text2.split(/\r?\n/).filter((l) => !/^\[fin de .*\]$/.test(l.trim())).join("\n").replace(/[*_`]/g, "").trim().slice(0, 4e3);
 }
-function parsePractices(text) {
-  if (typeof text !== "string") return [];
+function parsePractices(text2) {
+  if (typeof text2 !== "string") return [];
   const out = [];
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text2.split(/\r?\n/)) {
     const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/^`|`$/g, ""));
     if (cells.length < 6 || !/^BP\d+$/i.test(cells[0]) || /[<>]/.test(cells[1])) continue;
     const status = cells[4].toLowerCase();
@@ -6440,7 +6440,7 @@ function creationPrompt(version) {
 }
 async function installCompanion(source, destination) {
   const template = path_default.join(source, "template");
-  const entries = path_default.join(source, "entrees");
+  const entries2 = path_default.join(source, "entrees");
   try {
     if (!(await readFile(path_default.join(template, "VERSION.md"), "utf8")).includes("[fin de VERSION.md]")) throw Error("marqueur absent");
   } catch {
@@ -6453,7 +6453,7 @@ async function installCompanion(source, destination) {
   }
   for (const file of entryFiles) {
     try {
-      await readFile(path_default.join(entries, file));
+      await readFile(path_default.join(entries2, file));
     } catch {
       throw Error(`Le gabarit publié est incomplet : entrees/${file} est absent.`);
     }
@@ -6474,7 +6474,7 @@ async function installCompanion(source, destination) {
         return relative4 !== "equipe.md" && relative4 !== "paire.md";
       }
     });
-    for (const file of entryFiles) await copyFile(path_default.join(entries, file), path_default.join(destination, file));
+    for (const file of entryFiles) await copyFile(path_default.join(entries2, file), path_default.join(destination, file));
     await readFile(path_default.join(destination, "ai-memory", "VERSION.md"));
   } catch (e) {
     await rm(destination, { recursive: true, force: true });
@@ -6511,18 +6511,18 @@ function scheduleLocations(env = process.env, home = os_default.homedir(), platf
 }
 function normalizeSchedulePath(value) {
   if (typeof value !== "string") return "";
-  let text = value.trim();
-  if (text.startsWith("file:")) {
+  let text2 = value.trim();
+  if (text2.startsWith("file:")) {
     try {
-      text = fileURLToPath(text);
+      text2 = fileURLToPath(text2);
     } catch {
       return "";
     }
   }
-  if (text.startsWith("\\\\?\\UNC\\")) text = `\\\\${text.slice(8)}`;
-  else if (text.startsWith("\\\\?\\")) text = text.slice(4);
-  if (!text || text.includes("\0") || !path_default.isAbsolute(text)) return "";
-  return path_default.resolve(text);
+  if (text2.startsWith("\\\\?\\UNC\\")) text2 = `\\\\${text2.slice(8)}`;
+  else if (text2.startsWith("\\\\?\\")) text2 = text2.slice(4);
+  if (!text2 || text2.includes("\0") || !path_default.isAbsolute(text2)) return "";
+  return path_default.resolve(text2);
 }
 function schedulePathKey(value) {
   const resolved = normalizeSchedulePath(value);
@@ -6605,8 +6605,8 @@ function claudeTasksFromDocument(doc, now = Date.now()) {
     return [{ id, host: "Claude", name: cleanName(item.displayName, id), schedule, state, detail, lastRunAt, targets }];
   });
 }
-function tomlValue(text, key2) {
-  const match = text.match(new RegExp(`^${key2} = "((?:\\\\.|[^"\\\\])*)"`, "m"));
+function tomlValue(text2, key2) {
+  const match = text2.match(new RegExp(`^${key2} = "((?:\\\\.|[^"\\\\])*)"`, "m"));
   if (!match) return "";
   try {
     return JSON.parse(`"${match[1]}"`);
@@ -6614,14 +6614,14 @@ function tomlValue(text, key2) {
     return "";
   }
 }
-function codexTaskFromToml(text) {
-  const id = taskId(tomlValue(text, "id"));
-  const threadId = tomlValue(text, "target_thread_id");
+function codexTaskFromToml(text2) {
+  const id = taskId(tomlValue(text2, "id"));
+  const threadId = tomlValue(text2, "target_thread_id");
   if (!id || !/^[0-9A-Za-z-]{8,80}$/.test(threadId)) return null;
-  const status = tomlValue(text, "status");
+  const status = tomlValue(text2, "status");
   const state = status === "ACTIVE" ? "Active" : status === "PAUSED" ? "En pause" : "État non reconnu";
-  const rule = tomlValue(text, "rrule");
-  return { id, threadId, host: "Codex", name: cleanName(tomlValue(text, "name"), id), schedule: rule ? describeRRule(rule) : "Horaire non lisible", state, detail: "", lastRunAt: "" };
+  const rule = tomlValue(text2, "rrule");
+  return { id, threadId, host: "Codex", name: cleanName(tomlValue(text2, "name"), id), schedule: rule ? describeRRule(rule) : "Horaire non lisible", state, detail: "", lastRunAt: "" };
 }
 function preferTask(current2, next) {
   const currentTime = Date.parse(current2.lastRunAt || "") || 0;
@@ -6676,14 +6676,14 @@ async function findClaudeFiles(root) {
   const found = [];
   async function walk(dir, depth) {
     if (depth > 3 || found.length >= 20) return;
-    let entries;
+    let entries2;
     try {
-      entries = await readdir(dir, { withFileTypes: true });
+      entries2 = await readdir(dir, { withFileTypes: true });
     } catch (e) {
       if (e.code === "ENOENT") return;
       throw e;
     }
-    for (const entry of entries) {
+    for (const entry of entries2) {
       if (entry.isSymbolicLink()) continue;
       const full = path_default.join(dir, entry.name);
       if (entry.isFile() && /^scheduled[-_]tasks\.json$/i.test(entry.name)) found.push(full);
@@ -6740,27 +6740,27 @@ async function threadCwds(stateFile, ids) {
   }
 }
 async function readCodexTasks(automationsDir, stateFile, openThreads = threadCwds) {
-  let entries;
+  let entries2;
   try {
-    entries = await readdir(automationsDir, { withFileTypes: true });
+    entries2 = await readdir(automationsDir, { withFileTypes: true });
   } catch (e) {
     if (e.code === "ENOENT") return [];
     throw e;
   }
   const parsed = [];
-  for (const entry of entries) {
+  for (const entry of entries2) {
     if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
     const file = path_default.join(automationsDir, entry.name, "automation.toml");
-    let text;
+    let text2;
     try {
       const info = await lstat(file);
       if (!info.isFile() || info.isSymbolicLink() || info.size > 2e6) continue;
-      text = await readFile(file, "utf8");
+      text2 = await readFile(file, "utf8");
     } catch (e) {
       if (e.code === "ENOENT") continue;
       throw e;
     }
-    const task = codexTaskFromToml(text);
+    const task = codexTaskFromToml(text2);
     if (task) parsed.push(task);
   }
   if (!parsed.length) return [];
@@ -6823,7 +6823,7 @@ function createReleaseChecker(fetcher = fetch, now = Date.now) {
     if (!force && cached && now() < expires) return cached;
     pending = (async () => {
       try {
-        let latest = null, complete = false;
+        let latest = null, complete2 = false;
         for (let page = 1; page <= 20; page++) {
           const response = await fetcher(`https://api.github.com/repos/webdigit/compagnon/tags?per_page=100&page=${page}`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "Compagnon-AIOS" }, signal: AbortSignal.timeout(5e3) });
           if (!response.ok) throw Error(`GitHub HTTP ${response.status}`);
@@ -6831,11 +6831,11 @@ function createReleaseChecker(fetcher = fetch, now = Date.now) {
           if (!Array.isArray(tags)) throw Error("Réponse GitHub non reconnue");
           for (const tag of tags) if (stable(tag.name) && (!latest || compareVersions(tag.name, latest) > 0)) latest = tag.name;
           if (tags.length < 100) {
-            complete = true;
+            complete2 = true;
             break;
           }
         }
-        if (!complete || !latest) throw Error("Liste des versions stables non vérifiable");
+        if (!complete2 || !latest) throw Error("Liste des versions stables non vérifiable");
         cached = { version: latest.replace(/^v/, ""), repository, checkedAt: new Date(now()).toISOString(), error: null };
         expires = now() + 3e5;
       } catch (e) {
@@ -6942,10 +6942,10 @@ function createDoctorCare(file) {
       const care = entry(data, directory);
       append(care, "repair-requested", prepared ? "Demande de correctif préparée — non envoyée" : "Demande de correctif transmise au démarrage du CLI", { finding: proposal.finding, message: proposal.message, revision: proposal.revision });
     }),
-    noteAgreement: (directory, text) => transact((data) => {
-      if (typeof text !== "string" || !text.trim() || text.length > 4e3 || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) throw Error("Décrivez le correctif validé (4 000 caractères maximum).");
+    noteAgreement: (directory, text2) => transact((data) => {
+      if (typeof text2 !== "string" || !text2.trim() || text2.length > 4e3 || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text2)) throw Error("Décrivez le correctif validé (4 000 caractères maximum).");
       const care = entry(data, directory);
-      append(care, "operator-validation", "Validation déclarée par l’opérateur — application non attestée", { note: text.trim() });
+      append(care, "operator-validation", "Validation déclarée par l’opérateur — application non attestée", { note: text2.trim() });
     }),
     observe: (data) => transact(async (saved) => {
       const result = [];
@@ -7083,18 +7083,18 @@ async function prepareDecisionReply(agent, key2, revision) {
   const item = await currentDecision(agent.path, key2, revision);
   if (!item.decisionIdentified) throw Error("Décision mal identifiée : consulter la source avant de répondre.");
   if ((await readReceipts(agent.path)).some((r) => r.decisionKey === key2)) throw Error("Un accord est déjà enregistré. Utilisez sa transmission ; une autre option nécessite une correction explicite auprès de l’agent.");
-  const text = await readFile(path_default.join(agent.path, "ai-memory", item.file), "utf8");
-  if (fingerprint(text) !== revision) throw Error("La source a changé. Actualisez.");
-  const row = tables(text).find((r) => r.line === item.line);
+  const text2 = await readFile(path_default.join(agent.path, "ai-memory", item.file), "utf8");
+  if (fingerprint(text2) !== revision) throw Error("La source a changé. Actualisez.");
+  const row = tables(text2).find((r) => r.line === item.line);
   const prefix = `Pour la décision ${item.sourceId} de ${item.file} (« ${item.title} »)`;
   const options = explicitOptions(row?.values.Options || "").map((o) => ({ ...o, reply: `${prefix}, je choisis l’option ${o.code} : ${o.label}` }));
   const recommendationReply = item.recommendation && !item.acceptanceReason ? `${prefix}, j’accepte la recommandation suivante : ${item.recommendation}` : "";
   const message = recommendationReply || `${prefix}, voici ma réponse : `;
   return { directory: agent.path, decisionKey: key2, revision, question: item.title, source: `${item.file} · point ${item.sourceId}`, recommendationReply, options, message };
 }
-function validateReplyText(text) {
-  if (typeof text !== "string" || !text.trim() || text.length > 8e3 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text)) throw Error("Réponse vide, trop longue (8 000 caractères maximum) ou contenant des caractères de contrôle.");
-  return text;
+function validateReplyText(text2) {
+  if (typeof text2 !== "string" || !text2.trim() || text2.length > 8e3 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text2)) throw Error("Réponse vide, trop longue (8 000 caractères maximum) ou contenant des caractères de contrôle.");
+  return text2;
 }
 
 // ../health-repair.mjs
@@ -7127,8 +7127,8 @@ init_globals();
 init_path();
 init_lib();
 init_decision_format();
-function mistakeBlock(text, sourceId) {
-  const match = new RegExp(`^## (${sourceId}\\s*[:：][^\\n]*)(?:\\r?\\n)([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, "m").exec(text);
+function mistakeBlock(text2, sourceId) {
+  const match = new RegExp(`^## (${sourceId}\\s*[:：][^\\n]*)(?:\\r?\\n)([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, "m").exec(text2);
   if (!match) throw Error("Cette erreur n’est plus dans le fichier. Actualisez.");
   return match[0].trim();
 }
@@ -7181,8 +7181,8 @@ function createTerminalEngine(terminals) {
 function bracketedPaste(message) {
   return `\x1B[200~${String(message).replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim()}\x1B[201~\r`;
 }
-function singleLine(text) {
-  return text.replace(/\s*\n\s*/g, " ").trim() + "\r";
+function singleLine(text2) {
+  return text2.replace(/\s*\n\s*/g, " ").trim() + "\r";
 }
 function createTransmissions({
   engines,
@@ -7287,19 +7287,19 @@ function createTransmissions({
       const session = engine.session(sessionId);
       if (!session?.running) throw Error("La session est arrêtée.");
       if (agent && session.directory !== agent.path) throw Error("Cette session appartient à un autre agent.");
-      let text, message;
+      let text2, message;
       if (kind === "decision") {
         message = (await decisionDelivery(engine).prepare(agent, ref.key, ref.revision)).message;
-        text = bracketedPaste(message);
+        text2 = bracketedPaste(message);
       } else if (kind === "reply") {
         message = validateReplyText(ref.text);
         await reply(agent, ref.key, ref.revision);
-        text = singleLine(message);
+        text2 = singleLine(message);
       } else {
         message = CLOSURE_PROMPT;
-        text = CLOSURE_PROMPT + "\r";
+        text2 = CLOSURE_PROMPT + "\r";
       }
-      await engine.send(sessionId, text);
+      await engine.send(sessionId, text2);
       return { status: "sent", session, message };
     } finally {
       sending.delete(sessionId);
@@ -7345,6 +7345,95 @@ function memberChannelPrompt(coordinator, memberName) {
 Crée aussi chez toi, s'il manque, le sous-dossier ../handoff/${coordinator.name}/ : c'est là que tu lui déposeras tes missions D. Si une valeur est déjà juste, n'y touche pas. Ne touche à rien d'autre. Montre les deux lignes avant et après, inscris ma demande dans « Décisions de l'opérateur » du journal de la session, et dis-moi si j'ai le NOYAU à recoller dans les Instructions du projet (pas si elles sont le pointeur).`;
 }
 
+// ../member-updates.mjs
+init_globals();
+init_fs_promises();
+init_path();
+init_directory_entries();
+init_missions_exchange();
+var U_FILE = /^(\d{4}-\d{2}-\d{2})_(\d{6})_(U\d+)-(\p{L}+)-.*\.md$/iu;
+var WAITS_FOR_HOST = /attend un h[ôo]te qui [ée]crit|attend une session o[ùu] (?:je peux|il peut|on peut) [ée]crire/i;
+var READ_LIMIT = 2e5;
+function parseUpdateFile(name) {
+  const m = U_FILE.exec(name);
+  if (!m) return null;
+  const kind = m[4].normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return { name, stamp: `${m[1]}_${m[2]}`, id: m[3].toUpperCase(), kind };
+}
+async function entries(dir) {
+  try {
+    if (!(await lstat(dir)).isDirectory()) return [];
+    const list = await readdir(dir, { withFileTypes: true });
+    return Promise.all(list.map(async (e) => ({ name: e.name, kind: await entryKind(dir, e) })));
+  } catch {
+    return [];
+  }
+}
+async function text(file) {
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > READ_LIMIT) return null;
+    return await readFile(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+async function exchangeDir(base, names) {
+  const wanted = new Set(names.filter(Boolean).map(handoffSlug).filter(Boolean));
+  const found = (await entries(base)).find((e) => e.kind === "directory" && wanted.has(handoffSlug(e.name)));
+  return found ? path_default.join(base, found.name) : null;
+}
+var complete = (content, name) => typeof content === "string" && (content.trimEnd().split(/\r?\n/).at(-1) || "").trim() === `[fin de ${name}]`;
+var same2 = (a, b) => typeof a === "string" && typeof b === "string" && path_default.resolve(a).toLowerCase() === path_default.resolve(b).toLowerCase();
+async function pendingMemberUpdates(pilot, members = []) {
+  const out = [];
+  for (const member of members) {
+    if (!member?.agent?.path || !member.name) continue;
+    const receipt = member.agent.pilotUpdate?.asMember;
+    if (!receipt || receipt.status !== "granted" || !same2(receipt.pilotPath, pilot.path)) continue;
+    const pilotDir = await exchangeDir(path_default.join(pilot.path, "handoff"), [member.name, path_default.basename(member.agent.path)]);
+    if (!pilotDir) continue;
+    const memberDir = await exchangeDir(path_default.join(member.agent.path, "handoff"), [pilot.name, pilot.folderName, path_default.basename(pilot.path)]);
+    const pilotFiles = (await entries(pilotDir)).filter((e) => e.kind === "file").map((e) => parseUpdateFile(e.name)).filter(Boolean);
+    const memberFiles = memberDir ? (await entries(memberDir)).filter((e) => e.kind === "file").map((e) => parseUpdateFile(e.name)).filter(Boolean) : [];
+    const demands = pilotFiles.filter((f) => f.kind === "demande").sort((a, b) => b.stamp.localeCompare(a.stamp));
+    const demand = demands[0];
+    if (!demand) continue;
+    const all = [...pilotFiles, ...memberFiles].filter((f) => f.id === demand.id);
+    if (all.some((f) => f.kind === "cloture")) continue;
+    const demandText = await text(path_default.join(pilotDir, demand.name));
+    if (!complete(demandText, demand.name)) continue;
+    const reply = memberFiles.filter((f) => f.id === demand.id && f.kind === "reponse" && f.stamp >= demand.stamp).sort((a, b) => b.stamp.localeCompare(a.stamp))[0];
+    let reason = "sans-reponse";
+    if (reply) {
+      const replyText = await text(path_default.join(memberDir, reply.name));
+      if (!replyText || !WAITS_FOR_HOST.test(replyText)) continue;
+      reason = "attend-hote";
+    }
+    out.push({
+      member: member.agent.path,
+      name: member.name,
+      mission: demand.id,
+      reason,
+      demand: path_default.join(pilotDir, demand.name),
+      replyStamp: reply?.stamp || null,
+      memberExchange: memberDir ? path_default.basename(memberDir) : pilot.name
+    });
+  }
+  return out;
+}
+var stamp3 = (ms) => {
+  const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+};
+function memberUpdatePrompt(pilot, pending, now = Date.now()) {
+  return `[mise à jour demandée par ${pilot.name} · AIOS · ${stamp3(now)}] ${pilot.name}, ton pilote, t'a ouvert la mission ${pending.mission} : ${pending.demand}. AIOS ouvre cette session sur le poste, où tu écris en direct, pour que tu la traites maintenant (noyau/en-paire.md, « La mise à jour demandée par le coordinateur »). Lis la mission, vérifie que « Mise à jour à la demande du coordinateur » est ouverte à ton registre et que ton dernier reçu mise-a-jour-pilote est accordé à ${pilot.name}. Si l'un manque, ne migre pas et réponds-lui ce qui manque. Sinon, migre vers la version que demande la mission, étiquette publiée seulement, selon noyau/migration.md §6bis, points 1bis à 1quater compris, archive d'abord. Ne fais rien d'autre que cette migration. Réponds-lui dans handoff/${pending.memberExchange}/ avec la preuve qu'il exige, puis dis-moi en quelques lignes ce que tu as changé et ce que je dois faire moi-même, le recollage en tête.`;
+}
+function teamMembersOf(pilot, coordination, agentByPath) {
+  const group = (coordination?.groups || []).find((g) => same2(g.coordinatorPath, pilot.path));
+  return (group?.members || []).filter((m) => m.status === "resolved" && m.targetPath).map((m) => ({ name: m.name, agent: agentByPath(m.targetPath) })).filter((m) => m.agent);
+}
+
 // ../instructions.mjs
 init_globals();
 init_fs_promises();
@@ -7352,7 +7441,7 @@ init_path();
 var NOYAU = "NOYAU-instructions-projet.md";
 var LOCAL = "noyau-local.md";
 var marker = (file) => `[fin de ${file}]`;
-var lastLine = (text) => text.replace(/\s+$/, "").split(/\r?\n/).pop().trim();
+var lastLine = (text2) => text2.replace(/\s+$/, "").split(/\r?\n/).pop().trim();
 var POINTER = `# <NOM DE L'AGENT>
 
 Ces Instructions ne portent aucune consigne propre : elles désignent ta mémoire, qui vit dans ce
@@ -7458,8 +7547,8 @@ function teamReferences(agent, agents) {
   for (const other of agents) {
     if (key(other.path) === key(agent.path)) continue;
     for (const file of ["equipe.md", "paire.md"]) {
-      const text = other.texts?.[file] || "";
-      if (text.toLowerCase().includes(folder3)) refs.push({ name: other.name, path: other.path, file });
+      const text2 = other.texts?.[file] || "";
+      if (text2.toLowerCase().includes(folder3)) refs.push({ name: other.name, path: other.path, file });
     }
   }
   return refs;
@@ -7595,8 +7684,8 @@ var EXTRA_DIRS = [
 var extraDirsScript = `[ -n "$ZSH_VERSION" ] && setopt nullglob
 for d in ${EXTRA_DIRS.join(" ")}; do [ -d "$d" ] && PATH="$PATH:$d"; done
 export PATH`;
-var markedValue = (text) => {
-  const line = String(text || "").split(/\r?\n/).find((l) => l.includes(MARK2));
+var markedValue = (text2) => {
+  const line = String(text2 || "").split(/\r?\n/).find((l) => l.includes(MARK2));
   return line ? line.slice(line.indexOf(MARK2) + MARK2.length) : "";
 };
 function mergePaths(...lists) {
@@ -7848,7 +7937,7 @@ async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive("Une ouverture est déjà en cours.", async () => {
         if (typeof directory !== "string" || !path_default.isAbsolute(directory)) throw Error("Dossier invalide.");
-        if (!["session", "update", "create", "delegation", "team-channel", "member-channel", "pilot-round"].includes(mode)) throw Error("Action non reconnue.");
+        if (!["session", "update", "create", "delegation", "team-channel", "member-channel", "pilot-round", "pilot-update"].includes(mode)) throw Error("Action non reconnue.");
         const agent = knownAgents.get(path_default.resolve(directory).toLowerCase());
         if (!agent) throw Error("Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.");
         let delegationText = "";
@@ -7861,6 +7950,15 @@ async function createBackend({ copyText }) {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon : la tournée attendra.");
           pilotRounds2 = await savePilotRound(configFile, agent.path, { last: (/* @__PURE__ */ new Date()).toISOString() }, roots);
           delegationText = pilotRoundPrompt(agent);
+        }
+        if (mode === "pilot-update") {
+          if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon : la mise à jour attendra.");
+          const pilot = typeof createdVersion?.pilot === "string" && knownAgents.get(path_default.resolve(createdVersion.pilot).toLowerCase());
+          if (!pilot?.team) throw Error("Ce pilote ne fait plus partie des répertoires parcourus. Actualisez la vue.");
+          const key2 = (p2) => path_default.resolve(p2).toLowerCase();
+          const waiting = (await pendingMemberUpdates(pilot, teamMembersOf(pilot, knownCoordination, (p2) => knownAgents.get(key2(p2))))).find((u) => key2(u.member) === key2(agent.path));
+          if (!waiting) throw Error("Aucune mission de mise à jour n’attend ce compagnon. Actualisez la vue.");
+          delegationText = memberUpdatePrompt(pilot, waiting);
         }
         if (mode === "member-channel") {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
@@ -7883,7 +7981,7 @@ async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider();
-        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : ["delegation", "team-channel", "member-channel", "pilot-round"].includes(mode) ? delegationText : "";
+        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : ["delegation", "team-channel", "member-channel", "pilot-round", "pilot-update"].includes(mode) ? delegationText : "";
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -7903,6 +8001,14 @@ async function createBackend({ copyText }) {
             a.meeting = await readMeeting(a, qualityDir, teamMeetings2[meetingKey(a.path)]);
           } catch (e) {
             a.meeting = { stage: "idle", error: e.message };
+          }
+        }));
+        const scanned = new Map(data.agents.map((a) => [meetingKey(a.path), a]));
+        await Promise.all(data.agents.filter((a) => a.team).map(async (a) => {
+          try {
+            a.memberUpdates = await pendingMemberUpdates(a, teamMembersOf(a, data.coordination, (p2) => scanned.get(meetingKey(p2))));
+          } catch {
+            a.memberUpdates = [];
           }
         }));
         data.release = release;
@@ -7984,6 +8090,7 @@ async function createBackend({ copyText }) {
     changeDelegation: (directory, change) => openClaude(directory, "delegation", change),
     openTeamChannel: (directory, members) => openClaude(directory, "team-channel", { members }),
     startPilotRound: (directory) => openClaude(directory, "pilot-round"),
+    startMemberUpdate: (directory, pilot) => openClaude(directory, "pilot-update", { pilot }),
     savePilotRound: (directory, patch) => result(async () => {
       const agent = typeof directory === "string" && knownAgents.get(path_default.resolve(directory).toLowerCase());
       if (!agent?.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
@@ -8006,9 +8113,9 @@ async function createBackend({ copyText }) {
     openMemberChannel: (directory, coordinator) => openClaude(directory, "member-channel", { coordinator }),
     // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.
     copyInstructions: (directory, kind) => result(async () => {
-      const agent = agentFor(directory), text = await instructionsText(agent.path, kind, agent.name);
-      await copyText(text);
-      return { length: text.length };
+      const agent = agentFor(directory), text2 = await instructionsText(agent.path, kind, agent.name);
+      await copyText(text2);
+      return { length: text2.length };
     }),
     createCompanion: async (selectedRoot, folderName, displayName2) => {
       if (creatingCompanion) return { ok: false, error: "Une création est déjà en cours." };
@@ -8048,8 +8155,8 @@ async function createBackend({ copyText }) {
     previewHealthRepair: (directory, id) => health("preview", directory, id),
     startHealthRepair: (directory, id, revision) => health("start", directory, id, revision),
     copyHealthRepair: (directory, id, revision) => health("copy", directory, id, revision),
-    recordDoctorAgreement: (directory, text) => result(async () => {
-      await doctor.noteAgreement(agentFor(directory).path, text);
+    recordDoctorAgreement: (directory, text2) => result(async () => {
+      await doctor.noteAgreement(agentFor(directory).path, text2);
       return {};
     }),
     previewMistakeProposal: (directory, sourceId) => mistake("preview", directory, sourceId),
@@ -8098,17 +8205,17 @@ function chooseDirectory(desktop, host2) {
     async function open2(dir) {
       error.textContent = "";
       try {
-        const entries = (await desktop.fs.readdir(dir)).filter((e) => e.isDirectory && !e.name.startsWith(".") && !e.name.startsWith("$")).sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
+        const entries2 = (await desktop.fs.readdir(dir)).filter((e) => e.isDirectory && !e.name.startsWith(".") && !e.name.startsWith("$")).sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
         current2 = dir;
         input.value = dir;
         list.replaceChildren();
-        if (!entries.length) {
+        if (!entries2.length) {
           const p2 = document.createElement("p");
           p2.className = "muted";
           p2.textContent = "Aucun sous-dossier.";
           list.append(p2);
         }
-        for (const e of entries) {
+        for (const e of entries2) {
           const b = document.createElement("button");
           b.type = "button";
           b.textContent = e.name;
@@ -8149,21 +8256,21 @@ async function checkAiosRelease(current2) {
   const bar = document.createElement("div");
   bar.className = "aios-update";
   bar.setAttribute("role", "status");
-  const text = document.createElement("span");
-  text.textContent = `AIOS ${latest} est disponible (vous avez ${current2}).`;
+  const text2 = document.createElement("span");
+  text2.textContent = `AIOS ${latest} est disponible (vous avez ${current2}).`;
   const request = `Mets à jour mon artifact « Compagnon AIOS » avec la version ${latest} : prends tous les fichiers du dossier app-claude/artifact/ de l'étiquette v${latest} du dépôt GitHub webdigit/compagnon-AIOS (vendor/ compris, en gardant leurs chemins) et republie-les dans le même artifact.`;
   const update = document.createElement("button");
   update.textContent = "Mettre à jour";
   update.onclick = () => navigator.clipboard.writeText(request).then(() => {
-    text.textContent = `Demande de mise à jour vers ${latest} copiée. Collez-la dans une conversation Claude (Cowork ou Code) : Claude republie l'app, puis relancez-la.`;
+    text2.textContent = `Demande de mise à jour vers ${latest} copiée. Collez-la dans une conversation Claude (Cowork ou Code) : Claude republie l'app, puis relancez-la.`;
     update.textContent = "Copiée";
   }, () => {
-    text.textContent = request;
+    text2.textContent = request;
   });
   const close = document.createElement("button");
   close.textContent = "Plus tard";
   close.onclick = () => bar.remove();
-  bar.append(text, update, close);
+  bar.append(text2, update, close);
   document.body.append(bar);
   return latest;
 }
@@ -8172,14 +8279,14 @@ async function checkAiosRelease(current2) {
 globalThis.Buffer = import_buffer2.Buffer;
 var AIOS_VERSION = "0.3.0";
 var gate = document.getElementById("aios-gate");
-var say = (title, text, actions2 = []) => {
+var say = (title, text2, actions2 = []) => {
   gate.hidden = false;
   gate.replaceChildren();
   const box = document.createElement("div");
   const h = document.createElement("h1");
   h.textContent = title;
   const p2 = document.createElement("p");
-  p2.textContent = text;
+  p2.textContent = text2;
   box.append(h, p2);
   for (const [label, action] of actions2) {
     const b = document.createElement("button");
@@ -8240,7 +8347,7 @@ async function boot(desktop) {
   Object.assign(host, { desktop, platform: platform2, arch: arch2, homedir: info.homedir, tmpdir: info.tmpdir, username: info.username });
   host.env = await readEnvironment(desktop, platform2);
   if (platform2 !== "win32") await ensurePath();
-  const { api } = await createBackend({ copyText: (text) => navigator.clipboard.writeText(text) });
+  const { api } = await createBackend({ copyText: (text2) => navigator.clipboard.writeText(text2) });
   window.aios = Object.freeze({ ...api, chooseDirectory: () => chooseDirectory(desktop, host) });
   gate.hidden = true;
   for (const src of ["./theme.js", "./i18n-en.js", "./i18n.js", "./vendor/xterm.js", "./vendor/addon-fit.js", "./terminal-panel.js", "./office-view.js", "./app.js"]) await loadScript(src);
