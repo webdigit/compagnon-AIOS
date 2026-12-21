@@ -72,7 +72,7 @@
   }
   const spotsFor = D => {
     const L = D - 11;
-    const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.4, 4.95], [11.0, 10.0 + L], [15.4, 9.1 + L], [13.6, 5.9], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [12.35, 4.2], [11.65, 6.3], [15.5, 7.6 + L], [14.0, 6.45]];
+    const spots = [[12.1, 7.85 + L], [13.25, 7.85 + L], [14.4, 7.85 + L], [14.4, 4.95], [11.0, 10.0 + L], [15.4, 9.1 + L], [13.6, 5.9], [15.2, 10.3 + L], [12.2, 10.5 + L], [13.4, 10.5 + L], [14.6, 10.5 + L], [12.35, 4.2], [11.65, 6.3], [15.5, 7.6 + L], [13.85, 5.1]];
     // Places 15 à 17 : les fatboys, entre le baby-foot et le canapé.
     spots.push(...FATBOYS);
     // Au-delà de 18 compagnons au repos, ils se tiennent en grappe devant le salon.
@@ -94,7 +94,7 @@
     r(9.6, 0.4, 10.2, 1.0, 0.15); r(0.35, 0.35, 1.05, 1.05, 0.15); r(9.87, 8.67 + L, 10.53, 9.33 + L, 0.15); r(0, 7.2, 0.7, 10.4, 0.2);
     // Bureau du pilote : paroi latérale, vitre avant (la porte est entre les deux), étagère, bureau.
     wallX(11, 0, 4); wallY(4, 12.3, 16); r(11.6, 0, 15.6, 0.35, 0.15); r(12.4, 1.65, 14.9, 2.5, 0.25);
-    r(15.0, 4.6, 16.0, 6.0, 0.25); r(14.35, 5.55, 14.85, 6.05, 0.25);
+    r(15.0, 4.6, 16.0, 6.0, 0.25); r(13.6, 4.08, 14.1, 4.58, 0.25);
     // La cloison du plateau : porte du pilote vers la salle d'attente, porte de l'infirmerie.
     wallX(16, 0, 1.6); wallX(16, 2.8, INF_DOOR[0]); wallX(16, INF_DOOR[1], CARE_END[1]);
     // La salle de réunion : fermée côté infirmerie, porte côté plateau ; la table et ses chaises.
@@ -398,14 +398,14 @@
       out.push({ svg: s, z: 202 });
     }
     {
-      // La fontaine à eau, à côté de la machine à café (devant elle, pour qu'on la voie) : meuble blanc, deux robinets, la bonbonne bleue
+      // La fontaine à eau, à gauche de la machine à café, contre la vitre du bureau du pilote : meuble blanc, deux robinets, la bonbonne bleue
       // retournée dessus.
-      let s = box(14.35, 5.55, 14.85, 6.05, 46, '#e4e8eb', '#AEB7C2', '#C9D1D9');
-      for (const [g, c] of [[14.5, '#e07a6f'], [14.7, '#7fb0d6']]) { const [x, y] = p(g, 6.05, 40); s += `<rect x="${x - 2}" y="${y - 2}" width="4" height="5" rx="1.5" fill="${c}"/>`; }
-      s += box(14.42, 5.63, 14.78, 5.97, 50, '#8fb9d6', '#5f8fb3', '#7aa6c6', 46);
-      s += box(14.45, 5.66, 14.75, 5.94, 74, '#a9cde4', '#7aa6c6', '#93bcd8', 50).replace(/<(polygon|path)/g, '<$1 fill-opacity=".85"');
-      s += box(14.52, 5.73, 14.68, 5.87, 79, '#cfe3f0', '#93bcd8', '#a9cde4', 74);
-      out.push({ svg: s, z: depth(14.85, 6.05) });
+      let s = box(13.6, 4.08, 14.1, 4.58, 46, '#e4e8eb', '#AEB7C2', '#C9D1D9');
+      for (const [g, c] of [[13.75, '#e07a6f'], [13.95, '#7fb0d6']]) { const [x, y] = p(g, 4.58, 40); s += `<rect x="${x - 2}" y="${y - 2}" width="4" height="5" rx="1.5" fill="${c}"/>`; }
+      s += box(13.67, 4.16, 14.03, 4.5, 50, '#8fb9d6', '#5f8fb3', '#7aa6c6', 46);
+      s += box(13.7, 4.19, 14.0, 4.47, 74, '#a9cde4', '#7aa6c6', '#93bcd8', 50).replace(/<(polygon|path)/g, '<$1 fill-opacity=".85"');
+      s += box(13.77, 4.26, 13.93, 4.4, 79, '#cfe3f0', '#93bcd8', '#a9cde4', 74);
+      out.push({ svg: s, z: depth(14.1, 4.58) });
     }
     // Paroi entre le pilote et la salle d'attente (porte au milieu), puis entre le plateau et la salle
     // d'attente et l'infirmerie (porte de l'infirmerie).
