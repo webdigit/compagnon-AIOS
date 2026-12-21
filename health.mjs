@@ -1,9 +1,10 @@
 import { readFile, lstat } from 'node:fs/promises';
 import path from 'node:path';
+import { formFindings } from './fields.mjs';
 
 const required = ['README.md', 'NOYAU-instructions-projet.md', 'noyau-local.md', 'principles.md', 'learned-rules.md', 'examples.md', 'mistakes.md', 'operational-state.md', 'objectives.md', 'capabilities.md', 'VERSION.md'];
 const optional = ['report.md', 'equipe.md', 'paire.md', 'repliques.md', 'bonnes-pratiques.md'];
-const titles = { FILE_MISSING: 'Fichier attendu absent', FILE_OUTSIDE: 'Fichier trouvé hors du dossier mémoire', FILE_UNREADABLE: 'Lecture impossible à vérifier', END_MARKER: 'Marqueur final absent ou différent', VERSION_PROFILE: 'Version hors des profils contrôlés', DUPLICATE_ID: 'Identifiant de point répété', RECOMMENDATION_MISSING: 'Décision sans recommandation écrite', RELATION_REVIEW: 'Relation à examiner', PAIR_CONFLICT: 'Rôles de paire contradictoires', VOLUME_OVER: 'Fichier au-dessus de son plafond', QUEUE_PENDING: 'Dépôts en attente d’intégration', SYNC_DUPLICATE: 'Doublon de synchronisation', DELEGATIONS_INCOMPLETE: 'Délégations de la version absentes' };
+const titles = { FILE_MISSING: 'Fichier attendu absent', FILE_OUTSIDE: 'Fichier trouvé hors du dossier mémoire', FILE_UNREADABLE: 'Lecture impossible à vérifier', END_MARKER: 'Marqueur final absent ou différent', VERSION_PROFILE: 'Version hors des profils contrôlés', DUPLICATE_ID: 'Identifiant de point répété', RECOMMENDATION_MISSING: 'Décision sans recommandation écrite', RELATION_REVIEW: 'Relation à examiner', PAIR_CONFLICT: 'Rôles de paire contradictoires', VOLUME_OVER: 'Fichier au-dessus de son plafond', QUEUE_PENDING: 'Dépôts en attente d’intégration', SYNC_DUPLICATE: 'Doublon de synchronisation', DELEGATIONS_INCOMPLETE: 'Délégations de la version absentes', FIELD_FORM: 'Champ lu par AIOS hors de sa forme fixe' };
 
 // Écarts assumés (VERSION.md) : un fichier du gabarit que l'instance a renommé, par choix écrit.
 // Ex. « E1 : operational-state.md s'appelle business-state.md ». Le Docteur lit alors le fichier renommé,
@@ -23,8 +24,8 @@ export function declaredRenames(text = '') {
 
 export function healthProfile(version) {
   // 0.44 et 0.45 gardent les fichiers et marqueurs de la 0.43 (CHANGELOG du gabarit compagnon).
-  // 0.46 ajoute le module noyau/delegations.md ; 0.47 garde les mêmes fichiers ; 0.48 ajoute noyau/maintenance-pilote.md ; 0.49, 0.50 et 0.51 gardent les mêmes fichiers ; 0.52 ajoute noyau/salon.md (repliques.md reste facultatif) ; 0.53 ajoute noyau/reunion.md (bonnes-pratiques.md, chez le pilote seul, reste facultatif).
-  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53)\.\d+$/.exec(version || '');
+  // 0.46 ajoute le module noyau/delegations.md ; 0.47 garde les mêmes fichiers ; 0.48 ajoute noyau/maintenance-pilote.md ; 0.49, 0.50 et 0.51 gardent les mêmes fichiers ; 0.52 ajoute noyau/salon.md (repliques.md reste facultatif) ; 0.53 ajoute noyau/reunion.md (bonnes-pratiques.md, chez le pilote seul, reste facultatif) ; 0.54 garde les mêmes fichiers et fixe la forme des champs lus (version et grades en « Clé : valeur », en-têtes figés).
+  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53|54)\.\d+$/.exec(version || '');
   if (!match) return null;
   const minor = Number(match[1]), files = [...required];
   if (minor >= 43) files.push('noyau/recollage.md');
@@ -32,7 +33,7 @@ export function healthProfile(version) {
   if (minor >= 48) files.push('noyau/maintenance-pilote.md');
   if (minor >= 52) files.push('noyau/salon.md');
   if (minor >= 53) files.push('noyau/reunion.md');
-  return { required: files, optional, hotPointRecommendation: minor !== 41, delegations: minor >= 47 ? DELEGATIONS_047 : minor >= 46 ? DELEGATIONS_046 : [] };
+  return { required: files, optional, fixedFields: minor >= 54, hotPointRecommendation: minor !== 41, delegations: minor >= 47 ? DELEGATIONS_047 : minor >= 46 ? DELEGATIONS_046 : [] };
 }
 // Lignes de « Délégations » que chaque version pose (MIGRATIONS du gabarit compagnon).
 const DELEGATIONS_046 = ['Intégration', 'Tri de volume'];
@@ -51,6 +52,7 @@ const actions = {
   VOLUME_OVER: 'Demandez une séance de volume à l’agent, ou mettez-le à jour vers le gabarit 0.47.0 : il triera seul, en archivant sans rien perdre.',
   QUEUE_PENDING: 'Ouvrez une session avec l’agent : il intègre la file au démarrage. Avec le gabarit 0.47.0, il le fait aussi la nuit.',
   SYNC_DUPLICATE: 'Ne supprimez rien. Demandez à l’agent de comparer les deux fichiers : avec le gabarit 0.47.0, il archive seul une copie identique.',
+  FIELD_FORM: 'Cliquez sur « Proposer un correctif avec l’IA » : l’agent remet le champ dans sa forme fixe (FORMAT.md du gabarit, contrat 8), sans changer sa valeur, et rien n’est écrit sans votre accord.',
   DELEGATIONS_INCOMPLETE: 'Demandez à l’agent de reprendre l’étape « capabilities.md » de sa dernière migration (MIGRATIONS.md du gabarit) : il ajoute les lignes manquantes, à active.'
 };
 const activeDelegation = (agent, name) => (agent.delegations || []).find(d => d.name === name && d.state === 'active');
@@ -93,7 +95,7 @@ function maintenanceFindings(agent, profile, add) {
 const repairableRules = new Set(['RECOMMENDATION_MISSING']);
 export const isRepairable = finding => finding.severity === 'confirmed' || repairableRules.has(finding.rule);
 // Tout fichier qu'un profil exige est lu : la liste se déduit des profils, pour ne jamais en oublier un.
-const watched = [...new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48, 49, 52, 53].flatMap(minor => healthProfile(`0.${minor}.0`).required), ...optional])];
+const watched = [...new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48, 49, 52, 53, 54].flatMap(minor => healthProfile(`0.${minor}.0`).required), ...optional])];
 
 export function auditAgent(agent, records, parseTables) {
   const findings = []; let checks = 0;
@@ -137,6 +139,11 @@ export function auditAgent(agent, records, parseTables) {
       const value = (row.values.Recommandation || '').trim();
       if (isDecision && expectsRecommendation && (!value || /^[—–-]$/.test(value))) add('RECOMMENDATION_MISSING', 'review', shown(file), row.line, `Le point ${id || 'sans numéro'} ne porte pas de recommandation écrite. L’agent doit la préparer, ou expliciter pourquoi il n’en propose aucune.`, text.split(/\r?\n/)[row.line - 1]);
     }
+  }
+  // 0.54.0 : les champs que le code lit ont une forme fixe ; une dérive se voit tout de suite.
+  if (profile?.fixedFields) {
+    checks++;
+    for (const f of formFindings(records, parseTables)) add('FIELD_FORM', 'confirmed', shown(f.file), f.line, f.detail, f.evidence);
   }
   for (const issue of agent.issues || []) if (issue.startsWith('Accords AIOS :')) add('FILE_UNREADABLE', 'review', 'decisions-operateur-aios/', 1, issue);
   checks += maintenanceFindings(agent, profile, add);
@@ -186,5 +193,5 @@ export async function buildHealthReport(data, parseTables) {
     const group = grouped.get(f.rule) || { rule: f.rule, title: f.title, agents: new Set(), occurrences: 0 };
     group.agents.add(a.agentPath); group.occurrences++; grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter(g => g.agents.size >= 2).map(g => ({ ...g, agents: [...g.agents] })), scope: 'Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.53, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.' };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter(g => g.agents.size >= 2).map(g => ({ ...g, agents: [...g.agents] })), scope: 'Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.54, forme fixe des champs lus à partir de la 0.54, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.' };
 }

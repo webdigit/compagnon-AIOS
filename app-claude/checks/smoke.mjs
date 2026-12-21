@@ -8,7 +8,7 @@ const bin = path.join(home, 'bin'), root = path.join(home, 'Claude'), agent = pa
 await mkdir(bin, { recursive: true }); await mkdir(memory, { recursive: true });
 await writeFile(path.join(bin, 'claude'), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi\necho "FAUX-CLAUDE pret dans $(pwd)"\nwhile read line; do echo "recu: $line"; done\n');
 await chmod(path.join(bin, 'claude'), 0o755);
-await writeFile(path.join(memory, 'VERSION.md'), '# Version\nVersion courante : 0.42.0\n[fin de VERSION.md]\n');
+await writeFile(path.join(memory, 'VERSION.md'), '# Version\n\nLa version de cette instance de test reste volontairement non déclarée.\n\n[fin de VERSION.md]\n');
 await writeFile(path.join(memory, 'operational-state.md'), '# État\n## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 7 | Faut-il publier la note ? | Opérateur | décision | 01/12/2026 | Publier vendredi : relecture faite. |\n');
 for (const f of ['mistakes.md', 'objectives.md']) await writeFile(path.join(memory, f), `# ${f}\n`);
 await writeFile(path.join(memory, 'capabilities.md'), "# capabilities.md\n\n## Délégations : ce que <OPÉRATEUR> accorde d'avance\n\n| Délégation | Seuil | Ce que l'agent fait seul | État | Où en est |\n|---|---|---|---|---|\n| Intégration | 5 dépôts consécutifs intégrés sans correction | Ouvre la capacité | active | 3 sur 5 · 18/12/2026 |\n| Tri de volume | Un fichier de mémoire à +100 % de son plafond | Trie jusqu'à repasser sous le plafond | active |\n\n[fin de capabilities.md]\n");
@@ -19,7 +19,7 @@ await writeFile(path.join(memory, 'learned-rules.md'), '# learned-rules.md\n' + 
 // Un pilote, Vincent, dont Alice est membre (equipe.md), pour les deux accords du pilote.
 const vincent = path.join(root, 'Vincent');
 await mkdir(path.join(vincent, 'ai-memory'), { recursive: true });
-await writeFile(path.join(vincent, 'ai-memory', 'VERSION.md'), '# Version\nVersion courante : 0.49.0\n[fin de VERSION.md]\n');
+await writeFile(path.join(vincent, 'ai-memory', 'VERSION.md'), '# Version\n\nLa version de ce pilote de test reste volontairement non déclarée.\n\n[fin de VERSION.md]\n');
 await writeFile(path.join(vincent, 'ai-memory', 'equipe.md'), `# Équipe\n\n## Les membres\n| Membre | Projet | Rapport | Décisions |\n|---|---|---|---|\n| Alice | Alice, ${agent} | report.md | non |\n\n[fin de equipe.md]\n`);
 // Des compagnons qui n'écrivent pas en ce moment : sans ça, le Plateau les mettrait au travail.
 const age = async dir => { for (const e of await readdir(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) await age(p); await utimes(p, new Date(Date.now() - 7_200_000), new Date(Date.now() - 7_200_000)); } };
