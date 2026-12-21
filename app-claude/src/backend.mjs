@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { discover, parseVersion } from '../../lib.mjs';
-import { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting } from '../../config.mjs';
+import { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting } from '../../config.mjs';
 import { meetingLaunch, readMeeting } from '../../team-meeting.mjs';
 import { createToolDetector, cliDefinitions } from '../../cli-tools.mjs';
 import { TerminalSessions } from '../../pty-sessions.mjs';
@@ -51,7 +51,7 @@ export async function createBackend({ copyText }) {
   const checkRelease = createReleaseChecker(curlFetch);
   const listeners = new Set();
   const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand);
-  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds, teamMeetings } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
+  let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds, teamMeetings } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map(), knownCoordination = null;
   const result = async work => { try { return { ok: true, ...(await work()) }; } catch (e) { return { ok: false, error: e.message }; } };
   const serial = async work => {
@@ -174,6 +174,8 @@ export async function createBackend({ copyText }) {
 
   const api = {
     initialTheme: theme,
+    initialLanguage: language,
+    saveLanguage: next => serial(async () => { language = await saveLanguage(configFile, next, roots); return { language }; }),
     saveTheme: next => serial(async () => { theme = await saveTheme(configFile, next, roots); return { theme }; }),
     saveTool: tool => serial(async () => {
       if (!(await checkTools(true)).some(t => t.id === tool && t.available && t.supported)) throw Error('Ce CLI n’est pas disponible sur ce poste.');

@@ -49,7 +49,7 @@ export async function loadConfig(file, defaults) {
   try { config = JSON.parse(await readFile(file, 'utf8')); }
   catch (e) { if (e.code !== 'ENOENT') throw e; config = {}; }
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw Error('Configuration AIOS invalide.');
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark', agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings) };
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark', language: config.language === 'en' ? 'en' : 'fr', agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings) };
 }
 function pilotRounds(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -91,6 +91,13 @@ export async function saveConfig(file, roots) {
   const current = await loadConfig(file, []);
   await writeConfiguration(file, { ...current, roots: normalized });
   return normalized;
+}
+
+export async function saveLanguage(file, language, defaults = []) {
+  if (!['fr', 'en'].includes(language)) throw Error('Langue non reconnue.');
+  const current = await loadConfig(file, defaults);
+  await writeConfiguration(file, { ...current, language });
+  return language;
 }
 
 export async function saveTheme(file, theme, defaults = []) {

@@ -5807,7 +5807,7 @@ async function loadConfig(file, defaults) {
     config = {};
   }
   if (!config || typeof config !== "object" || Array.isArray(config)) throw Error("Configuration AIOS invalide.");
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === "light" ? "light" : "dark", agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings) };
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === "light" ? "light" : "dark", language: config.language === "en" ? "en" : "fr", agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings) };
 }
 function pilotRounds(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -5859,6 +5859,12 @@ async function saveConfig(file, roots) {
   const current2 = await loadConfig(file, []);
   await writeConfiguration(file, { ...current2, roots: normalized2 });
   return normalized2;
+}
+async function saveLanguage(file, language, defaults = []) {
+  if (!["fr", "en"].includes(language)) throw Error("Langue non reconnue.");
+  const current2 = await loadConfig(file, defaults);
+  await writeConfiguration(file, { ...current2, language });
+  return language;
 }
 async function saveTheme(file, theme, defaults = []) {
   if (!["light", "dark"].includes(theme)) throw Error("Thème non reconnu.");
@@ -7612,7 +7618,7 @@ async function createBackend({ copyText }) {
       console.error(e);
     }
   }), win ? null : posixCommand);
-  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds: pilotRounds2, teamMeetings: teamMeetings2 } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
+  let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds: pilotRounds2, teamMeetings: teamMeetings2 } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = /* @__PURE__ */ new Map(), knownCoordination = null;
   const result = async (work) => {
     try {
@@ -7763,6 +7769,11 @@ async function createBackend({ copyText }) {
   }
   const api = {
     initialTheme: theme,
+    initialLanguage: language,
+    saveLanguage: (next) => serial(async () => {
+      language = await saveLanguage(configFile, next, roots);
+      return { language };
+    }),
     saveTheme: (next) => serial(async () => {
       theme = await saveTheme(configFile, next, roots);
       return { theme };
@@ -8067,7 +8078,7 @@ async function boot(desktop) {
   const { api } = await createBackend({ copyText: (text) => navigator.clipboard.writeText(text) });
   window.aios = Object.freeze({ ...api, chooseDirectory: () => chooseDirectory(desktop, host) });
   gate.hidden = true;
-  for (const src of ["./theme.js", "./vendor/xterm.js", "./vendor/addon-fit.js", "./terminal-panel.js", "./office-view.js", "./app.js"]) await loadScript(src);
+  for (const src of ["./theme.js", "./i18n-en.js", "./i18n.js", "./vendor/xterm.js", "./vendor/addon-fit.js", "./terminal-panel.js", "./office-view.js", "./app.js"]) await loadScript(src);
   checkAiosRelease(AIOS_VERSION).catch(() => {
   });
 }
