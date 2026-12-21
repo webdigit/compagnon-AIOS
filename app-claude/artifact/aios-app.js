@@ -5897,27 +5897,43 @@ async function prepareQualityFolder(qualityDir, readDirs) {
   await writeAtomic(path_default.join(qualityDir, ".claude", "settings.local.json"), JSON.stringify(qualitySettings(readDirs), null, 2) + "\n");
   return qualityDir;
 }
-async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], running = () => false, now = Date.now() }) {
+var MEETING_STALE_DAYS = 2;
+function meetingStale(date2, now = Date.now()) {
+  if (typeof date2 !== "string" || !DATE.test(date2)) return false;
+  return now - Date.parse(`${date2}T00:00:00`) > (MEETING_STALE_DAYS + 1) * 864e5;
+}
+var RESUME = "Reprise : la réunion a été interrompue (terminal fermé). Relis ce qui est déjà écrit dans ce dossier de réunion, complète-le sans recommencer ce qui est fait, et va jusqu’au bout de cette étape sans t’arrêter en route. ";
+async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], running = () => null, now = Date.now() }) {
   if (!pilot?.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
-  if (!meetingVersionOk(pilot.version)) throw Error(`La réunion d'équipe demande le gabarit 0.${MEETING_MINOR}.0 chez ${pilot.name}. Mettez-le à jour d'abord.`);
   const s = normalizeMeeting(settings);
+  if (step === "abandon") return { abandon: true, patch: { date: null } };
+  if (!meetingVersionOk(pilot.version)) throw Error(`La réunion d'équipe demande le gabarit 0.${MEETING_MINOR}.0 chez ${pilot.name}. Mettez-le à jour d'abord.`);
+  const into = (dir, mode) => {
+    const session = running(dir);
+    if (!session) return null;
+    if (session.mode === mode) return session;
+    throw Error("Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.");
+  };
   if (step === "open") {
-    if (running(pilot.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.");
-    const date2 = localDate(now);
-    return { target: pilot, mode: "meeting", prompt: meetingProposalsPrompt(pilot, date2, now), patch: { last: new Date(now).toISOString(), date: date2 } };
+    const state2 = s.date && !meetingStale(s.date, now) ? await readMeeting(pilot, qualityDir, s) : null;
+    const resume = state2?.stage === "proposals";
+    const session = into(pilot.path, "meeting");
+    const date2 = resume ? s.date : localDate(now);
+    const prompt = meetingProposalsPrompt(pilot, date2, now);
+    return { target: pilot, mode: "meeting", send: session, prompt: resume ? prompt.replace("] ", `] ${RESUME}`) : prompt, patch: resume ? null : { last: new Date(now).toISOString(), date: date2 } };
   }
   if (!s.date) throw Error("Aucune réunion en cours pour ce pilote.");
   const state = await readMeeting(pilot, qualityDir, s), paths = meetingPaths(pilot, qualityDir, s.date);
   if (step === "quality") {
     if (state.stage !== "review") throw Error(state.stage === "proposals" ? "Les propositions du pilote ne sont pas encore prêtes." : "Le verdict est déjà rendu.");
-    if (running(qualityDir)) throw Error("Le Responsable qualité est déjà au travail.");
+    const session = into(qualityDir, "quality");
     await prepareQualityFolder(qualityDir, [pilot.path, ...members.map((m) => m.path)]);
-    return { target: { path: qualityDir, name: "Responsable qualité", quality: true }, mode: "quality", prompt: qualityPrompt(pilot, s.date, paths, members, now), patch: null };
+    return { target: { path: qualityDir, name: "Responsable qualité", quality: true }, mode: "quality", send: session, prompt: qualityPrompt(pilot, s.date, paths, members, now), patch: null };
   }
   if (step === "apply") {
     if (state.stage !== "apply") throw Error(state.stage === "done" ? "La réunion est déjà close." : "Le verdict du Responsable qualité n’est pas encore rendu.");
-    if (running(pilot.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.");
-    return { target: pilot, mode: "meeting", prompt: meetingApplyPrompt(pilot, s.date, paths.verdict, now), patch: null };
+    const session = into(pilot.path, "meeting");
+    return { target: pilot, mode: "meeting", send: session, prompt: meetingApplyPrompt(pilot, s.date, paths.verdict, now), patch: null };
   }
   throw Error("Étape de réunion inconnue.");
 }
@@ -7921,9 +7937,14 @@ async function createBackend({ copyText }) {
       return await transmissions.exclusive("Une ouverture est déjà en cours.", async () => {
         const pilot = typeof directory === "string" && knownAgents.get(meetingKey(directory));
         if (!pilot) throw Error("Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.");
-        const plan = await meetingLaunch({ step, pilot, settings: teamMeetings2[meetingKey(pilot.path)], qualityDir, members: teamOf(pilot), running: (dir) => !!terminals.findRunning(dir) });
+        const plan = await meetingLaunch({ step, pilot, settings: teamMeetings2[meetingKey(pilot.path)], qualityDir, members: teamOf(pilot), running: (dir) => terminals.findRunning(dir) });
         if (plan.patch) teamMeetings2 = await saveTeamMeeting(configFile, pilot.path, plan.patch, roots);
         pending = null;
+        if (plan.abandon) return { ok: true, abandoned: true };
+        if (plan.send) {
+          terminals.write(plan.send.id, bracketedPaste(plan.prompt));
+          return { ok: true, session: plan.send, sent: true };
+        }
         return { ok: true, session: await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider()) };
       });
     } catch (e) {
