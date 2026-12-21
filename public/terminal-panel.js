@@ -216,9 +216,11 @@
       while (queue.length > 1000) queue.shift(); early.set(message.id, queue);
     }
   });
-  async function open(info) {
+  // background : la session lancée seule par AIOS (réunion d'équipe…) prend son onglet sans voler la
+  // place de celle qu'on regarde ; on la retrouve dans les onglets du terminal.
+  async function open(info, { background = false } = {}) {
     if (closed.has(info.id)) return;
-    if (sessions.has(info.id)) { show(info.id); return; }
+    if (sessions.has(info.id)) { if (!background) show(info.id); return; }
     if (sessions.size >= 8) {
       const ended = [...sessions.values()].find(s => !s.running);
       if (ended) closeSession(ended.id);
@@ -228,7 +230,12 @@
     const addon = new FitAddon.FitAddon(); term.loadAddon(addon);
     term.parser.registerOscHandler(52, () => true);
     const s = { ...info, host, term, fit: addon, ready: false, seq: 0 }; sessions.set(s.id, s);
-    dock.hidden = false; term.open(host); show(s.id); reopen.hidden = false;
+    if (background) {
+      // Pas d'autre onglet : elle devient l'onglet actif, mais le terminal ne s'ouvre pas tout seul.
+      if (!active || !sessions.has(active) || sessions.get(active) === s) { active = s.id; for (const o of sessions.values()) o.host.hidden = o.id !== s.id; } else host.hidden = true;
+      term.open(host); refresh();
+    } else { dock.hidden = false; term.open(host); show(s.id); }
+    reopen.hidden = false;
     term.onData(data => { if (s.running) window.aios.terminalInput(s.id, data).catch(() => { status.textContent = 'Saisie non transmise : session indisponible.'; }); });
     term.onResize(({ cols, rows }) => { if (s.running) window.aios.terminalResize(s.id, cols, rows).catch(() => {}); });
     try {
