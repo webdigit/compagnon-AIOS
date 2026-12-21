@@ -5861,13 +5861,15 @@ Propositions à challenger : ${paths.proposals}
 Liste commune en vigueur : ${paths.practices}
 Rapports des membres (lis seulement leur section « Retour d'expérience » et ce qu'un cas cité désigne) :
 ${reports}
+Lis ces fichiers-là et ce qu'ils désignent, sans parcourir les autres dossiers : tout ce qu'il te faut est listé ici.
 Écris ton verdict, et rien d'autre, dans : ${paths.verdict}
 Sa dernière ligne : [fin de ${path_default.basename(paths.verdict)}]. N'écris nulle part ailleurs, ne t'adresse à personne. Termine en disant « verdict rendu ».`;
 }
 function permissionPath(location2) {
   const resolved = path_default.resolve(location2).replace(/\\/g, "/");
   const drive = /^([A-Za-z]):\/(.*)$/.exec(resolved);
-  return drive ? `//${drive[1].toLowerCase()}/${drive[2]}` : `/${resolved}`;
+  const safe = (value) => value.replace(/[()[\]*?!#\\]/g, "?");
+  return drive ? `//${drive[1].toLowerCase()}/${safe(drive[2])}` : `/${safe(resolved)}`;
 }
 function qualitySettings(readDirs) {
   const dirs = [...new Set(readDirs.map((d) => path_default.resolve(d)))];

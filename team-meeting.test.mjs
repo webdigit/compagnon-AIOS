@@ -86,5 +86,9 @@ test('la réunion avance en trois temps, sans rien écrire chez le pilote', asyn
 test('chemins de permission de Claude Code', () => {
   if (process.platform === 'win32') assert.equal(permissionPath('C:\\Users\\JC\\Drive'), '//c/Users/JC/Drive');
   else assert.equal(permissionPath('/home/jc/Drive'), '//home/jc/Drive');
+  // « Mon Drive (adresse) » : la parenthèse fermerait la règle Read(…) trop tôt.
+  if (process.platform === 'win32') assert.equal(permissionPath('C:\\Users\\JC\\Mon Drive (a@b.c)\\Claude'), '//c/Users/JC/Mon Drive ?a@b.c?/Claude');
+  else assert.equal(permissionPath('/home/jc/Mon Drive (a@b.c)/Claude'), '//home/jc/Mon Drive ?a@b.c?/Claude');
+  assert.ok(!qualitySettings(['/x/Mon Drive (a)/V']).permissions.allow[0].slice(5, -1).includes(')'));
   assert.ok(qualitySettings(['/a']).permissions.deny.includes('Bash'));
 });

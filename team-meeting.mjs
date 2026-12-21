@@ -117,6 +117,7 @@ Propositions à challenger : ${paths.proposals}
 Liste commune en vigueur : ${paths.practices}
 Rapports des membres (lis seulement leur section « Retour d'expérience » et ce qu'un cas cité désigne) :
 ${reports}
+Lis ces fichiers-là et ce qu'ils désignent, sans parcourir les autres dossiers : tout ce qu'il te faut est listé ici.
 Écris ton verdict, et rien d'autre, dans : ${paths.verdict}
 Sa dernière ligne : [fin de ${path.basename(paths.verdict)}]. N'écris nulle part ailleurs, ne t'adresse à personne. Termine en disant « verdict rendu ».`;
 }
@@ -126,7 +127,10 @@ Sa dernière ligne : [fin de ${path.basename(paths.verdict)}]. N'écris nulle pa
 export function permissionPath(location) {
   const resolved = path.resolve(location).replace(/\\/g, '/');
   const drive = /^([A-Za-z]):\/(.*)$/.exec(resolved);
-  return drive ? `//${drive[1].toLowerCase()}/${drive[2]}` : `/${resolved}`;
+  // Une parenthèse ferme la règle Read(…) avant la fin du chemin (« Mon Drive (adresse) »), et les
+  // caractères de motif changeraient son sens : chacun devient « ? », qui vaut un seul caractère.
+  const safe = value => value.replace(/[()[\]*?!#\\]/g, '?');
+  return drive ? `//${drive[1].toLowerCase()}/${safe(drive[2])}` : `/${safe(resolved)}`;
 }
 export function qualitySettings(readDirs) {
   const dirs = [...new Set(readDirs.map(d => path.resolve(d)))];
