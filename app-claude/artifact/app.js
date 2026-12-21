@@ -1669,6 +1669,24 @@ if (window.aios?.acceptDecision) {
   document.querySelector('.readonly').textContent = '◉ Consultation · accords explicites';
   document.querySelector('.sidebar-bottom small').textContent = 'Accords sur confirmation uniquement';
 }
+// Langue et thème à portée de main, dans la barre du haut (ils restent aussi dans les Réglages).
+(function headerPrefs() {
+  const box = el('span', undefined, 'header-prefs');
+  const langs = el('span', undefined, 'header-langs'); langs.setAttribute('role', 'group'); langs.setAttribute('aria-label', 'Langue de l’application');
+  for (const value of ['fr', 'en']) {
+    const b = button(value.toUpperCase(), async () => {
+      if ((window.aiosI18n?.lang || 'fr') === value) return;
+      langs.querySelectorAll('button').forEach(x => { x.disabled = true; });
+      try { await window.aiosI18n.set(value); } catch { langs.querySelectorAll('button').forEach(x => { x.disabled = false; }); }
+    }, 'header-pref');
+    b.type = 'button'; b.id = `headerLanguage-${value}`; b.setAttribute('aria-pressed', String((window.aiosI18n?.lang || 'fr') === value)); langs.append(b);
+  }
+  const theme = button('', async () => { theme.disabled = true; try { await window.aiosTheme.set(window.aiosTheme.current() === 'light' ? 'dark' : 'light'); } catch {} finally { theme.disabled = false; } }, 'header-pref header-theme');
+  theme.type = 'button'; theme.id = 'headerTheme';
+  const show = () => { const light = window.aiosTheme.current() === 'light'; theme.textContent = light ? '☾' : '☀'; theme.title = light ? 'Passer en mode sombre' : 'Passer en mode clair'; theme.setAttribute('aria-label', theme.title); };
+  show(); window.addEventListener('aios-theme-changed', show);
+  box.append(langs, theme); document.querySelector('.systemright').prepend(box);
+})();
 window.addEventListener('aios-terminal-sessions-changed', updateTerminalIndicators);
 window.addEventListener('aios-terminal-sessions-changed', () => { if (snapshot && updateProgress.size && view !== 'office') render(); });
 window.addEventListener('aios-terminal-sessions-changed', () => { if (view === 'office' && !selected && snapshot) renderOffice(); });
