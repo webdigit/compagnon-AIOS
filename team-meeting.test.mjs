@@ -78,6 +78,8 @@ test('la réunion avance en trois temps, sans rien écrire chez le pilote', asyn
   assert.equal((await readMeeting(pilot, qualityDir, settings)).stage, 'apply');
   const apply = await meetingLaunch({ step: 'apply', pilot, settings, qualityDir, now });
   assert.match(apply.prompt, /Second temps/);
+  // Le second temps part aussi dans une session ouverte à la main chez le pilote.
+  assert.equal((await meetingLaunch({ step: 'apply', pilot, settings, qualityDir, running: () => ({ id: 's3', mode: 'session' }), now })).send.id, 's3');
   await writeFile(path.join(dir, 'resume.md'), '**Entrent** : BP05.\n[fin de resume.md]\n');
   const done = await readMeeting(pilot, qualityDir, settings);
   assert.equal(done.stage, 'done'); assert.equal(done.summary, 'Entrent : BP05.');
@@ -86,5 +88,9 @@ test('la réunion avance en trois temps, sans rien écrire chez le pilote', asyn
 test('chemins de permission de Claude Code', () => {
   if (process.platform === 'win32') assert.equal(permissionPath('C:\\Users\\JC\\Drive'), '//c/Users/JC/Drive');
   else assert.equal(permissionPath('/home/jc/Drive'), '//home/jc/Drive');
+  // « Mon Drive (adresse) » : la parenthèse fermerait la règle Read(…) trop tôt.
+  if (process.platform === 'win32') assert.equal(permissionPath('C:\\Users\\JC\\Mon Drive (a@b.c)\\Claude'), '//c/Users/JC/Mon Drive ?a@b.c?/Claude');
+  else assert.equal(permissionPath('/home/jc/Mon Drive (a@b.c)/Claude'), '//home/jc/Mon Drive ?a@b.c?/Claude');
+  assert.ok(!qualitySettings(['/x/Mon Drive (a)/V']).permissions.allow[0].slice(5, -1).includes(')'));
   assert.ok(qualitySettings(['/a']).permissions.deny.includes('Bash'));
 });

@@ -5861,13 +5861,15 @@ Propositions à challenger : ${paths.proposals}
 Liste commune en vigueur : ${paths.practices}
 Rapports des membres (lis seulement leur section « Retour d'expérience » et ce qu'un cas cité désigne) :
 ${reports}
+Lis ces fichiers-là et ce qu'ils désignent, sans parcourir les autres dossiers : tout ce qu'il te faut est listé ici.
 Écris ton verdict, et rien d'autre, dans : ${paths.verdict}
 Sa dernière ligne : [fin de ${path_default.basename(paths.verdict)}]. N'écris nulle part ailleurs, ne t'adresse à personne. Termine en disant « verdict rendu ».`;
 }
 function permissionPath(location2) {
   const resolved = path_default.resolve(location2).replace(/\\/g, "/");
   const drive = /^([A-Za-z]):\/(.*)$/.exec(resolved);
-  return drive ? `//${drive[1].toLowerCase()}/${drive[2]}` : `/${resolved}`;
+  const safe = (value) => value.replace(/[()[\]*?!#\\]/g, "?");
+  return drive ? `//${drive[1].toLowerCase()}/${safe(drive[2])}` : `/${safe(resolved)}`;
 }
 function qualitySettings(readDirs) {
   const dirs = [...new Set(readDirs.map((d) => path_default.resolve(d)))];
@@ -5908,10 +5910,10 @@ async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], 
   const s = normalizeMeeting(settings);
   if (step === "abandon") return { abandon: true, patch: { date: null } };
   if (!meetingVersionOk(pilot.version)) throw Error(`La réunion d'équipe demande le gabarit 0.${MEETING_MINOR}.0 chez ${pilot.name}. Mettez-le à jour d'abord.`);
-  const into = (dir, mode) => {
+  const into = (dir, mode, any = false) => {
     const session = running(dir);
     if (!session) return null;
-    if (session.mode === mode) return session;
+    if (any || session.mode === mode) return session;
     throw Error("Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.");
   };
   if (step === "open") {
@@ -5932,7 +5934,7 @@ async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], 
   }
   if (step === "apply") {
     if (state.stage !== "apply") throw Error(state.stage === "done" ? "La réunion est déjà close." : "Le verdict du Responsable qualité n’est pas encore rendu.");
-    const session = into(pilot.path, "meeting");
+    const session = into(pilot.path, "meeting", true);
     return { target: pilot, mode: "meeting", send: session, prompt: meetingApplyPrompt(pilot, s.date, paths.verdict, now), patch: null };
   }
   throw Error("Étape de réunion inconnue.");
