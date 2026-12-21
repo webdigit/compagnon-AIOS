@@ -93,3 +93,15 @@ test('mise à jour par le pilote : un reçu à part, qui n’ouvre pas la mainte
   assert.equal(pilotState(receipts, a).asMember, null);
   await assert.rejects(setPilotMaintenance(snapshot, pilot, [a], 'granted', 'tout'), /Accord inconnu/);
 });
+
+test('bonnes pratiques de l’équipe : un reçu à part, qui renvoie au module de la réunion', async () => {
+  const { pilot, a, snapshot } = await team();
+  await setPilotMaintenance(snapshot, pilot, [a], 'granted', 'practices');
+  const { receipts, issues } = await readPilotReceipts(a);
+  assert.deepEqual(issues, []);
+  assert.equal(receipts[0].schema, 'compagnon-aios.team-practices.v1');
+  assert.equal(receipts[0].module, 'noyau/reunion.md');
+  assert.match(receipts[0].receiptFile, /^decisions-operateur-aios\/bonnes-pratiques-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/);
+  assert.equal(pilotState(receipts, a, 'practices').asMember.status, 'granted');
+  assert.equal(pilotState(receipts, a, 'maintenance').asMember, null);
+});

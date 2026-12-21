@@ -5,7 +5,8 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { discover, parseVersion } from '../../lib.mjs';
-import { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds } from '../../config.mjs';
+import { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting } from '../../config.mjs';
+import { meetingLaunch, readMeeting } from '../../team-meeting.mjs';
 import { createToolDetector, cliDefinitions } from '../../cli-tools.mjs';
 import { TerminalSessions } from '../../pty-sessions.mjs';
 import { UPDATE_PROMPT } from '../../update.mjs';
@@ -50,7 +51,7 @@ export async function createBackend({ copyText }) {
   const checkRelease = createReleaseChecker(curlFetch);
   const listeners = new Set();
   const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand);
-  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
+  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds, teamMeetings } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map(), knownCoordination = null;
   const result = async work => { try { return { ok: true, ...(await work()) }; } catch (e) { return { ok: false, error: e.message }; } };
   const serial = async work => {
@@ -82,6 +83,23 @@ export async function createBackend({ copyText }) {
     });
   };
   const mistake = proposal('mistake', prepareMistakeProposal, 'sourceId', 'Prévisualisez l’erreur avant de continuer.');
+  // La réunion d'équipe (gabarit 0.53.0) : même logique que desktop/main.cjs.
+  const qualityDir = path.join(base, 'responsable-qualite');
+  const meetingKey = p => path.resolve(p).toLowerCase();
+  const teamOf = pilot => ((knownCoordination?.groups || []).find(g => meetingKey(g.coordinatorPath) === meetingKey(pilot.path))?.members || []).filter(m => m.status === 'resolved' && m.targetPath).map(m => knownAgents.get(meetingKey(m.targetPath))).filter(Boolean);
+  async function teamMeeting(directory, step) {
+    if (transmissions.opening) return { ok: false, error: 'Une ouverture est déjà en cours.' };
+    try {
+      return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+        const pilot = typeof directory === 'string' && knownAgents.get(meetingKey(directory));
+        if (!pilot) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
+        const plan = await meetingLaunch({ step, pilot, settings: teamMeetings[meetingKey(pilot.path)], qualityDir, members: teamOf(pilot), running: dir => !!terminals.findRunning(dir) });
+        if (plan.patch) teamMeetings = await saveTeamMeeting(configFile, pilot.path, plan.patch, roots);
+        pending = null;
+        return { ok: true, session: await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider()) };
+      });
+    } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
+  }
   const health = proposal('health', prepareHealthRepair, 'id', 'Prévisualisez le constat avant de continuer.');
 
   async function openClaude(directory, mode = 'session', createdVersion = '') {
@@ -139,6 +157,7 @@ export async function createBackend({ copyText }) {
       const scannedRoots = roots;
       const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
         applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds);
+        await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, qualityDir, teamMeetings[meetingKey(a.path)]); } catch (e) { a.meeting = { stage: 'idle', error: e.message }; } }));
         data.release = release;
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
@@ -193,6 +212,13 @@ export async function createBackend({ copyText }) {
       if (!agent?.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
       const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'hours' in patch) clean.hours = Number(patch.hours);
       pilotRounds = await savePilotRound(configFile, agent.path, clean, roots); pending = null;
+    }),
+    teamMeeting: (directory, step) => teamMeeting(directory, step),
+    saveTeamMeeting: (directory, patch) => result(async () => {
+      const agent = typeof directory === 'string' && knownAgents.get(meetingKey(directory));
+      if (!agent?.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
+      const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'days' in patch) clean.days = Number(patch.days);
+      teamMeetings = await saveTeamMeeting(configFile, agent.path, clean, roots); pending = null;
     }),
     openMemberChannel: (directory, coordinator) => openClaude(directory, 'member-channel', { coordinator }),
     // Copie explicite (bouton) : seul chemin, avec les autres « Copier », qui écrit dans le presse-papiers.

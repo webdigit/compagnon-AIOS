@@ -53,3 +53,4 @@
 .pilot-toggle input{width:auto;margin:0;flex:none}.pilot-toggle{width:auto}
 .cli-install{margin:6px 0 14px;padding:12px;border:1px dashed var(--line);border-radius:6px}.cli-install p{margin:0 0 8px}.cli-install code{display:block;margin:0 0 10px;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:5px;font:11px Consolas,monospace;overflow-wrap:anywhere;user-select:all}.cli-install button{color:var(--accent);border-color:#62794b}
 .office-talk.is-quip{height:auto;width:max-content;max-width:170px;padding:3px 8px;border-radius:9px 9px 9px 2px;white-space:normal;font-size:11px;font-weight:600;line-height:1.25;text-align:left}
+.office-tag-quality{max-width:none;background:#e4e8eb;border-color:#9db4d8!important;color:#15181d}.office-key-meet i{background:#9db4d8}.office-side-state.meet{border-color:#9db4d8;color:#9db4d8}.office-side-meeting pre{white-space:pre-wrap;font:inherit;margin:0}.office-side-meeting li{margin:4px 0}
