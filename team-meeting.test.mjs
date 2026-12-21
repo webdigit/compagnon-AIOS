@@ -43,13 +43,25 @@ test('la réunion avance en trois temps, sans rien écrire chez le pilote', asyn
   const member = { path: memberPath, name: 'Plume' };
   const now = new Date(2026, 11, 21, 10, 0).getTime();
   await assert.rejects(meetingLaunch({ step: 'open', pilot: { ...pilot, version: '0.52.0' }, qualityDir, now }), /0\.53\.0/);
-  await assert.rejects(meetingLaunch({ step: 'open', pilot, qualityDir, running: () => true, now }), /terminal/);
+  await assert.rejects(meetingLaunch({ step: 'open', pilot, qualityDir, running: () => ({ id: 's1', mode: 'session' }), now }), /terminal/);
   const open = await meetingLaunch({ step: 'open', pilot, qualityDir, members: [member], now });
   assert.equal(open.mode, 'meeting'); assert.equal(open.patch.date, '2026-12-21');
   assert.match(open.prompt, /^\[réunion d'équipe · AIOS · 2026-12-21 10:00\]/);
   assert.match(open.prompt, /reunion\/2026-12-21\/propositions\.md/);
   const settings = { ...open.patch };
   assert.equal((await readMeeting(pilot, qualityDir, settings)).stage, 'proposals');
+  // Terminal fermé en cours de route : la reprise garde la date et demande d'aller au bout.
+  const later = now + 3 * 3600000;
+  const resume = await meetingLaunch({ step: 'open', pilot, settings, qualityDir, now: later });
+  assert.equal(resume.patch, null); assert.match(resume.prompt, /Reprise : la réunion a été interrompue/);
+  assert.match(resume.prompt, /reunion\/2026-12-21\/propositions\.md/);
+  // Une session de réunion encore ouverte reçoit la suite au lieu d'un second terminal.
+  const into = await meetingLaunch({ step: 'open', pilot, settings, qualityDir, running: () => ({ id: 's2', mode: 'meeting' }), now: later });
+  assert.equal(into.send.id, 's2');
+  // Au-delà de deux jours, la réunion interrompue n'est plus reprise : une nouvelle s'ouvre.
+  const fresh = await meetingLaunch({ step: 'open', pilot, settings, qualityDir, now: now + 4 * 86400000 });
+  assert.equal(fresh.patch.date, '2026-12-25'); assert.doesNotMatch(fresh.prompt, /Reprise/);
+  assert.deepEqual(await meetingLaunch({ step: 'abandon', pilot, settings, qualityDir, now }), { abandon: true, patch: { date: null } });
   await assert.rejects(meetingLaunch({ step: 'quality', pilot, settings, qualityDir, now }), /pas encore prêtes/);
   const dir = path.join(pilotPath, 'ai-memory', 'reunion', '2026-12-21');
   await mkdir(dir, { recursive: true }); await writeFile(path.join(dir, 'propositions.md'), 'L1 …\n\n[fin de propositions.md]\n');

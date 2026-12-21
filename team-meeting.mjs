@@ -154,29 +154,51 @@ export async function prepareQualityFolder(qualityDir, readDirs) {
   return qualityDir;
 }
 
+// Une réunion commencée va au bout : AIOS la reprend si le terminal du pilote a été fermé en route,
+// et une réunion de plus de deux jours est abandonnée (le pilote et la salle sont libérés).
+export const MEETING_STALE_DAYS = 2;
+export function meetingStale(date, now = Date.now()) {
+  if (typeof date !== 'string' || !DATE.test(date)) return false;
+  return now - Date.parse(`${date}T00:00:00`) > (MEETING_STALE_DAYS + 1) * 86400000;
+}
+const RESUME = 'Reprise : la réunion a été interrompue (terminal fermé). Relis ce qui est déjà écrit dans ce dossier de réunion, complète-le sans recommencer ce qui est fait, et va jusqu’au bout de cette étape sans t’arrêter en route. ';
+
 // Ce qu'une étape de la réunion lance, et où. Partagé par l'application de bureau et l'app Claude.
-// step : 'open' (premier temps du pilote), 'quality' (Responsable qualité), 'apply' (second temps).
-export async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], running = () => false, now = Date.now() }) {
+// step : 'open' (premier temps du pilote, ou sa reprise), 'quality' (Responsable qualité), 'apply'
+// (second temps), 'abandon' (réunion close sans suite). running(dossier) rend la session ouverte
+// dans ce dossier, s'il y en a une : une session de réunion reçoit la suite directement (send) ; une
+// autre session fait attendre la réunion.
+export async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], running = () => null, now = Date.now() }) {
   if (!pilot?.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
-  if (!meetingVersionOk(pilot.version)) throw Error(`La réunion d'équipe demande le gabarit 0.${MEETING_MINOR}.0 chez ${pilot.name}. Mettez-le à jour d'abord.`);
   const s = normalizeMeeting(settings);
+  if (step === 'abandon') return { abandon: true, patch: { date: null } };
+  if (!meetingVersionOk(pilot.version)) throw Error(`La réunion d'équipe demande le gabarit 0.${MEETING_MINOR}.0 chez ${pilot.name}. Mettez-le à jour d'abord.`);
+  const into = (dir, mode) => {
+    const session = running(dir);
+    if (!session) return null;
+    if (session.mode === mode) return session;
+    throw Error('Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.');
+  };
   if (step === 'open') {
-    if (running(pilot.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.');
-    const date = localDate(now);
-    return { target: pilot, mode: 'meeting', prompt: meetingProposalsPrompt(pilot, date, now), patch: { last: new Date(now).toISOString(), date } };
+    const state = s.date && !meetingStale(s.date, now) ? await readMeeting(pilot, qualityDir, s) : null;
+    const resume = state?.stage === 'proposals';
+    const session = into(pilot.path, 'meeting');
+    const date = resume ? s.date : localDate(now);
+    const prompt = meetingProposalsPrompt(pilot, date, now);
+    return { target: pilot, mode: 'meeting', send: session, prompt: resume ? prompt.replace('] ', `] ${RESUME}`) : prompt, patch: resume ? null : { last: new Date(now).toISOString(), date } };
   }
   if (!s.date) throw Error('Aucune réunion en cours pour ce pilote.');
   const state = await readMeeting(pilot, qualityDir, s), paths = meetingPaths(pilot, qualityDir, s.date);
   if (step === 'quality') {
     if (state.stage !== 'review') throw Error(state.stage === 'proposals' ? 'Les propositions du pilote ne sont pas encore prêtes.' : 'Le verdict est déjà rendu.');
-    if (running(qualityDir)) throw Error('Le Responsable qualité est déjà au travail.');
+    const session = into(qualityDir, 'quality');
     await prepareQualityFolder(qualityDir, [pilot.path, ...members.map(m => m.path)]);
-    return { target: { path: qualityDir, name: 'Responsable qualité', quality: true }, mode: 'quality', prompt: qualityPrompt(pilot, s.date, paths, members, now), patch: null };
+    return { target: { path: qualityDir, name: 'Responsable qualité', quality: true }, mode: 'quality', send: session, prompt: qualityPrompt(pilot, s.date, paths, members, now), patch: null };
   }
   if (step === 'apply') {
     if (state.stage !== 'apply') throw Error(state.stage === 'done' ? 'La réunion est déjà close.' : 'Le verdict du Responsable qualité n’est pas encore rendu.');
-    if (running(pilot.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.');
-    return { target: pilot, mode: 'meeting', prompt: meetingApplyPrompt(pilot, s.date, paths.verdict, now), patch: null };
+    const session = into(pilot.path, 'meeting');
+    return { target: pilot, mode: 'meeting', send: session, prompt: meetingApplyPrompt(pilot, s.date, paths.verdict, now), patch: null };
   }
   throw Error('Étape de réunion inconnue.');
 }

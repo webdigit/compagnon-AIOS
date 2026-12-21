@@ -491,22 +491,44 @@ function pilotRoundControl(pilot) {
 // La réunion d'équipe (gabarit 0.53.0) : AIOS la lance une fois par semaine, en trois temps lus sur les
 // fichiers (propositions du pilote, verdict du Responsable qualité, résumé). L'opérateur n'a rien à décider.
 let startingMeeting = false;
-const meetingAttempts = new Set();
 const MEETING_CHOICES = [[7, '1 fois par semaine'], [14, 'toutes les 2 semaines']];
 const MEETING_STAGES = { idle: 'Pas de réunion en cours.', proposals: 'Réunion en cours : le pilote prépare ses propositions.', review: 'Réunion en cours : le Responsable qualité challenge les propositions.', apply: 'Réunion en cours : le pilote applique le verdict et écrit le résumé.', done: 'Dernière réunion close : le résumé est prêt.' };
 const meetingDue = (m, now = Date.now()) => !!m?.enabled && (!m.last || now - Date.parse(m.last) >= m.days * 86400000);
-const meetingReady = pilot => versionAtLeast(pilot.version, 53) && teamMembers(pilot).length > 0;
-const meetingNext = m => m?.stage === 'review' ? 'quality' : m?.stage === 'apply' ? 'apply' : null;
+// Une réunion ne s'ouvre que si le pilote et au moins un membre ont le gabarit 0.53 : sans « Retour
+// d'expérience » dans les rapports, le pilote n'a rien à proposer.
+const meetingReady = pilot => versionAtLeast(pilot.version, 53) && teamMembers(pilot).some(m => versionAtLeast(m.version, 53));
+const meetingNext = m => m?.stage === 'proposals' ? 'open' : m?.stage === 'review' ? 'quality' : m?.stage === 'apply' ? 'apply' : null;
+const MEETING_ACTIVE = ['proposals', 'review', 'apply'];
+const MEETING_PAUSED = 'Réunion interrompue (terminal fermé) : AIOS la reprend où elle en était d’ici quelques minutes.';
+// Une réunion commencée va au bout. Si le terminal de l'étape en cours est fermé (mise à jour,
+// redémarrage…), AIOS relance l'étape quelques minutes plus tard ; une session de réunion encore
+// ouverte reçoit la suite directement. Après 3 tentatives sur la même étape, ou au-delà de 2 jours,
+// la réunion est abandonnée : le pilote et la salle sont libérés, la suivante viendra à son heure.
+const meetingLaunches = new Map(), MEETING_RETRY = 3 * 60000, MEETING_TRIES = 3, MEETING_STALE = 3 * 86400000;
+const qualitySession = () => (window.aiosTerminal?.runningSessions?.() || []).find(s => /[\\/]responsable-qualite$/i.test(s.directory));
+const pilotSession = pilot => (window.aiosTerminal?.runningSessions?.() || []).find(s => s.directory.toLowerCase() === pilot.path.toLowerCase());
+// Qui travaille vraiment à la réunion en ce moment : la salle n'est occupée que dans ce cas.
+function meetingBusy(pilot) {
+  const m = pilot.meeting;
+  if (!MEETING_ACTIVE.includes(m?.stage)) return false;
+  if (m.stage === 'review') return !!qualitySession();
+  return pilotSession(pilot)?.mode === 'meeting';
+}
 async function autoMeetings() {
   if (!window.aios?.teamMeeting || !activeTool() || startingMeeting) return;
-  const running = new Set((window.aiosTerminal?.runningSessions?.() || []).map(s => s.directory.toLowerCase()));
-  for (const pilot of (snapshot?.agents || []).filter(a => a.team && a.meeting && meetingReady(a))) {
-    const m = pilot.meeting, next = meetingNext(m);
-    const step = next || ((m.stage === 'idle' || m.stage === 'done') && meetingDue(m) ? 'open' : null);
-    if (!step || (step !== 'quality' && running.has(pilot.path.toLowerCase()))) continue;
-    const attempt = `${pilot.path}|${step}|${step === 'open' ? new Date().toDateString() : m.date}`;
-    if (meetingAttempts.has(attempt)) continue;
-    meetingAttempts.add(attempt);
+  for (const pilot of (snapshot?.agents || []).filter(a => a.team && a.meeting && versionAtLeast(a.version, 53))) {
+    const m = pilot.meeting, active = MEETING_ACTIVE.includes(m.stage);
+    if (active && m.date && Date.now() - Date.parse(`${m.date}T00:00:00`) > MEETING_STALE) { await startMeeting(pilot, 'abandon', true); continue; }
+    const step = active ? meetingNext(m) : (meetingDue(m) && meetingReady(pilot) ? 'open' : null);
+    if (!step) continue;
+    // Le terminal de l'étape travaille : on le laisse faire. Une autre session chez le pilote fait attendre.
+    const session = step === 'quality' ? qualitySession() : pilotSession(pilot);
+    const sameStep = `${pilot.path}|${active ? m.date : 'new'}|${m.stage}`;
+    const launch = meetingLaunches.get(sameStep);
+    if (session && (session.mode !== (step === 'quality' ? 'quality' : 'meeting') || launch)) continue;
+    if (launch && Date.now() - launch.at < MEETING_RETRY) continue;
+    if (launch && launch.count >= MEETING_TRIES) { await startMeeting(pilot, 'abandon', true); continue; }
+    meetingLaunches.set(sameStep, { count: (launch?.count || 0) + 1, at: Date.now() });
     await startMeeting(pilot, step, true);
   }
 }
@@ -517,7 +539,7 @@ async function startMeeting(pilot, step, auto = false) {
     const result = await window.aios.teamMeeting(pilot.path, step);
     if (!result.ok) throw Error(result.error);
     if (!auto) await window.aiosTerminal.open(result.session);
-    pilotMessages.set(pilot.path, { error: false, text: step === 'quality' ? 'Le Responsable qualité relit les propositions dans son terminal.' : `${step === 'open' ? 'Réunion ouverte' : 'Second temps de la réunion lancé'} dans le terminal de ${pilot.name}.` });
+    pilotMessages.set(pilot.path, { error: false, text: step === 'abandon' ? 'Réunion interrompue trop longtemps : abandonnée, la suivante viendra à son heure.' : step === 'quality' ? 'Le Responsable qualité relit les propositions dans son terminal.' : `${step === 'open' ? 'Réunion ouverte' : 'Second temps de la réunion lancé'} dans le terminal de ${pilot.name}.` });
     if (companionSettings.open && !auto) companionSettings.close();
   } catch (e) { pilotMessages.set(pilot.path, { error: true, text: e.message }); }
   finally { startingMeeting = false; if (companionSettings.open) renderCompanionPilot(); }
@@ -543,10 +565,13 @@ function meetingControl(pilot) {
   select.value = String(m.days || 7); select.addEventListener('change', () => saveMeeting(pilot, { days: Number(select.value) }));
   label.append(input, el('span', 'Automatique,'));
   const line = el('div', undefined, 'delegation-actions'); line.append(label, select); box.append(line);
-  box.append(el('p', `${MEETING_STAGES[m.stage] || MEETING_STAGES.idle}${m.last ? ` Dernière ouverture : ${new Date(m.last).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}.` : ''}`, 'muted'));
+  const paused = MEETING_ACTIVE.includes(m.stage) && !meetingBusy(pilot);
+  box.append(el('p', `${paused ? MEETING_PAUSED : MEETING_STAGES[m.stage] || MEETING_STAGES.idle}${m.last ? ` Dernière ouverture : ${new Date(m.last).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}.` : ''}`, 'muted'));
   const next = meetingNext(m);
-  const now = button(next ? 'Relancer cette étape' : m.stage === 'proposals' ? 'Relancer la réunion' : 'Réunion maintenant', () => startMeeting(pilot, next || 'open')); now.type = 'button'; now.id = 'teamMeetingNow';
-  now.disabled = startingMeeting || !window.aios?.teamMeeting || !activeTool() || !teamMembers(pilot).length;
+  // Pendant que l'étape travaille, le bouton montre son terminal au lieu de la relancer par-dessus.
+  const working = !paused && next ? (m.stage === 'review' ? qualitySession() : pilotSession(pilot)) : null;
+  const now = working ? button('Voir la réunion', () => { window.aiosTerminal.open(working); if (companionSettings.open) companionSettings.close(); }) : button(next ? 'Reprendre la réunion' : 'Réunion maintenant', () => startMeeting(pilot, next || 'open')); now.type = 'button'; now.id = 'teamMeetingNow';
+  now.disabled = !working && (startingMeeting || !window.aios?.teamMeeting || !activeTool() || !teamMembers(pilot).length);
   box.append(now);
   return box;
 }
@@ -1315,7 +1340,6 @@ function renderOffice() {
   if (officeFocus === QUALITY_FOCUS) renderQualitySide(side); else renderOfficeSide(side, all, pilot);
 }
 const QUALITY_FOCUS = ':responsable-qualite';
-const MEETING_ACTIVE = ['proposals', 'review', 'apply'];
 // Celui qui mène la réunion : un pilote d'équipe en 0.53, la réunion en cours d'abord, sinon le
 // dernier résumé ou les pratiques en vigueur.
 function meetingHost() {
@@ -1325,7 +1349,9 @@ function meetingHost() {
 function officeMeeting(all, pilot) {
   const host = meetingHost();
   if (!host) return null;
-  const m = host.meeting, active = MEETING_ACTIVE.includes(m.stage);
+  // La salle n'est occupée que pendant que la réunion travaille vraiment (terminal de l'étape ouvert) :
+  // une réunion interrompue rend chacun à sa place en attendant sa reprise.
+  const m = host.meeting, active = meetingBusy(host);
   if (active) {
     const members = new Set(teamMembers(host).map(a => a.path));
     for (const a of all) if ((members.has(a.key) || a.key === host.path) && a.state === 'rest') { a.state = 'meet'; a.detail = 'En réunion d’équipe'; }
@@ -1336,7 +1362,7 @@ function renderQualitySide(side) {
   side.replaceChildren();
   const host = meetingHost();
   const head = el('div', undefined, 'office-side-head');
-  head.append(el('h2', 'Responsable qualité'), el('span', host && MEETING_ACTIVE.includes(host.meeting.stage) ? 'En réunion' : 'À sa place', 'office-side-state meet'));
+  head.append(el('h2', 'Responsable qualité'), el('span', host && meetingBusy(host) ? 'En réunion' : 'À sa place', 'office-side-state meet'));
   side.append(head, el('p', 'Il challenge chaque leçon que le pilote propose à la réunion d’équipe : un cas réel, utile à plusieurs, vérifiable, sans doublon, et pas plus de vingt pratiques. Tu n’as rien à décider.', 'muted'));
   if (!host) { side.append(el('p', 'Aucun pilote d’équipe au gabarit 0.53.0 pour l’instant.', 'muted')); return; }
   const m = host.meeting, box = el('section', undefined, 'office-side-meeting');

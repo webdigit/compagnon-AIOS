@@ -17,7 +17,7 @@ import { createDoctorCare } from '../../doctor-care.mjs';
 import { previewDecision, acceptDecision } from '../../decision-receipts.mjs';
 import { setPilotMaintenance } from '../../pilot-maintenance.mjs';
 import { decisionMessage } from '../../decision-delivery.mjs';
-import { createTransmissions, createTerminalEngine } from '../../transmissions.mjs';
+import { createTransmissions, createTerminalEngine, bracketedPaste } from '../../transmissions.mjs';
 import { prepareHealthRepair } from '../../health-repair.mjs';
 import { prepareMistakeProposal } from '../../mistake-proposal.mjs';
 import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
@@ -94,9 +94,12 @@ export async function createBackend({ copyText }) {
       return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
         const pilot = typeof directory === 'string' && knownAgents.get(meetingKey(directory));
         if (!pilot) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
-        const plan = await meetingLaunch({ step, pilot, settings: teamMeetings[meetingKey(pilot.path)], qualityDir, members: teamOf(pilot), running: dir => !!terminals.findRunning(dir) });
+        const plan = await meetingLaunch({ step, pilot, settings: teamMeetings[meetingKey(pilot.path)], qualityDir, members: teamOf(pilot), running: dir => terminals.findRunning(dir) });
         if (plan.patch) teamMeetings = await saveTeamMeeting(configFile, pilot.path, plan.patch, roots);
         pending = null;
+        if (plan.abandon) return { ok: true, abandoned: true };
+        // La session de réunion est encore ouverte : la suite y est écrite, comme une réponse.
+        if (plan.send) { terminals.write(plan.send.id, bracketedPaste(plan.prompt)); return { ok: true, session: plan.send, sent: true }; }
         return { ok: true, session: await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider()) };
       });
     } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }

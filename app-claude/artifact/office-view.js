@@ -436,9 +436,14 @@
     // côté plateau avec sa porte, puis la table et les chaises, coupées en tranches.
     const BLUE = '#9db4d8', M0 = CARE_END[1];
     wallY(out, M0, 16, MEET_END[0], 'rgba(157,180,216,.05)', BLUE);
-    // Le tableau, d'un seul tenant, sur la cloison côté salon : tout ce qui est dans la salle passe devant,
-    // le salon reste derrière.
-    out.push({ svg: panelGx(16.03, 16.2, 19.25, 40, 104, '#e9edf1', 'stroke="#9db4d8" stroke-width="2"') + textOn(p(16.05, 19.05, 90), 'BONNES PRATIQUES', 9, '#2e3846', 'office-title', -0.447) + textOn(p(16.05, 19.05, 72), '', 8, '#334052', 'office-bp1', -0.447) + textOn(p(16.05, 19.05, 56), '', 8, '#334052', 'office-bp2', -0.447), z: depth(16, 16.2) });
+    // Le tableau est collé sur la vitre : celui qui longe la cloison côté salon passe toujours derrière,
+    // ce qui est dans la salle passe devant. Coupé en tranches comme la vitre (chaque tranche montre sa part
+    // du même dessin), chacune un peu plus en avant que la vitre pour couvrir toute la largeur d'un compagnon.
+    const board = panelGx(16.03, 16.2, 19.25, 40, 104, '#e9edf1', 'stroke="#9db4d8" stroke-width="2"') + textOn(p(16.05, 19.05, 90), 'BONNES PRATIQUES', 9, '#2e3846', 'office-title', -0.447) + textOn(p(16.05, 19.05, 72), '', 8, '#334052', 'office-bp1', -0.447) + textOn(p(16.05, 19.05, 56), '', 8, '#334052', 'office-bp2', -0.447);
+    for (const [a, b, k, n] of tranches(16.2, 19.25, 0.3)) {
+      const a0 = k ? a : a - 0.1, b0 = k === n - 1 ? b + 0.1 : b + 0.003, id = `office-board-${k}`;
+      out.push({ svg: `<clipPath id="${id}"><polygon points="${pts([p(16, a0, 0), p(16, b0, 0), p(16, b0, 130), p(16, a0, 130)])}"/></clipPath><g clip-path="url(#${id})">${board}</g>`, z: depth(16, a + 1.2) });
+    }
     wallX(out, 16, M0, MEET_DOOR[0], 'rgba(157,180,216,.05)', BLUE, (a, b) => b >= MEET_DOOR[0] - 1e-6 ? lintel(16, MEET_DOOR[0], MEET_DOOR[1], BLUE) : '');
     wallX(out, 16, MEET_DOOR[1], MEET_END[1], 'rgba(157,180,216,.05)', BLUE);
     const chair = ([x, y], back) => box(x - 0.26, y - 0.26, x + 0.26, y + 0.26, 16, '#3d4a5c', '#2e3846', '#354150') + (back === 'y0' ? box(x - 0.26, y - 0.26, x + 0.26, y - 0.16, 40, '#46546a', '#334052', '#3b4859', 16) : back === 'y1' ? box(x - 0.26, y + 0.16, x + 0.26, y + 0.26, 40, '#46546a', '#334052', '#3b4859', 16) : back === 'x1' ? box(x + 0.16, y - 0.26, x + 0.26, y + 0.26, 40, '#46546a', '#334052', '#3b4859', 16) : box(x - 0.26, y - 0.26, x - 0.16, y + 0.26, 40, '#46546a', '#334052', '#3b4859', 16));
@@ -689,7 +694,9 @@
       }
       return inside;
     };
-    const visitor = scene.visitor = seat('dec', scene.seats, scene.visitor);
+    // Le pilote est en salle de réunion : personne n'entre dans son bureau vide, tout le monde attend
+    // en salle d'attente.
+    const visitor = scene.visitor = model.meeting?.pilotIn ? (seat('dec', scene.seats, ''), '') : seat('dec', scene.seats, scene.visitor);
     const patient = scene.patient = seat('sick', scene.sickSeats, scene.patient);
     // Salle de réunion : chacun garde sa chaise le temps de la réunion. Celui qui la mène (s'il n'est pas
     // déjà au bureau du pilote) prend le bout de table, face au Responsable qualité.

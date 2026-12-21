@@ -101,7 +101,7 @@ async function createWindow() {
     });
   }
   const { decisionMessage } = await import('../decision-delivery.mjs');
-  const { createTransmissions, createTerminalEngine } = await import('../transmissions.mjs');
+  const { createTransmissions, createTerminalEngine, bracketedPaste } = await import('../transmissions.mjs');
   // Single entry point for every message handed to an agent (see transmissions.mjs). The engine choice,
   // the "session already open" check and the opening lock live there.
   const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor });
@@ -308,9 +308,12 @@ async function createWindow() {
     try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
       const pilot = typeof directory === 'string' && knownAgents.get(meetingKey(directory));
       if (!pilot) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
-      const plan = await meetingLaunch({ step, pilot, settings: teamMeetings[meetingKey(pilot.path)], qualityDir, members: teamOf(pilot), running: dir => !!terminals.findRunning(dir) });
+      const plan = await meetingLaunch({ step, pilot, settings: teamMeetings[meetingKey(pilot.path)], qualityDir, members: teamOf(pilot), running: dir => terminals.findRunning(dir) });
       if (plan.patch) teamMeetings = await saveTeamMeeting(configFile, pilot.path, plan.patch, roots);
       pending = null;
+      if (plan.abandon) return { ok: true, abandoned: true };
+      // La session de réunion est encore ouverte : la suite y est écrite, comme une réponse.
+      if (plan.send) { terminals.write(plan.send.id, bracketedPaste(plan.prompt)); return { ok: true, session: plan.send, sent: true }; }
       const session = await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider());
       return { ok: true, session };
     }); } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }

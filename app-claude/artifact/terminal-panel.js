@@ -268,6 +268,6 @@
     for (const s of sessions.values()) if (s.directory === directory && s.name !== name) { s.name = name; changed = true; }
     if (changed) refresh();
   }
-  const runningSessions = () => [...sessions.values()].filter(s => s.running).map(s => ({ id: s.id, directory: s.directory, provider: s.provider, toolName: s.toolName }));
+  const runningSessions = () => [...sessions.values()].filter(s => s.running).map(s => ({ id: s.id, directory: s.directory, provider: s.provider, toolName: s.toolName, mode: s.mode }));
   window.aiosTerminal = Object.freeze({ open, prepareDecision, prepareReply, setDecisions, renameAgent, runningSessions, activeSession: () => active ? { id: active } : null });
 })();
