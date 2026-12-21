@@ -9,6 +9,7 @@ import { isRealDirectory } from './directory-entries.mjs';
 import { buildHealthReport } from './health.mjs';
 import { attachMissionExchanges } from './missions-exchange.mjs';
 import { parseDelegations, delegationProgress } from './delegations.mjs';
+import { versionLine, gradeLines } from './fields.mjs';
 import { readPilotReceipts, pilotState } from './pilot-maintenance.mjs';
 
 export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md', 'repliques.md'];
@@ -31,9 +32,10 @@ export function tables(text) {
   return result;
 }
 
+// Depuis la 0.54.0 : « Version courante : x.y.z » en début de ligne. Avant : la ligne d'un tableau, lue en repli.
 export function parseVersion(text = '') {
   const row = tables(text).find(r => r.cells[0]?.toLowerCase() === 'version courante');
-  const value = row?.cells[1] || '';
+  const value = clean(versionLine(text) ?? row?.cells[1] ?? '');
   return value.match(/^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?=\s|$)/)?.[1] || null;
 }
 
@@ -81,12 +83,14 @@ export function parse(memory) {
     if (decision.decisionKey) decision.decisionKey = fingerprint(JSON.stringify([decision.decisionKey, match[0]]));
     items.push({ kind: status === 'ouverte' ? 'Erreur ouverte' : 'Prévention à prouver', title: clean(match[1]), detail: status === 'ouverte' ? 'Incident déclaré ouvert. Consulter le contexte avant intervention.' : 'Incident corrigé ; la prévention reste à prouver sur un cas comparable.', date: '', file: 'mistakes.md', line: row.line, sourceId: row.values['#'], ...decision });
   }
-  const gradeRows = tables(memory['capabilities.md'] || '').filter(r => /Grades actuels/i.test(r.section));
+  // Depuis la 0.54.0, une ligne « Compétence : … · Grade : … » par compétence ; le tableau d'avant est lu en repli.
+  const gradeFiches = gradeLines(memory['capabilities.md'] || '');
+  const gradeRows = gradeFiches.length ? gradeFiches : tables(memory['capabilities.md'] || '').filter(r => /Grades actuels/i.test(r.section));
   const grades = gradeRows.map(r => r.values);
   const competencies = gradeRows.flatMap(({ values: row, line }) => {
     const name = row['Compétence'];
     if (!name || /<.*>/.test(name)) return [];
-    const match = (row.Grade || '').toLowerCase().match(/^(stagiaire|junior|m[eé]dior|senior|expert|non évaluée)\b/);
+    const match = clean(row.Grade || '').toLowerCase().match(/^(stagiaire|junior|m[eé]dior|senior|expert|non évaluée)\b/);
     return [{ name, grade: match ? match[1].replace('médior', 'medior') : null, since: row['Depuis le'] || '', decidedBy: row['Accordé par'] || '', description: competencyDescription(memory, name, row, line) }];
   });
   const members = tables(memory['equipe.md'] || '').filter(row => /^Les membres$/i.test(row.section) && row.values.Membre && !/<.*>/.test(row.values.Membre)).map(row => ({ name: row.values.Membre, project: row.values.Projet || '', report: row.values.Rapport || '', decisions: (row.values['Décisions'] || '').replace(/[*`]/g, '').trim().toLowerCase(), address: (row.values["Ce qu'il m'adresse"] || '').replace(/[`]/g, '').trim(), line: row.line }));
