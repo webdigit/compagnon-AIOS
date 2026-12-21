@@ -568,8 +568,10 @@ function meetingControl(pilot) {
   const paused = MEETING_ACTIVE.includes(m.stage) && !meetingBusy(pilot);
   box.append(el('p', `${paused ? MEETING_PAUSED : MEETING_STAGES[m.stage] || MEETING_STAGES.idle}${m.last ? ` Dernière ouverture : ${new Date(m.last).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}.` : ''}`, 'muted'));
   const next = meetingNext(m);
-  const now = button(next ? 'Reprendre la réunion' : 'Réunion maintenant', () => startMeeting(pilot, next || 'open')); now.type = 'button'; now.id = 'teamMeetingNow';
-  now.disabled = startingMeeting || !window.aios?.teamMeeting || !activeTool() || !teamMembers(pilot).length;
+  // Pendant que l'étape travaille, le bouton montre son terminal au lieu de la relancer par-dessus.
+  const working = !paused && next ? (m.stage === 'review' ? qualitySession() : pilotSession(pilot)) : null;
+  const now = working ? button('Voir la réunion', () => { window.aiosTerminal.open(working); if (companionSettings.open) companionSettings.close(); }) : button(next ? 'Reprendre la réunion' : 'Réunion maintenant', () => startMeeting(pilot, next || 'open')); now.type = 'button'; now.id = 'teamMeetingNow';
+  now.disabled = !working && (startingMeeting || !window.aios?.teamMeeting || !activeTool() || !teamMembers(pilot).length);
   box.append(now);
   return box;
 }

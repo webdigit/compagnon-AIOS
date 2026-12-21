@@ -606,6 +606,7 @@ window.AIOS_EN = {
 "Recopiez le code": "Type the code",
 "Recopiez le nom du dossier : {0}": "Type the folder name: {0}",
 "Reprendre la réunion": "Resume the meeting",
+"Voir la réunion": "See the meeting",
 "Réunion interrompue (terminal fermé) : AIOS la reprend où elle en était d’ici quelques minutes.": "Meeting interrupted (terminal closed): AIOS will resume it where it left off within a few minutes.",
 "Réunion interrompue trop longtemps : abandonnée, la suivante viendra à son heure.": "Meeting interrupted for too long: abandoned, the next one will come on schedule.",
 "Relation de pilotage : {0}. Une déclaration d’un seul côté n’établit pas une contradiction.": "Piloting relation: {0}. A declaration on one side only does not make a contradiction.",
