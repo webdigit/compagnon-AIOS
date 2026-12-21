@@ -460,16 +460,18 @@
   const DOCTOR_QUIPS = ['Personne ? Je relis mes ordonnances.', 'Rien à signaler. C’est suspect.', 'Je soigne les fichiers, pas les rhumes.', 'Qui a oublié son marqueur de fin ?', 'Un point chaud ? Je prends sa température.', 'Doublon détecté… ah non, mon reflet.', 'Mon stéthoscope entend ronfler les fichiers.', 'Une mémoire saine dans un dossier sain.', 'Salle vide. Je vais en profiter pour dormir.', 'Grade stagiaire, pronostic excellent.'];
   // En tournée dans la salle de travail : il passe près de quelques bureaux et lâche un mot au passage.
   const DOCTOR_ROUNDS = ['Je passe juste prendre les constantes.', 'Pas de fièvre dans ces fichiers ?', 'Pensez à cligner des yeux, même les agents.', 'Belle tenue de journal, bravo.', 'Une pause de temps en temps, docteur dixit.', 'Cette mémoire a l’air en pleine forme.', 'Rien de cassé ici ? Parfait.', 'Respirez… voilà, on committe.'];
-  // Une tournée : deux ou trois bureaux, ceux où l'on travaille d'abord, puis retour à la salle de soins.
+  // Une tournée : il va voir deux ou trois compagnons présents sur le Plateau, au travail à leur bureau
+  // ou libres au salon, jamais un bureau vide. Personne vers qui aller : il reste dans sa salle de soins.
   function doctorTour(model) {
-    const n = Math.min(scene.count, model.agents.length), idx = [...Array(n).keys()].sort(() => Math.random() - 0.5);
-    idx.sort((a, b) => (model.agents[b].state === 'work') - (model.agents[a].state === 'work'));
+    const stops = [];
+    model.agents.forEach((a, i) => {
+      if (scene.walking.has(a.key)) return;
+      if ((a.state === 'work' && i < scene.count) || a.state === 'rest') stops.push({ key: a.key });
+    });
+    if (!stops.length) return null;
+    stops.sort(() => Math.random() - 0.5);
     const tour = [];
-    for (const i of idx.slice(0, 2 + Math.floor(Math.random() * 2))) {
-      const [gx, gy] = deskOf(i);
-      tour.push([gx + 2.6, gy + 1.5]);
-      if (Math.random() < 0.75) tour.push('quip');
-    }
+    for (const q of stops.slice(0, 2 + Math.floor(Math.random() * 2))) { tour.push(q); if (Math.random() < 0.75) tour.push('quip'); }
     tour.push(DOCTOR);
     return tour;
   }
@@ -883,12 +885,19 @@
         scene.docTalk = DOCTOR_ROUNDS.filter(q => q !== scene.docLast)[Math.floor(Math.random() * (DOCTOR_ROUNDS.length - 1))];
         scene.docLast = scene.docTalk;
         scene.timers.push(setTimeout(() => { scene.docTalk = ''; draw(scene.model); }, 4200));
-      } else scene.docSpot = stop;
+      } else if (Array.isArray(stop)) scene.docSpot = stop;
+      else {
+        // Le compagnon a pu changer de place ou d'état entre-temps : il le rejoint là où il est maintenant.
+        const i = model.agents.findIndex(x => x.key === stop.key), a = model.agents[i];
+        const at = a?.state === 'rest' ? scene.figures.get(a.key)?.el._goal : a?.state === 'work' && i < scene.count ? deskOf(i) : null;
+        if (at) scene.docSpot = a.state === 'work' ? [at[0] + 2.6, at[1] + 1.5] : [at[0] + 0.8, at[1] + 0.6];
+        else if (scene.docTour[0] === 'quip') scene.docTour.shift();
+      }
       draw(model);
       return;
     }
     if (docFree && Math.random() < 0.3) {
-      if (scene.count > 0 && Math.random() < 0.3) scene.docTour = doctorTour(model);
+      if (Math.random() < 0.3 && (scene.docTour = doctorTour(model))) { /* en route */ }
       else if (Math.random() < 0.5) {
         const others = DOCTOR_SPOTS.filter(q => q !== (scene.docSpot || DOCTOR_SPOTS[0]));
         scene.docSpot = others[Math.floor(Math.random() * others.length)];
