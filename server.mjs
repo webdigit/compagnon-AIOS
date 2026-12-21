@@ -33,6 +33,8 @@ const server = http.createServer(async (req, res) => {
     }
     const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/terminal-panel.js': ['terminal-panel.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/vendor/xterm.js': ['vendor/xterm.js', 'text/javascript'], '/vendor/addon-fit.js': ['vendor/addon-fit.js', 'text/javascript'], '/vendor/xterm.css': ['vendor/xterm.css', 'text/css'] };
     assets['/theme.js'] = ['theme.js', 'text/javascript'];
+    assets['/i18n-en.js'] = ['i18n-en.js', 'text/javascript'];
+    assets['/i18n.js'] = ['i18n.js', 'text/javascript'];
     assets['/office-view.js'] = ['office-view.js', 'text/javascript'];
     const asset = assets[req.url];
     if (!asset) { res.writeHead(404).end(); return; }

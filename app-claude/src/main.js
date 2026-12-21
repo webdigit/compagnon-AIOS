@@ -78,7 +78,7 @@ async function boot(desktop) {
   window.aios = Object.freeze({ ...api, chooseDirectory: () => chooseDirectory(desktop, host) });
   gate.hidden = true;
   // Interface d'AIOS inchangée, dans l'ordre de public/index.html.
-  for (const src of ['./theme.js', './vendor/xterm.js', './vendor/addon-fit.js', './terminal-panel.js', './office-view.js', './app.js']) await loadScript(src);
+  for (const src of ['./theme.js', './i18n-en.js', './i18n.js', './vendor/xterm.js', './vendor/addon-fit.js', './terminal-panel.js', './office-view.js', './app.js']) await loadScript(src);
   checkAiosRelease(AIOS_VERSION).catch(() => {});
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { loadConfig, saveConfig, normalizeRoots, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, agentDisplayKey } from './config.mjs';
+import { loadConfig, saveConfig, normalizeRoots, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, agentDisplayKey } from './config.mjs';
 
 test('nom du compagnon : persistance, affichage, restauration et fichiers de l’agent intacts', async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-name-')), agent = path.join(temp, 'Triage Email Siftbox'), config = path.join(temp, 'config.json');
@@ -83,4 +83,15 @@ test('configuration : échec de validation sans écraser les réglages existants
   assert.equal(await readFile(config, 'utf8'), before);
   await saveConfig(config, [temp]);
   assert.equal(JSON.parse(await readFile(config, 'utf8')).other, 'conservé');
+});
+
+test('langue : français par défaut, anglais persisté, valeur inconnue refusée', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-language-'));
+  const file = path.join(temp, 'config.local.json');
+  assert.equal((await loadConfig(file, [temp])).language, 'fr');
+  await saveLanguage(file, 'en', [temp]);
+  assert.equal((await loadConfig(file, [])).language, 'en');
+  assert.deepEqual((await loadConfig(file, [])).roots, [temp]);
+  await assert.rejects(saveLanguage(file, 'de'));
+  assert.equal((await loadConfig(file, [])).language, 'en');
 });

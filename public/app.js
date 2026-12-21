@@ -456,7 +456,7 @@ function pilotRoundControl(pilot) {
   select.value = String(r.hours); select.addEventListener('change', () => savePilotRound(pilot, { hours: Number(select.value) }));
   label.append(input, el('span', 'Automatique à l’ouverture d’AIOS,'));
   const line = el('div', undefined, 'delegation-actions'); line.append(label, select); box.append(line);
-  box.append(el('p', r.last ? `Dernière tournée : ${new Date(r.last).toLocaleString('fr-FR')}.` : 'Aucune tournée encore.', 'muted'));
+  box.append(el('p', r.last ? `Dernière tournée : ${new Date(r.last).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}.` : 'Aucune tournée encore.', 'muted'));
   if (!pilotHasAccord(pilot)) box.append(el('p', 'Elle ne part toute seule que si au moins un membre lui a été confié (cases ci-dessus).', 'muted'));
   const now = button('Tournée maintenant', () => startPilotRound(pilot)); now.type = 'button'; now.id = 'pilotRoundNow';
   now.disabled = startingRound || !window.aios?.startPilotRound || !activeTool();
@@ -518,7 +518,7 @@ function meetingControl(pilot) {
   select.value = String(m.days || 7); select.addEventListener('change', () => saveMeeting(pilot, { days: Number(select.value) }));
   label.append(input, el('span', 'Automatique,'));
   const line = el('div', undefined, 'delegation-actions'); line.append(label, select); box.append(line);
-  box.append(el('p', `${MEETING_STAGES[m.stage] || MEETING_STAGES.idle}${m.last ? ` Dernière ouverture : ${new Date(m.last).toLocaleString('fr-FR')}.` : ''}`, 'muted'));
+  box.append(el('p', `${MEETING_STAGES[m.stage] || MEETING_STAGES.idle}${m.last ? ` Dernière ouverture : ${new Date(m.last).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}.` : ''}`, 'muted'));
   const next = meetingNext(m);
   const now = button(next ? 'Relancer cette étape' : m.stage === 'proposals' ? 'Relancer la réunion' : 'Réunion maintenant', () => startMeeting(pilot, next || 'open')); now.type = 'button'; now.id = 'teamMeetingNow';
   now.disabled = startingMeeting || !window.aios?.teamMeeting || !activeTool() || !teamMembers(pilot).length;
@@ -833,7 +833,7 @@ function source(agent, file, line) {
 function fileButtons(agent, parent) {
   for (const [file, info] of Object.entries(agent.metadata)) {
     const b = button('', () => source(agent, file), 'file-row');
-    b.append(el('span', '▤', 'file-icon'), el('span', file), el('small', new Date(info.modified).toLocaleDateString('fr-FR')), el('span', '↗')); parent.append(b);
+    b.append(el('span', '▤', 'file-icon'), el('span', file), el('small', new Date(info.modified).toLocaleDateString(window.aiosI18n?.locale || 'fr-FR')), el('span', '↗')); parent.append(b);
   }
 }
 function renderInspector(agent) {
@@ -869,7 +869,21 @@ function renderSettings() {
     }, 'theme-choice');
     choice.dataset.theme = value; choice.setAttribute('aria-pressed', String(window.aiosTheme.current() === value)); choices.append(choice);
   }
-  appearance.append(choices, feedback); panel.prepend(appearance);
+  appearance.append(choices, feedback);
+  // Langue : FR par défaut, EN au choix. La fenêtre se recharge pour l'appliquer partout.
+  const langs = el('div', undefined, 'theme-choices'); langs.setAttribute('role', 'group'); langs.setAttribute('aria-label', 'Langue de l’application');
+  const langFeedback = el('p', '', 'theme-message'); langFeedback.setAttribute('role', 'status');
+  for (const [value, label] of [['fr', 'Français'], ['en', 'English']]) {
+    const choice = button(label, async () => {
+      if (window.aiosI18n?.lang === value) return;
+      langs.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      try { await window.aiosI18n.set(value); }
+      catch (e) { langFeedback.textContent = `Enregistrement impossible : ${e.message}`; langs.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
+    }, 'theme-choice');
+    choice.id = `language-${value}`; choice.dataset.language = value; choice.setAttribute('aria-pressed', String((window.aiosI18n?.lang || 'fr') === value)); langs.append(choice);
+  }
+  appearance.append(el('h2', 'Langue'), el('p', 'La langue de l’interface. AIOS se recharge pour l’appliquer. Les fichiers des compagnons et ce qui part dans le terminal restent en français.', 'muted'), langs, langFeedback);
+  panel.prepend(appearance);
   const toolsSection = el('section', undefined, 'appearance');
   toolsSection.append(el('h2', 'Outil IA par défaut'), el('p', 'Seuls les CLI détectés, exécutables et pris en charge sont proposés. La connexion au compte et les droits du projet se vérifient dans la session. Actualiser relance la détection.', 'muted'));
   const toolChoice = el('select'); toolChoice.setAttribute('aria-label', 'Outil IA par défaut');
@@ -1048,7 +1062,7 @@ function renderDoctorCare(parent, agent) {
   history.append(el('p', 'Les contrôles passés et les réparations demandées pour ce compagnon, pour suivre son évolution. Rien à faire ici.', 'muted'));
   for (const event of [...care.events].reverse().slice(0, 20)) {
     const detail = el('details', undefined, 'doctor-event');
-    detail.append(el('summary', `${new Date(event.at).toLocaleString('fr-FR')} · ${event.title}`));
+    detail.append(el('summary', `${new Date(event.at).toLocaleString(window.aiosI18n?.locale || 'fr-FR')} · ${event.title}`));
     if (event.note) detail.append(el('p', event.note));
     if (event.message) detail.append(el('pre', event.message, 'health-evidence'));
     if (event.finding) detail.append(el('p', `${event.finding.title} · ${event.finding.file} · ${event.finding.detail}`));
@@ -1091,7 +1105,7 @@ function renderHealth() {
     el('p', toFix ? 'Ouvrez le compagnon concerné ci-dessous et suivez la ligne « Que faire » de chaque problème.' : toLook ? 'Ce ne sont pas des erreurs. Chaque point dit ci-dessous s’il y a quelque chose à faire.' : `Les fichiers de mémoire ${results.length > 1 ? 'des compagnons sont complets et bien formés' : 'de ce compagnon sont complets et bien formés'}.`));
   panel.append(verdict);
   const about = el('details', undefined, 'health-about');
-  about.append(el('summary', 'À quoi sert le Docteur ?'), el('p', 'Il vérifie que les fichiers de mémoire de chaque compagnon sont présents et complets (rien de coupé, pas de point en double, une recommandation pour chaque décision). Il ne modifie jamais rien lui-même : pour réparer, il prépare une demande que l’agent exécute dans le terminal, après votre accord.'), el('p', `Dernier contrôle : ${new Date(report.checkedAt).toLocaleString('fr-FR')}. ${report.scope}`, 'muted'));
+  about.append(el('summary', 'À quoi sert le Docteur ?'), el('p', 'Il vérifie que les fichiers de mémoire de chaque compagnon sont présents et complets (rien de coupé, pas de point en double, une recommandation pour chaque décision). Il ne modifie jamais rien lui-même : pour réparer, il prépare une demande que l’agent exécute dans le terminal, après votre accord.'), el('p', `Dernier contrôle : ${new Date(report.checkedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}. ${report.scope}`, 'muted'));
   panel.append(about);
   if (snapshot.doctorError) panel.append(el('p', snapshot.doctorError, 'warning'));
   if (snapshot.warnings.length) panel.append(el('p', 'Le bilan ne couvre pas les emplacements qui n’ont pas pu être parcourus :', 'warning'), el('pre', snapshot.warnings.join('\n')));
@@ -1124,7 +1138,7 @@ function renderHealth() {
       card.append(button(agent.texts[finding.file] !== undefined ? 'Consulter la source ↗' : 'Voir le constat ↗', () => {
         if (agent.texts[finding.file] !== undefined) { source(agent, finding.file, finding.line); return; }
         sourceRecommendation.replaceChildren(); $('sourceTitle').textContent = finding.title;
-        $('sourcePath').textContent = `${nativePath(agent.path, 'ai-memory/' + finding.file)} · contrôle du ${new Date(report.checkedAt).toLocaleString('fr-FR')}`;
+        $('sourcePath').textContent = `${nativePath(agent.path, 'ai-memory/' + finding.file)} · contrôle du ${new Date(report.checkedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}`;
         $('sourceText').textContent = `${finding.detail}\n\nExtrait observé (limité à 280 caractères ; ce n’est pas le fichier complet) :\n${finding.evidence || 'Aucun extrait disponible.'}`; $('source').showModal();
       }, 'skills-source'));
       if ((finding.severity === 'confirmed' || finding.rule === 'RECOMMENDATION_MISSING') && window.aios?.previewHealthRepair) card.append(button(finding.rule === 'RECOMMENDATION_MISSING' ? 'Demander sa recommandation à l’agent' : 'Proposer un correctif avec l’IA', () => reviewHealthRepair(agent, finding), 'health-repair'));
@@ -1387,7 +1401,7 @@ function itemActions(item) {
     actions.append(recommendation, button(`Source : ${item.file} · point ${item.sourceId || 'non renseigné'} · ligne ${item.line}`, () => source(item.agent, item.file, item.line), 'skills-source recommendation-source'));
     if (item.agreementScope) actions.append(el('p', `Précision complémentaire : ${item.agreementScope}`, 'muted'));
     if (item.acceptance) {
-      actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString('fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
+      actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
       actions.append(button('Voir l’accord enregistré', () => {
         sourceRecommendation.replaceChildren();
         $('sourceTitle').textContent = 'Accord enregistré'; $('sourcePath').textContent = nativePath(item.agent.path, 'ai-memory/' + item.acceptance.receiptFile);
@@ -1583,7 +1597,7 @@ async function load(forceRelease = false) {
       for (const k of [...new Set(snapshot.agents.flatMap(a => a.items.map(i => i.kind)))].sort()) $('kind').append(new Option(k, k));
       $('kind').value = old; kind = $('kind').value; render();
     }
-    $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString('fr-FR')} · toutes les 15 s`;
+    $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString(window.aiosI18n?.locale || 'fr-FR')} · toutes les 15 s`;
     if (!roundsChecked) { roundsChecked = true; setTimeout(autoPilotRounds, 0); }
     setTimeout(autoMeetings, 3000);
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }

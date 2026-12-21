@@ -13,7 +13,7 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 
 async function createWindow() {
   const { discover, parseVersion } = await import('../lib.mjs');
-  const { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting } = await import('../config.mjs');
+  const { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting } = await import('../config.mjs');
   const { meetingLaunch, readMeeting } = await import('../team-meeting.mjs');
   const { createToolDetector } = await import('../cli-tools.mjs');
   const checkTools = smoke ? async () => [{ id: 'claude', name: 'Claude CLI', supported: true, available: true, detected: true, version: 'Test' }, { id: 'codex', name: 'Codex CLI', supported: true, available: true, detected: true, version: 'Test' }] : createToolDetector();
@@ -35,7 +35,7 @@ async function createWindow() {
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
   }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; if (mode === 'mistake') lastMistakePrompt = prompt; if (mode === 'create') lastCreatePrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
-  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds, teamMeetings } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
+  let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds, teamMeetings } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
@@ -50,6 +50,14 @@ async function createWindow() {
       preferredTool = await savePreferredTool(configFile, tool, roots);
       return { ok: true, preferredTool };
     } catch (e) { return { ok: false, error: e.message }; }
+    finally { saving = false; }
+  });
+  ipcMain.handle('aios:save-language', async (event, next) => {
+    checkSender(event);
+    if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
+    saving = true;
+    try { language = await saveLanguage(configFile, next, roots); return { ok: true, language }; }
+    catch (e) { return { ok: false, error: e.message }; }
     finally { saving = false; }
   });
   ipcMain.handle('aios:save-theme', async (event, next) => {
@@ -241,7 +249,7 @@ async function createWindow() {
   ipcMain.handle('aios:choose-directory', async event => {
     checkSender(event);
     if (smoke) return [smokeDirectory];
-    const result = await dialog.showOpenDialog(window, { title: 'Choisir un répertoire à parcourir', properties: ['openDirectory', 'multiSelections'], buttonLabel: 'Choisir' });
+    const result = await dialog.showOpenDialog(window, { title: language === 'en' ? 'Choose a folder to scan' : 'Choisir un répertoire à parcourir', properties: ['openDirectory', 'multiSelections'], buttonLabel: language === 'en' ? 'Choose' : 'Choisir' });
     return result.canceled ? [] : result.filePaths;
   });
   ipcMain.handle('aios:create-companion', async (event, selectedRoot, folderName, displayName) => {
@@ -339,7 +347,7 @@ async function createWindow() {
   window = new BrowserWindow({
     title: 'Compagnon AIOS', width: 1320, height: 900,
     minWidth: 760, minHeight: 560, backgroundColor: theme === 'light' ? '#f3f5f1' : '#15181d', show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: [`--aios-theme=${theme}`], contextIsolation: true, nodeIntegration: false, sandbox: true }
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: [`--aios-theme=${theme}`, `--aios-language=${language}`], contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   window.once('ready-to-show', () => { if (!smoke) window.show(); });
   window.setMenuBarVisibility(false);
@@ -349,7 +357,7 @@ async function createWindow() {
     event.preventDefault();
     if (confirmingClose) return;
     confirmingClose = true;
-    dialog.showMessageBox(window, { type: 'question', title: 'Sessions en cours', message: 'Quitter AIOS et arrêter les sessions de terminal en cours ?', buttons: ['Rester dans AIOS', 'Arrêter les sessions et quitter'], defaultId: 0, cancelId: 0 }).then(({ response }) => {
+    dialog.showMessageBox(window, language === 'en' ? { type: 'question', title: 'Sessions in progress', message: 'Quit AIOS and stop the terminal sessions in progress?', buttons: ['Stay in AIOS', 'Stop the sessions and quit'], defaultId: 0, cancelId: 0 } : { type: 'question', title: 'Sessions en cours', message: 'Quitter AIOS et arrêter les sessions de terminal en cours ?', buttons: ['Rester dans AIOS', 'Arrêter les sessions et quitter'], defaultId: 0, cancelId: 0 }).then(({ response }) => {
       confirmingClose = false;
       if (response === 1) { closing = true; terminals.dispose(); window.close(); }
     }).catch(() => { confirmingClose = false; });
