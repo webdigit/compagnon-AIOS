@@ -5910,10 +5910,10 @@ async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], 
   const s = normalizeMeeting(settings);
   if (step === "abandon") return { abandon: true, patch: { date: null } };
   if (!meetingVersionOk(pilot.version)) throw Error(`La réunion d'équipe demande le gabarit 0.${MEETING_MINOR}.0 chez ${pilot.name}. Mettez-le à jour d'abord.`);
-  const into = (dir, mode) => {
+  const into = (dir, mode, any = false) => {
     const session = running(dir);
     if (!session) return null;
-    if (session.mode === mode) return session;
+    if (any || session.mode === mode) return session;
     throw Error("Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.");
   };
   if (step === "open") {
@@ -5934,7 +5934,7 @@ async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], 
   }
   if (step === "apply") {
     if (state.stage !== "apply") throw Error(state.stage === "done" ? "La réunion est déjà close." : "Le verdict du Responsable qualité n’est pas encore rendu.");
-    const session = into(pilot.path, "meeting");
+    const session = into(pilot.path, "meeting", true);
     return { target: pilot, mode: "meeting", send: session, prompt: meetingApplyPrompt(pilot, s.date, paths.verdict, now), patch: null };
   }
   throw Error("Étape de réunion inconnue.");

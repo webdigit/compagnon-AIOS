@@ -525,7 +525,8 @@ async function autoMeetings() {
     const session = step === 'quality' ? qualitySession() : pilotSession(pilot);
     const sameStep = `${pilot.path}|${active ? m.date : 'new'}|${m.stage}`;
     const launch = meetingLaunches.get(sameStep);
-    if (session && (session.mode !== (step === 'quality' ? 'quality' : 'meeting') || launch)) continue;
+    // Le second temps part tout de suite, même dans une session que tu as ouverte toi-même chez le pilote.
+    if (session && (launch || (step !== 'apply' && session.mode !== (step === 'quality' ? 'quality' : 'meeting')))) continue;
     if (launch && Date.now() - launch.at < MEETING_RETRY) continue;
     if (launch && launch.count >= MEETING_TRIES) { await startMeeting(pilot, 'abandon', true); continue; }
     meetingLaunches.set(sameStep, { count: (launch?.count || 0) + 1, at: Date.now() });
@@ -1353,12 +1354,13 @@ function officeMeeting(all, pilot) {
   if (!host) return null;
   // La salle n'est occupée que pendant que la réunion travaille vraiment (terminal de l'étape ouvert) :
   // une réunion interrompue rend chacun à sa place en attendant sa reprise.
-  const m = host.meeting, active = meetingBusy(host);
+  // Le verdict rendu, chacun retourne à ses occupations : le pilote finit le second temps à son bureau.
+  const m = host.meeting, active = m.stage !== 'apply' && meetingBusy(host);
   if (active) {
     const members = new Set(teamMembers(host).map(a => a.path));
     for (const a of all) if ((members.has(a.key) || a.key === host.path) && a.state === 'rest') { a.state = 'meet'; a.detail = 'En réunion d’équipe'; }
   }
-  return { active, stage: m.stage, host: active && host.path !== pilot?.key ? host.path : '', pilotIn: active && host.path === pilot?.key, practices: m.practices || [] };
+  return { active, talking: meetingBusy(host), stage: m.stage, host: active && host.path !== pilot?.key ? host.path : '', pilotIn: active && host.path === pilot?.key, practices: m.practices || [] };
 }
 function renderQualitySide(side) {
   side.replaceChildren();

@@ -78,6 +78,8 @@ test('la réunion avance en trois temps, sans rien écrire chez le pilote', asyn
   assert.equal((await readMeeting(pilot, qualityDir, settings)).stage, 'apply');
   const apply = await meetingLaunch({ step: 'apply', pilot, settings, qualityDir, now });
   assert.match(apply.prompt, /Second temps/);
+  // Le second temps part aussi dans une session ouverte à la main chez le pilote.
+  assert.equal((await meetingLaunch({ step: 'apply', pilot, settings, qualityDir, running: () => ({ id: 's3', mode: 'session' }), now })).send.id, 's3');
   await writeFile(path.join(dir, 'resume.md'), '**Entrent** : BP05.\n[fin de resume.md]\n');
   const done = await readMeeting(pilot, qualityDir, settings);
   assert.equal(done.stage, 'done'); assert.equal(done.summary, 'Entrent : BP05.');

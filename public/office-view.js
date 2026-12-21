@@ -756,7 +756,7 @@
     else { go(scene.pilot, '', ...(model.meeting?.pilotIn ? MEET_HEAD : [13.6, 0.95])); scene.pilot.classList.remove('office-mourning'); }
     // Le Responsable qualité ne quitte pas sa chaise ; il parle seulement pendant une réunion.
     if (!scene.quality._at) setAt(scene.quality, ...QUALITY);
-    const says = model.meeting?.active ? QUALITY_SAYS[model.meeting.stage] || '' : scene.qualityQuip || '';
+    const says = model.meeting?.talking ? QUALITY_SAYS[model.meeting.stage] || '' : scene.qualityQuip || '';
     scene.qualityTalk.textContent = says; scene.qualityTalk.hidden = !says || !!mourning;
     scene.quality.style.zIndex = says && !mourning ? 900 : zAt(...QUALITY);
     // Le Docteur : à son poste dès qu'il a un patient, sinon il se promène, fait parfois sa tournée des
@@ -889,7 +889,7 @@
     const resting = model.agents.filter(a => a.state === 'rest' && !scene.walking.has(a.key) && !(scene.players || []).includes(a.key) && !(scene.gamers || []).includes(a.key));
     const docFree = !model.agents.some(x => x.state === 'sick') && !scene.moving.has(scene.doctor) && !scene.docTalk;
     // Le Responsable qualité, quand aucune réunion n'est en cours, glisse parfois une phrase.
-    if (!model.meeting?.active && !scene.qualityQuip && Math.random() < 0.12) {
+    if (!model.meeting?.talking && !scene.qualityQuip && Math.random() < 0.12) {
       scene.qualityQuip = QUALITY_QUIPS.filter(q => q !== scene.qualityLast)[Math.floor(Math.random() * (QUALITY_QUIPS.length - 1))];
       scene.qualityLast = scene.qualityQuip;
       scene.timers.push(setTimeout(() => { scene.qualityQuip = ''; draw(scene.model); }, 4800));
