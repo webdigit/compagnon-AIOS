@@ -538,7 +538,9 @@ async function startMeeting(pilot, step, auto = false) {
   try {
     const result = await window.aios.teamMeeting(pilot.path, step);
     if (!result.ok) throw Error(result.error);
-    if (!auto) await window.aiosTerminal.open(result.session);
+    // Lancée seule ou non, la session de réunion a son onglet dans le terminal : on peut la suivre
+    // et répondre si le CLI pose une question (dossier à approuver, par exemple).
+    if (result.session) await window.aiosTerminal.open(result.session, { background: auto });
     pilotMessages.set(pilot.path, { error: false, text: step === 'abandon' ? 'Réunion interrompue trop longtemps : abandonnée, la suivante viendra à son heure.' : step === 'quality' ? 'Le Responsable qualité relit les propositions dans son terminal.' : `${step === 'open' ? 'Réunion ouverte' : 'Second temps de la réunion lancé'} dans le terminal de ${pilot.name}.` });
     if (companionSettings.open && !auto) companionSettings.close();
   } catch (e) { pilotMessages.set(pilot.path, { error: true, text: e.message }); }
@@ -1371,7 +1373,10 @@ function renderQualitySide(side) {
   const practices = m.practices || [];
   box.append(el('h3', practices.length ? `Bonnes pratiques en vigueur (${practices.length})` : 'Pas encore de bonne pratique'));
   if (practices.length) { const list = el('ul'); for (const x of practices) list.append(el('li', `${x.id} · ${x.text} · ${x.status}${x.where ? ` · ${x.where}` : ''}`)); box.append(list); }
-  side.append(box, button(`Ouvrir la fiche de ${host.name} (réglages de la réunion sous ⚙)`, () => go('desktop', host.path), 'office-side-open'));
+  side.append(box);
+  const session = qualitySession() || (meetingBusy(host) ? pilotSession(host) : null);
+  if (session) side.append(button(m.stage === 'review' ? 'Voir le terminal du Responsable qualité' : `Voir le terminal de réunion de ${host.name}`, () => window.aiosTerminal.open(session), 'office-side-open'));
+  side.append(button(`Ouvrir la fiche de ${host.name} (réglages de la réunion sous ⚙)`, () => go('desktop', host.path), 'office-side-open'));
 }
 const acceptAllMessages = new Map();
 let acceptAllArmed = '', acceptingAll = false;

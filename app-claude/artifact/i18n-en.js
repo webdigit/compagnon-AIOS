@@ -607,6 +607,8 @@ window.AIOS_EN = {
 "Recopiez le nom du dossier : {0}": "Type the folder name: {0}",
 "Reprendre la réunion": "Resume the meeting",
 "Voir la réunion": "See the meeting",
+"Voir le terminal du Responsable qualité": "See the Quality manager's terminal",
+"Voir le terminal de réunion de {0}": "See {0}'s meeting terminal",
 "Passer en mode sombre": "Switch to dark mode",
 "Passer en mode clair": "Switch to light mode",
 "Réunion interrompue (terminal fermé) : AIOS la reprend où elle en était d’ici quelques minutes.": "Meeting interrupted (terminal closed): AIOS will resume it where it left off within a few minutes.",
