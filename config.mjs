@@ -2,6 +2,7 @@ import { readFile, mkdir, writeFile, rename, unlink, stat } from 'node:fs/promis
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { normalizeRound } from './pilot-round.mjs';
+import { normalizeMeeting } from './team-meeting.mjs';
 
 export function agentDisplayKey(directory) {
   if (typeof directory !== 'string' || !path.isAbsolute(directory) || directory.includes('\0')) throw Error('Chemin de compagnon invalide.');
@@ -48,13 +49,26 @@ export async function loadConfig(file, defaults) {
   try { config = JSON.parse(await readFile(file, 'utf8')); }
   catch (e) { if (e.code !== 'ENOENT') throw e; config = {}; }
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw Error('Configuration AIOS invalide.');
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark', agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds) };
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark', agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings) };
 }
 function pilotRounds(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const out = {};
   for (const [key, round] of Object.entries(value)) { try { out[agentDisplayKey(key)] = normalizeRound(round); } catch { /* clé illisible : ignorée */ } }
   return out;
+}
+function teamMeetings(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key, meeting] of Object.entries(value)) { try { out[agentDisplayKey(key)] = normalizeMeeting(meeting); } catch { /* clé illisible : ignorée */ } }
+  return out;
+}
+// Réglage, date et dernière réunion d'équipe d'un pilote, dans la configuration d'AIOS (gabarit 0.53.0).
+export async function saveTeamMeeting(file, directory, patch, defaults = []) {
+  const key = agentDisplayKey(directory), current = await loadConfig(file, defaults);
+  const meetings = { ...current.teamMeetings, [key]: normalizeMeeting({ ...current.teamMeetings[key], ...patch }) };
+  await writeConfiguration(file, { ...current, teamMeetings: meetings });
+  return meetings;
 }
 // Réglage et dernière tournée d'un pilote, rangés dans la configuration d'AIOS, jamais chez l'agent.
 export async function savePilotRound(file, directory, patch, defaults = []) {

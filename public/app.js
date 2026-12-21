@@ -311,6 +311,7 @@ const versionAtLeast = (version, minor) => { const m = /^0\.(\d+)\./.exec(versio
 const nativePath = (base, relative) => { const sep = base.includes('\\') ? '\\' : '/'; return base + sep + relative.split('/').join(sep); };
 const PILOT_ACCORDS = {
   maintenance: { state: 'pilotMaintenance', minor: 48, toggle: p => `${p} peut décider de sa maintenance`, granted: (p, who) => `C’est fait : ${p} décide de la maintenance de ${who}. Chacun l’inscrit à sa prochaine session.`, withdrawn: who => `C’est fait : tu reprends la maintenance de ${who}. Elle vaut dès leur prochaine session.`, count: (p, n, total) => `${p} décide de la maintenance de ${n} membre${n > 1 ? 's' : ''} sur ${total}` },
+  practices: { state: 'pilotPractices', minor: 53, toggle: p => `Suit les bonnes pratiques de l’équipe de ${p}`, granted: (p, who) => `C’est fait : ${who} suivra les bonnes pratiques admises à la réunion de ${p}. Chacun l’inscrit à sa prochaine session.`, withdrawn: who => `C’est fait : ${who} ne suit plus les bonnes pratiques communes.`, count: (p, n, total) => `${n} membre${n > 1 ? 's' : ''} sur ${total} sui${n > 1 ? 'vent' : 't'} les bonnes pratiques de ${p}` },
   update: { state: 'pilotUpdate', minor: 49, toggle: p => `${p} peut le mettre à jour du gabarit`, granted: (p, who) => `C’est fait : ${p} pourra mettre ${who} à jour à chaque nouvelle version. Chacun l’inscrit à sa prochaine session.`, withdrawn: who => `C’est fait : tu reprends les mises à jour de ${who}.`, count: (p, n, total) => `${p} met à jour ${n} membre${n > 1 ? 's' : ''} sur ${total}` }
 };
 function pilotTeam(agent) {
@@ -362,7 +363,7 @@ function pilotMemberControl(agent, rerender) {
     box.append(label);
     if (!versionAtLeast(agent.version, accord.minor)) late.push(accord.minor);
   }
-  if (late.length) box.append(el('p', `Il faudra que ce compagnon passe au gabarit 0.${Math.max(...late)}.0 pour appliquer ${late.length > 1 ? 'les deux cases' : 'la seconde case'}.`, 'muted'));
+  if (late.length) box.append(el('p', `Il faudra que ce compagnon passe au gabarit 0.${Math.max(...late)}.0 pour appliquer ${late.length > 1 ? `${late.length} de ces cases` : 'une de ces cases'}.`, 'muted'));
   if (channelClosed(team.member)) box.append(el('p', `Le canal de décision n’est pas ouvert dans equipe.md de ${team.pilot.name} : l’agent ne pourra pas l’appliquer.`, 'warning'), channelButton(team.pilot, [team.member], 'Ouvrir le canal', agent.path, rerender));
   const message = pilotMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); box.append(note); }
@@ -376,7 +377,8 @@ function renderCompanionPilot() {
   if (!own && !member) return;
   companionPilot.append(el('h3', 'Le pilote et ses membres'),
     el('p', 'Maintenance : le pilote tranche, à la place de l’agent, ce qui reste de sa maintenance (ce qui sort d’un fichier trop lourd, un doublon qui diffère, les règles qui ne mûrissent pas). Il archive, il ne supprime jamais. Jamais un grade, ni sa propre maintenance.', 'muted'),
-    el('p', 'Mise à jour : à chaque nouvelle version du gabarit, le pilote demande à l’agent de migrer, et l’agent le fait seul. Il archive d’abord ce qu’il remplace, et ce qui attend ton accord t’attend toujours. Tout se défait d’un mot.', 'muted'));
+    el('p', 'Mise à jour : à chaque nouvelle version du gabarit, le pilote demande à l’agent de migrer, et l’agent le fait seul. Il archive d’abord ce qu’il remplace, et ce qui attend ton accord t’attend toujours. Tout se défait d’un mot.', 'muted'),
+    el('p', 'Bonnes pratiques : l’agent applique les pratiques communes adoptées à la réunion d’équipe, après le contrôle du Responsable qualité. Elles cèdent toujours devant ses règles et tes décisions. Une case, une fois : rien d’autre à valider ensuite.', 'muted'));
   if (member) companionPilot.append(member);
   if (own) {
     const members = own.members.filter(m => m.status === 'resolved' && m.targetPath).map(m => snapshot.agents.find(a => samePath(a.path, m.targetPath))).filter(Boolean);
@@ -392,8 +394,8 @@ function renderCompanionPilot() {
       const row = el('div', undefined, 'pilot-maintenance');
       row.append(el('p', `${accord.count(agent.name, granted.length, members.length)}${granted.length ? ` : ${granted.map(m => m.name).join(', ')}` : ''}.`));
       const actions = el('div', undefined, 'delegation-actions');
-      const all = button('Pour toute l’équipe', () => setPilot(agent, members.filter(m => !pilotGranted(m, agent.path, kind)), 'granted', renderCompanionPilot, kind, agent.path)); all.type = 'button'; all.id = kind === 'maintenance' ? 'pilotGrantAll' : 'pilotUpdateGrantAll';
-      const none = button('Tout reprendre', () => setPilot(agent, granted, 'withdrawn', renderCompanionPilot, kind, agent.path)); none.type = 'button'; none.id = kind === 'maintenance' ? 'pilotWithdrawAll' : 'pilotUpdateWithdrawAll';
+      const all = button('Pour toute l’équipe', () => setPilot(agent, members.filter(m => !pilotGranted(m, agent.path, kind)), 'granted', renderCompanionPilot, kind, agent.path)); all.type = 'button'; all.id = { maintenance: 'pilotGrantAll', update: 'pilotUpdateGrantAll', practices: 'pilotPracticesGrantAll' }[kind];
+      const none = button('Tout reprendre', () => setPilot(agent, granted, 'withdrawn', renderCompanionPilot, kind, agent.path)); none.type = 'button'; none.id = { maintenance: 'pilotWithdrawAll', update: 'pilotUpdateWithdrawAll', practices: 'pilotPracticesWithdrawAll' }[kind];
       all.disabled = settingPilot || !window.aios?.setPilotMaintenance || granted.length === members.length;
       none.disabled = settingPilot || !window.aios?.setPilotMaintenance || !granted.length;
       actions.append(all, none); row.append(actions);
@@ -403,7 +405,7 @@ function renderCompanionPilot() {
       }
       companionPilot.append(row);
     }
-    companionPilot.append(pilotRoundControl(agent));
+    companionPilot.append(pilotRoundControl(agent), meetingControl(agent));
     const message = pilotMessages.get(agent.path);
     if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionPilot.append(note); }
   }
@@ -458,6 +460,68 @@ function pilotRoundControl(pilot) {
   if (!pilotHasAccord(pilot)) box.append(el('p', 'Elle ne part toute seule que si au moins un membre lui a été confié (cases ci-dessus).', 'muted'));
   const now = button('Tournée maintenant', () => startPilotRound(pilot)); now.type = 'button'; now.id = 'pilotRoundNow';
   now.disabled = startingRound || !window.aios?.startPilotRound || !activeTool();
+  box.append(now);
+  return box;
+}
+// La réunion d'équipe (gabarit 0.53.0) : AIOS la lance une fois par semaine, en trois temps lus sur les
+// fichiers (propositions du pilote, verdict du Responsable qualité, résumé). L'opérateur n'a rien à décider.
+let startingMeeting = false;
+const meetingAttempts = new Set();
+const MEETING_CHOICES = [[7, '1 fois par semaine'], [14, 'toutes les 2 semaines']];
+const MEETING_STAGES = { idle: 'Pas de réunion en cours.', proposals: 'Réunion en cours : le pilote prépare ses propositions.', review: 'Réunion en cours : le Responsable qualité challenge les propositions.', apply: 'Réunion en cours : le pilote applique le verdict et écrit le résumé.', done: 'Dernière réunion close : le résumé est prêt.' };
+const meetingDue = (m, now = Date.now()) => !!m?.enabled && (!m.last || now - Date.parse(m.last) >= m.days * 86400000);
+const meetingReady = pilot => versionAtLeast(pilot.version, 53) && teamMembers(pilot).length > 0;
+const meetingNext = m => m?.stage === 'review' ? 'quality' : m?.stage === 'apply' ? 'apply' : null;
+async function autoMeetings() {
+  if (!window.aios?.teamMeeting || !activeTool() || startingMeeting) return;
+  const running = new Set((window.aiosTerminal?.runningSessions?.() || []).map(s => s.directory.toLowerCase()));
+  for (const pilot of (snapshot?.agents || []).filter(a => a.team && a.meeting && meetingReady(a))) {
+    const m = pilot.meeting, next = meetingNext(m);
+    const step = next || ((m.stage === 'idle' || m.stage === 'done') && meetingDue(m) ? 'open' : null);
+    if (!step || (step !== 'quality' && running.has(pilot.path.toLowerCase()))) continue;
+    const attempt = `${pilot.path}|${step}|${step === 'open' ? new Date().toDateString() : m.date}`;
+    if (meetingAttempts.has(attempt)) continue;
+    meetingAttempts.add(attempt);
+    await startMeeting(pilot, step, true);
+  }
+}
+async function startMeeting(pilot, step, auto = false) {
+  if (startingMeeting) return;
+  startingMeeting = true; pilotMessages.delete(pilot.path); if (companionSettings.open) renderCompanionPilot();
+  try {
+    const result = await window.aios.teamMeeting(pilot.path, step);
+    if (!result.ok) throw Error(result.error);
+    if (!auto) await window.aiosTerminal.open(result.session);
+    pilotMessages.set(pilot.path, { error: false, text: step === 'quality' ? 'Le Responsable qualité relit les propositions dans son terminal.' : `${step === 'open' ? 'Réunion ouverte' : 'Second temps de la réunion lancé'} dans le terminal de ${pilot.name}.` });
+    if (companionSettings.open && !auto) companionSettings.close();
+  } catch (e) { pilotMessages.set(pilot.path, { error: true, text: e.message }); }
+  finally { startingMeeting = false; if (companionSettings.open) renderCompanionPilot(); }
+}
+async function saveMeeting(pilot, patch) {
+  try {
+    const result = await window.aios.saveTeamMeeting(pilot.path, patch);
+    if (!result.ok) throw Error(result.error);
+    pilot.meeting = { ...pilot.meeting, ...patch };
+  } catch (e) { pilotMessages.set(pilot.path, { error: true, text: e.message }); }
+  renderCompanionPilot();
+}
+function meetingControl(pilot) {
+  const m = pilot.meeting || { enabled: true, days: 7, last: null, stage: 'idle' };
+  const box = el('div', undefined, 'pilot-maintenance'); box.id = 'teamMeeting';
+  box.append(el('p', `Réunion d’équipe de ${pilot.name} : chacun dit ce qui a marché et ce qui a bloqué, ${pilot.name} en tire des bonnes pratiques, et le Responsable qualité les challenge avant de les adopter. Tu ne reçois qu’un résumé à lire, rien à décider.`));
+  if (!versionAtLeast(pilot.version, 53)) { box.append(el('p', `Il faudra que ${pilot.name} passe au gabarit 0.53.0.`, 'muted')); return box; }
+  const label = el('label', undefined, 'pilot-toggle'), input = el('input'); input.type = 'checkbox'; input.checked = m.enabled !== false; input.id = 'teamMeetingEnabled';
+  input.disabled = !window.aios?.saveTeamMeeting;
+  input.addEventListener('change', () => saveMeeting(pilot, { enabled: input.checked }));
+  const select = el('select'); select.id = 'teamMeetingDays'; select.disabled = !window.aios?.saveTeamMeeting;
+  for (const [days, text] of MEETING_CHOICES) select.append(new Option(text, String(days)));
+  select.value = String(m.days || 7); select.addEventListener('change', () => saveMeeting(pilot, { days: Number(select.value) }));
+  label.append(input, el('span', 'Automatique,'));
+  const line = el('div', undefined, 'delegation-actions'); line.append(label, select); box.append(line);
+  box.append(el('p', `${MEETING_STAGES[m.stage] || MEETING_STAGES.idle}${m.last ? ` Dernière ouverture : ${new Date(m.last).toLocaleString('fr-FR')}.` : ''}`, 'muted'));
+  const next = meetingNext(m);
+  const now = button(next ? 'Relancer cette étape' : m.stage === 'proposals' ? 'Relancer la réunion' : 'Réunion maintenant', () => startMeeting(pilot, next || 'open')); now.type = 'button'; now.id = 'teamMeetingNow';
+  now.disabled = startingMeeting || !window.aios?.teamMeeting || !activeTool() || !teamMembers(pilot).length;
   box.append(now);
   return box;
 }
@@ -1190,8 +1254,11 @@ function renderOffice() {
   // Le pilote est le compagnon qui pilote le plus d'agents d'après paire.md.
   const pilotGroup = (snapshot.missions?.groups || []).filter(g => all.some(a => a.key === g.coordinatorPath)).sort((x, y) => y.members.length - x.members.length)[0];
   const pilot = pilotGroup ? all.find(a => a.key === pilotGroup.coordinatorPath) : null;
+  // Réunion d'équipe en cours : les membres qui n'ont rien d'autre à faire (ni terminal, ni décision,
+  // ni infirmerie) passent en salle de réunion, avec celui qui la mène.
+  const meeting = officeMeeting(all, pilot);
   const agents = all.filter(a => a !== pilot);
-  if (officeFocus && !all.some(a => a.key === officeFocus)) officeFocus = '';
+  if (officeFocus && officeFocus !== QUALITY_FOCUS && !all.some(a => a.key === officeFocus)) officeFocus = '';
   if (!officeFocus) officeFocus = (all.find(a => a.state === 'sick') || all.find(a => a.state === 'dec'))?.key || '';
   window.aiosOffice.render(host, {
     agents,
@@ -1201,9 +1268,45 @@ function renderOffice() {
     onOpen: path => { officeFocus = path; renderOffice(); },
     onPilot: () => openPending('pending:decisions'),
     onDoctor: () => go('health'),
+    onQuality: () => { officeFocus = QUALITY_FOCUS; renderOffice(); },
+    qualitySelected: officeFocus === QUALITY_FOCUS,
+    meeting,
     funerals: [...departed.values()].filter(d => Date.now() - d.at < FAREWELL)
   });
-  renderOfficeSide(side, all, pilot);
+  if (officeFocus === QUALITY_FOCUS) renderQualitySide(side); else renderOfficeSide(side, all, pilot);
+}
+const QUALITY_FOCUS = ':responsable-qualite';
+const MEETING_ACTIVE = ['proposals', 'review', 'apply'];
+// Celui qui mène la réunion : un pilote d'équipe en 0.53, la réunion en cours d'abord, sinon le
+// dernier résumé ou les pratiques en vigueur.
+function meetingHost() {
+  const hosts = (snapshot.agents || []).filter(a => a.team && a.meeting && versionAtLeast(a.version, 53));
+  return hosts.find(a => MEETING_ACTIVE.includes(a.meeting.stage)) || hosts.find(a => a.meeting.summary) || hosts.find(a => a.meeting.practices?.length) || hosts[0] || null;
+}
+function officeMeeting(all, pilot) {
+  const host = meetingHost();
+  if (!host) return null;
+  const m = host.meeting, active = MEETING_ACTIVE.includes(m.stage);
+  if (active) {
+    const members = new Set(teamMembers(host).map(a => a.path));
+    for (const a of all) if ((members.has(a.key) || a.key === host.path) && a.state === 'rest') { a.state = 'meet'; a.detail = 'En réunion d’équipe'; }
+  }
+  return { active, stage: m.stage, host: active && host.path !== pilot?.key ? host.path : '', pilotIn: active && host.path === pilot?.key, practices: m.practices || [] };
+}
+function renderQualitySide(side) {
+  side.replaceChildren();
+  const host = meetingHost();
+  const head = el('div', undefined, 'office-side-head');
+  head.append(el('h2', 'Responsable qualité'), el('span', host && MEETING_ACTIVE.includes(host.meeting.stage) ? 'En réunion' : 'À sa place', 'office-side-state meet'));
+  side.append(head, el('p', 'Il challenge chaque leçon que le pilote propose à la réunion d’équipe : un cas réel, utile à plusieurs, vérifiable, sans doublon, et pas plus de vingt pratiques. Tu n’as rien à décider.', 'muted'));
+  if (!host) { side.append(el('p', 'Aucun pilote d’équipe au gabarit 0.53.0 pour l’instant.', 'muted')); return; }
+  const m = host.meeting, box = el('section', undefined, 'office-side-meeting');
+  box.append(el('h3', `Réunion de l’équipe de ${host.name}`), el('p', MEETING_STAGES[m.stage] || MEETING_STAGES.idle, 'muted'));
+  if (m.summary) { box.append(el('h3', 'Résumé à lire')); box.append(el('pre', m.summary)); }
+  const practices = m.practices || [];
+  box.append(el('h3', practices.length ? `Bonnes pratiques en vigueur (${practices.length})` : 'Pas encore de bonne pratique'));
+  if (practices.length) { const list = el('ul'); for (const x of practices) list.append(el('li', `${x.id} · ${x.text} · ${x.status}${x.where ? ` · ${x.where}` : ''}`)); box.append(list); }
+  side.append(box, button(`Ouvrir la fiche de ${host.name} (réglages de la réunion sous ⚙)`, () => go('desktop', host.path), 'office-side-open'));
 }
 const acceptAllMessages = new Map();
 let acceptAllArmed = '', acceptingAll = false;
@@ -1482,6 +1585,7 @@ async function load(forceRelease = false) {
     }
     $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString('fr-FR')} · toutes les 15 s`;
     if (!roundsChecked) { roundsChecked = true; setTimeout(autoPilotRounds, 0); }
+    setTimeout(autoMeetings, 3000);
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }
 }

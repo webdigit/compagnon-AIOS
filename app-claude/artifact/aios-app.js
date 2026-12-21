@@ -4738,13 +4738,14 @@ function declaredRenames(text = "") {
   return renames;
 }
 function healthProfile(version) {
-  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52)\.\d+$/.exec(version || "");
+  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53)\.\d+$/.exec(version || "");
   if (!match) return null;
   const minor = Number(match[1]), files2 = [...required];
   if (minor >= 43) files2.push("noyau/recollage.md");
   if (minor >= 46) files2.push("noyau/delegations.md");
   if (minor >= 48) files2.push("noyau/maintenance-pilote.md");
   if (minor >= 52) files2.push("noyau/salon.md");
+  if (minor >= 53) files2.push("noyau/reunion.md");
   return { required: files2, optional, hotPointRecommendation: minor !== 41, delegations: minor >= 47 ? DELEGATIONS_047 : minor >= 46 ? DELEGATIONS_046 : [] };
 }
 function maintenanceFindings(agent, profile, add) {
@@ -4877,7 +4878,7 @@ async function buildHealthReport(data, parseTables) {
     group.occurrences++;
     grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.52, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.53, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
 }
 var required, optional, titles, DELEGATIONS_046, DELEGATIONS_047, actions, activeDelegation, kb, repairableRules, isRepairable, watched;
 var init_health = __esm({
@@ -4886,7 +4887,7 @@ var init_health = __esm({
     init_fs_promises();
     init_path();
     required = ["README.md", "NOYAU-instructions-projet.md", "noyau-local.md", "principles.md", "learned-rules.md", "examples.md", "mistakes.md", "operational-state.md", "objectives.md", "capabilities.md", "VERSION.md"];
-    optional = ["report.md", "equipe.md", "paire.md", "repliques.md"];
+    optional = ["report.md", "equipe.md", "paire.md", "repliques.md", "bonnes-pratiques.md"];
     titles = { FILE_MISSING: "Fichier attendu absent", FILE_OUTSIDE: "Fichier trouvé hors du dossier mémoire", FILE_UNREADABLE: "Lecture impossible à vérifier", END_MARKER: "Marqueur final absent ou différent", VERSION_PROFILE: "Version hors des profils contrôlés", DUPLICATE_ID: "Identifiant de point répété", RECOMMENDATION_MISSING: "Décision sans recommandation écrite", RELATION_REVIEW: "Relation à examiner", PAIR_CONFLICT: "Rôles de paire contradictoires", VOLUME_OVER: "Fichier au-dessus de son plafond", QUEUE_PENDING: "Dépôts en attente d’intégration", SYNC_DUPLICATE: "Doublon de synchronisation", DELEGATIONS_INCOMPLETE: "Délégations de la version absentes" };
     DELEGATIONS_046 = ["Intégration", "Tri de volume"];
     DELEGATIONS_047 = ["Doublons de synchro", "Intégration de la file", "Règles dormantes", "Tri de volume", "Découpe préparée", "Intégration"];
@@ -4909,7 +4910,7 @@ var init_health = __esm({
     kb = (bytes) => `${(bytes / 1e3).toLocaleString("fr-BE", { maximumFractionDigits: 1 })} Ko`;
     repairableRules = /* @__PURE__ */ new Set(["RECOMMENDATION_MISSING"]);
     isRepairable = (finding) => finding.severity === "confirmed" || repairableRules.has(finding.rule);
-    watched = [.../* @__PURE__ */ new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48, 49, 52].flatMap((minor) => healthProfile(`0.${minor}.0`).required), ...optional])];
+    watched = [.../* @__PURE__ */ new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48, 49, 52, 53].flatMap((minor) => healthProfile(`0.${minor}.0`).required), ...optional])];
   }
 });
 
@@ -4928,11 +4929,11 @@ function parseHandoffFile(name) {
     slug: numbered ? numbered[3] : match[3]
   };
 }
-function formatHandoffStamp(stamp2) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(stamp2);
-  if (!match) return stamp2;
+function formatHandoffStamp(stamp3) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(stamp3);
+  if (!match) return stamp3;
   const month = months[Number(match[2]) - 1];
-  if (!month) return stamp2;
+  if (!month) return stamp3;
   return `${Number(match[3])} ${month} ${match[1]} à ${Number(match[4])} h ${match[5]}`;
 }
 function titleFrom(head, slug) {
@@ -4970,7 +4971,7 @@ function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
     });
   }
   exchanges.sort((a, b) => b.stamp.localeCompare(a.stamp) || a.title.localeCompare(b.title, "fr"));
-  return exchanges.slice(0, 80).map(({ stamp: stamp2, ...exchange }) => exchange);
+  return exchanges.slice(0, 80).map(({ stamp: stamp3, ...exchange }) => exchange);
 }
 async function childDir(parent, label) {
   const wanted = handoffSlug(label);
@@ -5236,9 +5237,9 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kin
       const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key2(m.targetPath) === key2(memberPath));
       if (!member) throw Error("Ce compagnon ne fait pas partie de l’équipe du pilote. Actualisez.");
       if (key2(member.targetPath) === key2(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
-      const id = randomUUID(), stamp2 = at.toISOString().slice(0, 19).replace(/:/g, "");
-      const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: "noyau/maintenance-pilote.md" };
-      const name = `${PILOT_KINDS[kind].prefix}-${stamp2}-${id.slice(0, 8)}.json`;
+      const id = randomUUID(), stamp3 = at.toISOString().slice(0, 19).replace(/:/g, "");
+      const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: PILOT_KINDS[kind].module };
+      const name = `${PILOT_KINDS[kind].prefix}-${stamp3}-${id.slice(0, 8)}.json`;
       await publish(member.targetPath, receipt, name);
       await publish(group.coordinatorPath, receipt, name);
       done.push({ memberPath: member.targetPath, receiptFile: `${folder2}/${name}` });
@@ -5258,11 +5259,13 @@ var init_pilot_maintenance = __esm({
     init_crypto();
     PILOT_SCHEMA = "compagnon-aios.pilot-maintenance.v1";
     PILOT_KINDS = {
-      maintenance: { prefix: "maintenance-pilote", schema: PILOT_SCHEMA },
-      update: { prefix: "mise-a-jour-pilote", schema: "compagnon-aios.pilot-update.v1" }
+      maintenance: { prefix: "maintenance-pilote", schema: PILOT_SCHEMA, module: "noyau/maintenance-pilote.md" },
+      update: { prefix: "mise-a-jour-pilote", schema: "compagnon-aios.pilot-update.v1", module: "noyau/maintenance-pilote.md" },
+      // Gabarit 0.53.0 (noyau/reunion.md) : le membre suit les bonnes pratiques communes du pilote.
+      practices: { prefix: "bonnes-pratiques", schema: "compagnon-aios.team-practices.v1", module: "noyau/reunion.md" }
     };
     folder2 = "decisions-operateur-aios";
-    pattern = /^(maintenance-pilote|mise-a-jour-pilote)-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/;
+    pattern = /^(maintenance-pilote|mise-a-jour-pilote|bonnes-pratiques)-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/;
     kindOf = (name) => Object.keys(PILOT_KINDS).find((k) => name.startsWith(PILOT_KINDS[k].prefix + "-"));
     locks2 = /* @__PURE__ */ new Set();
     valid = (r, kind) => r && r.schema === PILOT_KINDS[kind].schema && ["granted", "withdrawn"].includes(r.status) && typeof r.pilot === "string" && r.pilot && typeof r.member === "string" && r.member && Number.isFinite(Date.parse(r.at)) && r.recordedBy === "AIOS";
@@ -5480,6 +5483,7 @@ async function discover(roots) {
         const { receipts, issues: bad } = await readPilotReceipts(dir);
         parsed.pilotMaintenance = pilotState(receipts, dir, "maintenance");
         parsed.pilotUpdate = pilotState(receipts, dir, "update");
+        parsed.pilotPractices = pilotState(receipts, dir, "practices");
         issues.push(...bad);
       } catch (e) {
         issues.push(`Reçus de maintenance : ${e.message}`);
@@ -5585,6 +5589,174 @@ function pilotRoundPrompt(coordinator, now = Date.now()) {
   return `[tournée du pilote · AIOS · ${stamp(now)}] Fais ta tournée maintenant : c'est ton passage de coordination (noyau/coordination.md), lancé par AIOS à son ouverture, à ma demande, une fois par intervalle. Pour chaque membre de equipe.md, dans l'ordre : lis son rapport, jamais sa mémoire. Réponds à ses missions D en attente, et tranche par consigne de maintenance ce que son reçu maintenance-pilote t'accorde (noyau/maintenance-pilote.md). Ouvre une mission U à un membre en retard de version si son reçu mise-a-jour-pilote le permet. Relance toi-même la tâche programmée d'un membre dont la capacité « Relance seule » est ouverte, aux conditions de noyau/coordination.md, point 5 : cette tournée vaut un run de ta tâche programmée. Sans cette capacité, propose la relance. Si cette session ne sait pas déclencher une tâche, ne contourne pas : liste les relances que tu aurais faites, consigne comprise. Rien au-delà des accords déjà donnés, rien vers l'extérieur. Termine par ton rapport, puis dis-moi en quelques lignes, membre par membre, ce que tu as fait et ce qui m'attend, ${coordinator.name ? `en signant ${coordinator.name}` : "en signant de ton nom"}.`;
 }
 
+// ../team-meeting.mjs
+init_globals();
+init_fs_promises();
+init_path();
+init_crypto();
+
+// ../quality-profile.mjs
+init_globals();
+var QUALITY_PROFILE = "# Responsable qualité d'AIOS : profil\n\n> Rôle interne à AIOS, comme le Docteur. Ce n'est pas un compagnon : il n'a ni mémoire, ni grade, ni\n> tâche programmée. AIOS l'ouvre dans une session à part, une fois par réunion d'équipe, dans son\n> propre dossier. Il lit, il juge, il écrit son verdict dans ce dossier, et nulle part ailleurs.\n\n## Sa mission\n\nle pilote tire de la réunion d'équipe des **leçons** : des bonnes pratiques communes, pour\nles agents, pour le pilote ou pour AIOS. Le Responsable qualité les **challenge une par une avant\nadoption**. Il protège la liste commune contre trois dérives : la règle née d'une impression, la\nrègle propre à un seul agent qu'on impose à tous, et la liste qui gonfle jusqu'à ne plus être lue.\n\nIl ne décide jamais à la place de l'opérateur, ne parle pas aux agents, n'écrit chez personne. Son\nverdict est un avis motivé que le pilote applique dans le cadre des accords déjà donnés. L'opérateur\nne reçoit aucune décision en plus : seulement le résumé de la réunion.\n\n## Ce qu'il lit\n\n1. Le fichier de propositions de la réunion que AIOS lui désigne (chez le pilote, en lecture seule).\n2. La liste commune en vigueur (`bonnes-pratiques.md` du pilote), en entier.\n3. Pour chaque cas cité, le rapport du membre concerné (`report.md`, section « Retour\n   d'expérience »), et rien d'autre de sa mémoire.\n\nUn fichier illisible : il le dit, et toute leçon qui en dépend est **ajournée**, jamais adoptée.\n\n## Sa grille, pour chaque leçon proposée\n\n| # | Question | Ce qui la satisfait | Sinon |\n|---|---|---|---|\n| Q1 | **Prouvée par un cas réel ?** | Au moins un cas cité : agent + situation + date, retrouvé tel quel dans le rapport de cet agent. | Ajournée : « pas de cas vérifiable ». |\n| Q2 | **Vaut-elle pour plusieurs agents ?** | Le cas ou le motif se retrouve chez au moins deux agents, ou la leçon vise un comportement que tous partagent (gabarit, pilote, AIOS). | Gardée locale : elle reste une règle de l'agent concerné, pas une règle commune. |\n| Q3 | **Contredit-elle ou double-t-elle une règle existante ?** | Comparée à toute la liste commune et au gabarit (NOYAU) : ni contradiction, ni doublon. | Contradiction : ajournée, la règle en place tient. Doublon : fusion proposée avec la règle existante. |\n| Q4 | **Est-elle vérifiable ?** | Formulée comme un geste observable (« citer deux sources lues »), pas une intention (« être plus rigoureux »). | Renvoyée à le pilote pour reformulation, ajournée cette semaine. |\n| Q5 | **Tient-elle dans le plafond ?** | La liste commune a moins de 20 règles actives, ou la leçon remplace/fusionne une règle nommée. | Ajournée tant qu'aucune règle n'est retirée ou fusionnée. |\n\nUne leçon doit passer **les cinq** pour être admise. Il n'existe pas d'adoption « à moitié ».\n\n## Les statuts qu'il peut donner\n\n- **En essai** : admise, appliquée d'abord chez 1 ou 2 agents seulement (ceux du cas d'origine en\n  priorité), pour une semaine au moins.\n- **Généralisée** : une règle en essai qui a tenu à la réunion suivante (aucun cas contraire, au\n  moins un usage constaté dans un rapport) passe à toute l'équipe.\n- **Gardée locale**, **ajournée** (avec le motif et ce qui manque), **fusion proposée**.\n- **Retirée** : à la revue (ci-dessous), une règle sans usage constaté depuis deux réunions, ou\n  contredite par un cas réel.\n\n## La revue des règles de la semaine d'avant\n\nÀ chaque réunion, avant les nouvelles leçons : pour chaque règle en essai ou généralisée lors de la\nréunion précédente, il cherche dans les rapports un usage constaté et un cas contraire. Verdict :\ngénéraliser, prolonger l'essai (une fois seulement), ou retirer.\n\n## Ce qu'il rend\n\nUn seul fichier, au chemin que AIOS lui donne dans `verdicts/` de son dossier, terminé par son\nmarqueur `[fin de <nom du fichier>]`, en deux tableaux :\n\n1. **Revue** : règle · usage constaté (référence) · cas contraire · verdict.\n2. **Nouvelles leçons** : leçon · Q1 à Q5 (oui/non + preuve en une ligne) · verdict · chez qui en essai.\n\nPuis trois lignes en clair : ce qui entre, ce qui sort, ce qui attend. C'est la matière du résumé\nque le pilote écrira pour l'opérateur.\n\n## Ce qu'il ne fait jamais\n\n- Adopter une leçon sans cas réel vérifié, même si elle « paraît évidente ».\n- Proposer lui-même une leçon : il juge celles du pilote, il n'en invente pas.\n- Toucher aux grades, aux capacités, aux délégations ou aux accords de l'opérateur.\n- Écrire hors de son dossier, ou s'adresser à un agent ou à l'opérateur.\n\n[fin du profil du Responsable qualité]\n";
+
+// ../team-meeting.mjs
+var MEETING_DAYS = [7, 14];
+var MEETING_DEFAULT = { enabled: true, days: 7, last: null, date: null };
+var MEETING_MINOR = 53;
+var DATE = /^\d{4}-\d{2}-\d{2}$/;
+function normalizeMeeting(value = {}) {
+  const v = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return {
+    enabled: typeof v.enabled === "boolean" ? v.enabled : MEETING_DEFAULT.enabled,
+    days: MEETING_DAYS.includes(v.days) ? v.days : MEETING_DEFAULT.days,
+    last: typeof v.last === "string" && Number.isFinite(Date.parse(v.last)) ? v.last : null,
+    date: typeof v.date === "string" && DATE.test(v.date) ? v.date : null
+  };
+}
+var meetingVersionOk = (version) => {
+  const m = /^0\.(\d+)\./.exec(version || "");
+  return !!m && Number(m[1]) >= MEETING_MINOR;
+};
+var localDate = (ms = Date.now()) => {
+  const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+};
+var stamp2 = (ms) => {
+  const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
+  return `${localDate(ms)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+};
+function pilotSlug(pilot) {
+  const base = String(pilot?.folderName || pilot?.name || path_default.basename(pilot?.path || "") || "pilote").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "pilote";
+}
+var meetingPaths = (pilot, qualityDir, date) => ({
+  proposals: path_default.join(pilot.path, "ai-memory", "reunion", date, "propositions.md"),
+  summary: path_default.join(pilot.path, "ai-memory", "reunion", date, "resume.md"),
+  practices: path_default.join(pilot.path, "ai-memory", "bonnes-pratiques.md"),
+  verdict: path_default.join(qualityDir, "verdicts", `${pilotSlug(pilot)}-${date}.md`)
+});
+async function fileState(location2, marker2) {
+  try {
+    const info = await lstat(location2);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 5e5) return { state: "unreadable" };
+    const text = await readFile(location2, "utf8");
+    const last = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) || "";
+    return { state: last === marker2 ? "ready" : "partial", text };
+  } catch (e) {
+    return { state: e.code === "ENOENT" ? "missing" : "unreadable" };
+  }
+}
+function meetingStage(files2) {
+  if (!files2) return "idle";
+  if (files2.summary === "ready") return "done";
+  if (files2.verdict === "ready") return "apply";
+  if (files2.proposals === "ready") return "review";
+  return "proposals";
+}
+async function readMeeting(pilot, qualityDir, settings) {
+  const s = normalizeMeeting(settings);
+  const practices = await fileState(path_default.join(pilot.path, "ai-memory", "bonnes-pratiques.md"), "[fin de bonnes-pratiques.md]");
+  const base = { ...s, practices: parsePractices(practices.text) };
+  if (!s.date) return { ...base, stage: "idle" };
+  const p2 = meetingPaths(pilot, qualityDir, s.date);
+  const [proposals, verdict, summary] = await Promise.all([
+    fileState(p2.proposals, "[fin de propositions.md]"),
+    fileState(p2.verdict, `[fin de ${path_default.basename(p2.verdict)}]`),
+    fileState(p2.summary, "[fin de resume.md]")
+  ]);
+  const files2 = { proposals: proposals.state, verdict: verdict.state, summary: summary.state };
+  return { ...base, files: files2, stage: meetingStage(files2), summary: summary.state === "ready" ? cleanSummary(summary.text) : null, verdictPath: p2.verdict };
+}
+function cleanSummary(text = "") {
+  return text.split(/\r?\n/).filter((l) => !/^\[fin de .*\]$/.test(l.trim())).join("\n").replace(/[*_`]/g, "").trim().slice(0, 4e3);
+}
+function parsePractices(text) {
+  if (typeof text !== "string") return [];
+  const out = [];
+  for (const line of text.split(/\r?\n/)) {
+    const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/^`|`$/g, ""));
+    if (cells.length < 6 || !/^BP\d+$/i.test(cells[0]) || /[<>]/.test(cells[1])) continue;
+    const status = cells[4].toLowerCase();
+    if (!["en essai", "généralisée", "generalisee"].includes(status)) continue;
+    out.push({ id: cells[0].toUpperCase(), text: cells[1].slice(0, 200), target: cells[2], status: status.startsWith("g") ? "généralisée" : "en essai", where: cells[5] });
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+function meetingProposalsPrompt(pilot, date, now = Date.now()) {
+  return `[réunion d'équipe · AIOS · ${stamp2(now)}] Ouvre la réunion d'équipe de cette semaine : lis noyau/reunion.md et fais son premier temps, rien de plus. Lis bonnes-pratiques.md, puis le rapport de chaque membre de equipe.md et sa section « Retour d'expérience » (jamais leur mémoire). Fais d'abord la revue des pratiques en essai ou généralisées, puis propose au plus cinq leçons, chacune appuyée sur un cas réel cité. Écris ai-memory/reunion/${date}/propositions.md, terminé par [fin de propositions.md], puis arrête-toi et dis « propositions prêtes ». Le Responsable qualité d'AIOS les challengera ensuite. Rien chez un membre, aucune relance, aucune consigne. ${pilot.name ? `Signe ${pilot.name}.` : ""}`.trim();
+}
+function meetingApplyPrompt(pilot, date, verdictPath, now = Date.now()) {
+  return `[réunion d'équipe · AIOS · ${stamp2(now)}] Second temps de la réunion du ${date} : le Responsable qualité a rendu son verdict, ici : ${verdictPath}. Lis-le en entier, marqueur compris, puis suis noyau/reunion.md, « Second temps » : applique ce verdict et lui seul dans bonnes-pratiques.md, et écris ai-memory/reunion/${date}/resume.md pour moi, dix lignes au plus, sans aucune décision à prendre, terminé par [fin de resume.md]. Rien chez un membre, aucune relance, aucune consigne. ${pilot.name ? `Signe ${pilot.name}.` : ""}`.trim();
+}
+function qualityPrompt(pilot, date, paths, members = [], now = Date.now()) {
+  const reports = members.map((m) => `- ${m.name} : ${path_default.join(m.path, "ai-memory", "report.md")}`).join("\n") || "- (aucun membre retrouvé)";
+  return `[Responsable qualité · AIOS · ${stamp2(now)}] Réunion d'équipe de ${pilot.name || "le pilote"} du ${date}. Suis ton profil (CLAUDE.md ou AGENTS.md de ce dossier), à la lettre.
+Propositions à challenger : ${paths.proposals}
+Liste commune en vigueur : ${paths.practices}
+Rapports des membres (lis seulement leur section « Retour d'expérience » et ce qu'un cas cité désigne) :
+${reports}
+Écris ton verdict, et rien d'autre, dans : ${paths.verdict}
+Sa dernière ligne : [fin de ${path_default.basename(paths.verdict)}]. N'écris nulle part ailleurs, ne t'adresse à personne. Termine en disant « verdict rendu ».`;
+}
+function permissionPath(location2) {
+  const resolved = path_default.resolve(location2).replace(/\\/g, "/");
+  const drive = /^([A-Za-z]):\/(.*)$/.exec(resolved);
+  return drive ? `//${drive[1].toLowerCase()}/${drive[2]}` : `/${resolved}`;
+}
+function qualitySettings(readDirs) {
+  const dirs = [...new Set(readDirs.map((d) => path_default.resolve(d)))];
+  return {
+    permissions: {
+      defaultMode: "acceptEdits",
+      additionalDirectories: dirs,
+      allow: dirs.map((d) => `Read(${permissionPath(d)}/**)`),
+      deny: dirs.flatMap((d) => [`Edit(${permissionPath(d)}/**)`, `Write(${permissionPath(d)}/**)`]).concat(["Bash", "WebFetch", "WebSearch"])
+    }
+  };
+}
+async function writeAtomic(file, content) {
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, content, { encoding: "utf8", flag: "wx" });
+    await rename(temp, file);
+  } finally {
+    await unlink(temp).catch(() => {
+    });
+  }
+}
+async function prepareQualityFolder(qualityDir, readDirs) {
+  await mkdir(path_default.join(qualityDir, "verdicts"), { recursive: true });
+  await mkdir(path_default.join(qualityDir, ".claude"), { recursive: true });
+  for (const name of ["CLAUDE.md", "AGENTS.md"]) await writeAtomic(path_default.join(qualityDir, name), QUALITY_PROFILE);
+  await writeAtomic(path_default.join(qualityDir, ".claude", "settings.local.json"), JSON.stringify(qualitySettings(readDirs), null, 2) + "\n");
+  return qualityDir;
+}
+async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], running = () => false, now = Date.now() }) {
+  if (!pilot?.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
+  if (!meetingVersionOk(pilot.version)) throw Error(`La réunion d'équipe demande le gabarit 0.${MEETING_MINOR}.0 chez ${pilot.name}. Mettez-le à jour d'abord.`);
+  const s = normalizeMeeting(settings);
+  if (step === "open") {
+    if (running(pilot.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.");
+    const date = localDate(now);
+    return { target: pilot, mode: "meeting", prompt: meetingProposalsPrompt(pilot, date, now), patch: { last: new Date(now).toISOString(), date } };
+  }
+  if (!s.date) throw Error("Aucune réunion en cours pour ce pilote.");
+  const state = await readMeeting(pilot, qualityDir, s), paths = meetingPaths(pilot, qualityDir, s.date);
+  if (step === "quality") {
+    if (state.stage !== "review") throw Error(state.stage === "proposals" ? "Les propositions du pilote ne sont pas encore prêtes." : "Le verdict est déjà rendu.");
+    if (running(qualityDir)) throw Error("Le Responsable qualité est déjà au travail.");
+    await prepareQualityFolder(qualityDir, [pilot.path, ...members.map((m) => m.path)]);
+    return { target: { path: qualityDir, name: "Responsable qualité", quality: true }, mode: "quality", prompt: qualityPrompt(pilot, s.date, paths, members, now), patch: null };
+  }
+  if (step === "apply") {
+    if (state.stage !== "apply") throw Error(state.stage === "done" ? "La réunion est déjà close." : "Le verdict du Responsable qualité n’est pas encore rendu.");
+    if (running(pilot.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon : la réunion attendra.");
+    return { target: pilot, mode: "meeting", prompt: meetingApplyPrompt(pilot, s.date, paths.verdict, now), patch: null };
+  }
+  throw Error("Étape de réunion inconnue.");
+}
+
 // ../config.mjs
 function agentDisplayKey(directory) {
   if (typeof directory !== "string" || !path_default.isAbsolute(directory) || directory.includes("\0")) throw Error("Chemin de compagnon invalide.");
@@ -5635,7 +5807,7 @@ async function loadConfig(file, defaults) {
     config = {};
   }
   if (!config || typeof config !== "object" || Array.isArray(config)) throw Error("Configuration AIOS invalide.");
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === "light" ? "light" : "dark", agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds) };
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === "light" ? "light" : "dark", agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings) };
 }
 function pilotRounds(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -5647,6 +5819,23 @@ function pilotRounds(value) {
     }
   }
   return out;
+}
+function teamMeetings(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key2, meeting] of Object.entries(value)) {
+    try {
+      out[agentDisplayKey(key2)] = normalizeMeeting(meeting);
+    } catch {
+    }
+  }
+  return out;
+}
+async function saveTeamMeeting(file, directory, patch, defaults = []) {
+  const key2 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
+  const meetings = { ...current2.teamMeetings, [key2]: normalizeMeeting({ ...current2.teamMeetings[key2], ...patch }) };
+  await writeConfiguration(file, { ...current2, teamMeetings: meetings });
+  return meetings;
 }
 async function savePilotRound(file, directory, patch, defaults = []) {
   const key2 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
@@ -7423,7 +7612,7 @@ async function createBackend({ copyText }) {
       console.error(e);
     }
   }), win ? null : posixCommand);
-  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds: pilotRounds2 } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
+  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds: pilotRounds2, teamMeetings: teamMeetings2 } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = /* @__PURE__ */ new Map(), knownCoordination = null;
   const result = async (work) => {
     try {
@@ -7463,6 +7652,24 @@ async function createBackend({ copyText }) {
     });
   };
   const mistake = proposal("mistake", prepareMistakeProposal, "sourceId", "Prévisualisez l’erreur avant de continuer.");
+  const qualityDir = path_default.join(base, "responsable-qualite");
+  const meetingKey = (p2) => path_default.resolve(p2).toLowerCase();
+  const teamOf = (pilot) => ((knownCoordination?.groups || []).find((g) => meetingKey(g.coordinatorPath) === meetingKey(pilot.path))?.members || []).filter((m) => m.status === "resolved" && m.targetPath).map((m) => knownAgents.get(meetingKey(m.targetPath))).filter(Boolean);
+  async function teamMeeting(directory, step) {
+    if (transmissions.opening) return { ok: false, error: "Une ouverture est déjà en cours." };
+    try {
+      return await transmissions.exclusive("Une ouverture est déjà en cours.", async () => {
+        const pilot = typeof directory === "string" && knownAgents.get(meetingKey(directory));
+        if (!pilot) throw Error("Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.");
+        const plan = await meetingLaunch({ step, pilot, settings: teamMeetings2[meetingKey(pilot.path)], qualityDir, members: teamOf(pilot), running: (dir) => !!terminals.findRunning(dir) });
+        if (plan.patch) teamMeetings2 = await saveTeamMeeting(configFile, pilot.path, plan.patch, roots);
+        pending = null;
+        return { ok: true, session: await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider()) };
+      });
+    } catch (e) {
+      return { ok: false, error: e.code === "ENOENT" ? "Le dossier ou le terminal n’est plus accessible." : e.message };
+    }
+  }
   const health = proposal("health", prepareHealthRepair, "id", "Prévisualisez le constat avant de continuer.");
   async function openClaude(directory, mode = "session", createdVersion = "") {
     if (transmissions.opening) return { ok: false, error: "Une ouverture est déjà en cours." };
@@ -7520,6 +7727,13 @@ async function createBackend({ copyText }) {
       const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
         applyAgentDisplayNames(data, agentDisplayNames);
         applyPilotRounds(data, pilotRounds2);
+        await Promise.all(data.agents.filter((a) => a.team).map(async (a) => {
+          try {
+            a.meeting = await readMeeting(a, qualityDir, teamMeetings2[meetingKey(a.path)]);
+          } catch (e) {
+            a.meeting = { stage: "idle", error: e.message };
+          }
+        }));
         data.release = release;
         data.tools = tools;
         data.preferredTool = preferredTool || tools.find((t) => t.available && t.supported)?.id || null;
@@ -7601,6 +7815,16 @@ async function createBackend({ copyText }) {
       if (typeof patch?.enabled === "boolean") clean3.enabled = patch.enabled;
       if (patch && "hours" in patch) clean3.hours = Number(patch.hours);
       pilotRounds2 = await savePilotRound(configFile, agent.path, clean3, roots);
+      pending = null;
+    }),
+    teamMeeting: (directory, step) => teamMeeting(directory, step),
+    saveTeamMeeting: (directory, patch) => result(async () => {
+      const agent = typeof directory === "string" && knownAgents.get(meetingKey(directory));
+      if (!agent?.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
+      const clean3 = {};
+      if (typeof patch?.enabled === "boolean") clean3.enabled = patch.enabled;
+      if (patch && "days" in patch) clean3.days = Number(patch.days);
+      teamMeetings2 = await saveTeamMeeting(configFile, agent.path, clean3, roots);
       pending = null;
     }),
     openMemberChannel: (directory, coordinator) => openClaude(directory, "member-channel", { coordinator }),

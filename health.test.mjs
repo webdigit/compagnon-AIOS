@@ -77,7 +77,7 @@ test('santé : 0.44 et 0.45 gardent le profil 0.43 ; chaque constat dit quoi fai
     assert.deepEqual(findings.map(f => [f.rule, f.file]), [['FILE_MISSING', 'noyau/recollage.md']]);
     assert.match(findings[0].action, /Proposer un correctif/);
   }
-  const unknown = auditAgent({ ...agent, version: '0.53.0' }, records(), tables).findings;
+  const unknown = auditAgent({ ...agent, version: '0.54.0' }, records(), tables).findings;
   assert.equal(unknown[0].rule, 'VERSION_PROFILE'); assert.match(unknown[0].action, /Rien à faire/);
 });
 test('santé : un fichier renommé par un écart assumé de VERSION.md est lu sous son nom', async () => {
@@ -140,5 +140,7 @@ test('Docteur : les profils 0.50 et 0.51 gardent les fichiers de la 0.48', async
   assert.deepEqual(healthProfile('0.51.0').required, healthProfile('0.48.0').required);
   assert.deepEqual(healthProfile('0.52.0').required, [...healthProfile('0.48.0').required, 'noyau/salon.md']);
   assert.ok(healthProfile('0.52.0').optional.includes('repliques.md'));
-  assert.equal(healthProfile('0.53.0'), null);
+  assert.deepEqual(healthProfile('0.53.0').required, [...healthProfile('0.52.0').required, 'noyau/reunion.md']);
+  assert.ok(healthProfile('0.53.0').optional.includes('bonnes-pratiques.md'));
+  assert.equal(healthProfile('0.54.0'), null);
 });

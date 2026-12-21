@@ -7,7 +7,7 @@
   const COLUMNS = [1.2, 4.4, 7.6];
   const PALETTE = ['#c1d990', '#dfbd80', '#8fc1bd', '#e0a98a', '#9db4d8', '#d6a0b6', '#e2cf8a', '#9fcfc4', '#a9c1e0', '#d9b3c6', '#b5c98f', '#e3b994', '#c2b2dc', '#9ccfd9', '#e3a8a3'];
   const BOOKS = ['#c1d990', '#dfbd80', '#8fb3b0', '#c9a38a', '#8da2c0', '#c493a8', '#a9b98c', '#b8a6cf'];
-  const LABELS = { work: 'Au travail', rest: 'Au repos', dec: 'Attend ta décision', sick: 'Signalé par le Docteur' };
+  const LABELS = { work: 'Au travail', rest: 'Au repos', dec: 'Attend ta décision', sick: 'Signalé par le Docteur', meet: 'En réunion d’équipe' };
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   // Géométrie isométrique : gx vers la droite-bas, gy vers la gauche-bas, h vers le haut.
@@ -26,7 +26,8 @@
   const rowsFor = count => Math.max(2, Math.ceil(count / 3));
   // Au moins 13,4 de profondeur : la place du coin fatboys, entre le baby-foot et le salon, même avec
   // deux rangées de bureaux seulement.
-  const depthFor = rows => Math.max(13.4, Math.round((3.4 + 3.8 * rows) * 10) / 10);
+  // Et au moins 16,2 : la porte de la salle de réunion, dans la cloison du plateau, s'ouvre jusqu'à 15,9.
+  const depthFor = rows => Math.max(16.2, Math.round((3.4 + 3.8 * rows) * 10) / 10);
   const deskOf = i => [COLUMNS[i % 3], 2.2 + 3.8 * Math.floor(i / 3)];
   const seatOf = i => { const [gx, gy] = deskOf(i); return [gx + 1.15, gy + 1.75]; };
   // Salle d'attente, collée au bureau du pilote : trois bancs de cinq places, face à nous. On remplit
@@ -45,10 +46,19 @@
   const VISIT = [12.0, 3.1];
   // Infirmerie, devant la salle d'attente du pilote : deux bancs de trois places, puis la salle de soins.
   const SICK_X = [16.8, 18.0], SICK_Y = [9.6, 11.2, 12.8], CARE_END = [21.8, 14.4];
-  const sickSpot = k => k < 6 ? [SICK_X[k % 2] + 0.35, SICK_Y[Math.floor(k / 2)]] : [16.6 + ((k - 6) % 4) * 1.4, 14.9 + Math.floor((k - 6) / 4) * 1.2];
+  // Au-delà de six, debout dans l'allée de devant, entre les bancs et la salle de réunion.
+  const sickSpot = k => k < 6 ? [SICK_X[k % 2] + 0.35, SICK_Y[Math.floor(k / 2)]] : [16.5 + ((k - 6) % 3) * 0.95, Math.max(9.0, 13.95 - Math.floor((k - 6) / 3) * 0.6)];
   const CARE = [20.75, 10.05], DOCTOR = [21.6, 8.65];
   // La porte de l'infirmerie, dans la cloison basse qui la sépare du plateau.
   const INF_DOOR = [8.4, 9.2];
+  // Salle de réunion (gabarit 0.53.0), devant l'infirmerie : une table, six chaises, la place attitrée
+  // du Responsable qualité au bout de la table, et une porte dans la cloison du plateau.
+  const MEET_END = [21.8, 19.4], MEET_DOOR = [14.7, 15.9], TABLE = [17.3, 16.3, 20.3, 17.5];
+  const MEET_SEATS = [[17.85, 15.7], [18.8, 15.7], [19.75, 15.7], [17.85, 18.15], [18.8, 18.15], [19.75, 18.15]];
+  const MEET_HEAD = [16.75, 16.9], QUALITY = [20.95, 16.9];
+  // Au-delà de six, debout le long des murs de la salle.
+  const MEET_MORE = [[17.1, 14.95], [20.55, 14.95], [21.4, 18.6], [18.3, 18.95], [19.3, 18.95], [21.4, 15.2], [17.3, 18.95], [20.3, 18.95]];
+  const meetSpot = k => k < 6 ? MEET_SEATS[k] : MEET_MORE[(k - 6) % MEET_MORE.length].map((v, n) => n ? v - 0.45 * Math.floor((k - 6) / MEET_MORE.length) : v);
   // Places 11 et 12 : de part et d'autre du baby-foot, côté poignées, réservées aux joueurs.
   const FOOS = [11, 12];
   // Places 0 et 1 : le bout du canapé, à côté de la télé, réservé aux deux joueurs de la console.
@@ -87,6 +97,10 @@
     r(15.0, 4.6, 16.0, 6.0, 0.25);
     // La cloison du plateau : porte du pilote vers la salle d'attente, porte de l'infirmerie.
     wallX(16, 0, 1.6); wallX(16, 2.8, INF_DOOR[0]); wallX(16, INF_DOOR[1], CARE_END[1]);
+    // La salle de réunion : fermée côté infirmerie, porte côté plateau ; la table et ses chaises.
+    wallY(CARE_END[1], 16, MEET_END[0]); wallX(16, CARE_END[1], MEET_DOOR[0]); wallX(16, MEET_DOOR[1], MEET_END[1]);
+    r(TABLE[0], TABLE[1], TABLE[2], TABLE[3], 0.2);
+    for (const [x, y] of [...MEET_SEATS, MEET_HEAD, QUALITY]) r(x - 0.28, y - 0.28, x + 0.28, y + 0.28, 0.1);
     r(16.28, 0.28, 16.92, 0.92, 0.15);
     for (const g of WAIT_X) r(g - 0.2, 0.4, g + 0.32, 8.0, 0.12);
     wallY(WAIT_END[1], 16, WAIT_END[0]);
@@ -102,10 +116,10 @@
     const D = depthFor(rowsFor(scene.count)), coffins = [...(scene.farewells?.values() || [])];
     const key = `${scene.count}|${coffins.map(c => `${c.gx},${c.gy}`).join(';')}`;
     if (scene.grid?.key === key) return scene.grid;
-    const W = Math.ceil(CARE_END[0] / STEP), H = Math.ceil(Math.max(D, CARE_END[1]) / STEP), blocked = new Uint8Array(W * H), list = obstacles(D, scene.count, coffins);
+    const W = Math.ceil(CARE_END[0] / STEP), H = Math.ceil(Math.max(D, MEET_END[1]) / STEP), blocked = new Uint8Array(W * H), list = obstacles(D, scene.count, coffins);
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const gx = (i + 0.5) * STEP, gy = (j + 0.5) * STEP;
-      const inside = gx > 0.1 && gy > 0.1 && (gx < 16 ? gy < D - 0.1 : gx < CARE_END[0] - 0.1 && gy < CARE_END[1] - 0.1);
+      const inside = gx > 0.1 && gy > 0.1 && (gx < 16 ? gy < D - 0.1 : gx < CARE_END[0] - 0.1 && gy < MEET_END[1] - 0.1);
       blocked[j * W + i] = !inside || list.some(([a, b, c, d]) => gx > a && gx < c && gy > b && gy < d) ? 1 : 0;
     }
     return (scene.grid = { key, W, H, blocked });
@@ -217,6 +231,21 @@
     s += textOn(p(16.4, Y1 - 0.1, 2), 'INFIRMERIE', 12, '#e07a6f', 'office-title');
     return s;
   }
+  // Le sol de la salle de réunion, ses faces avant, et son titre. Table, chaises, parois : props().
+  function meetingRoom() {
+    const [X1, Y1] = MEET_END, Y0 = CARE_END[1];
+    let s = poly([p(16, Y1), p(X1, Y1), p(X1, Y1, -14), p(16, Y1, -14)], '#0A0E13') + poly([p(X1, Y0), p(X1, Y1), p(X1, Y1, -14), p(X1, Y0, -14)], '#080B10');
+    s += poly([p(16, Y0), p(X1, Y0), p(X1, Y1), p(16, Y1)], '#1b1f26');
+    let grid = '';
+    for (let i = 17; i < X1; i++) { const a = p(i, Y0), b = p(i, Y1); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
+    for (let j = Math.ceil(Y0 + 0.01); j < Y1; j++) { const a = p(16, j), b = p(X1, j); grid += `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`; }
+    s += `<path d="${grid}" stroke="#252a33" fill="none"/>`;
+    s += `<path d="M${p(16, Y1)}L${p(X1, Y1)}L${p(X1, Y0)}" stroke="#9db4d8" stroke-opacity=".35" stroke-width="1.5" fill="none"/>`.replace(/(\d),(\d)/g, '$1 $2');
+    // Un tapis sous la table.
+    s += poly([p(TABLE[0] - 0.6, TABLE[1] - 0.95), p(TABLE[2] + 0.6, TABLE[1] - 0.95), p(TABLE[2] + 0.6, TABLE[3] + 0.95), p(TABLE[0] - 0.6, TABLE[3] + 0.95)], '#222a36', 'opacity=".9"');
+    s += textOn(p(16.4, Y1 - 0.1, 2), 'SALLE DE RÉUNION', 12, '#9db4d8', 'office-title');
+    return s;
+  }
   function waitingRoom() {
     const X1 = WAIT_END[0], Y1 = CARE_END[1];
     let s = poly([p(16, Y1), p(X1, Y1), p(X1, Y1, -14), p(16, Y1, -14)], '#0A0E13') + poly([p(X1, 0), p(X1, Y1), p(X1, Y1, -14), p(X1, 0, -14)], '#080B10');
@@ -231,7 +260,7 @@
     s += textOn(p(16.4, 0, 120), 'SALLE D’ATTENTE', 12, '#dfbd80', 'office-title');
     // Une affiche et une plante au fond, puis les bancs, du fond vers l'avant.
     s += panelGy(0.01, 19.9, 21.4, 44, 88, '#2a2f36', 'stroke="#30363e" stroke-width="2"') + textOn(p(20.1, 0, 70), 'MERCI DE', 10, '#97a2ae', 'office-title') + textOn(p(20.1, 0, 56), 'PATIENTER', 10, '#97a2ae', 'office-title');
-    s += infirmary();
+    s += infirmary() + meetingRoom();
     // Les vitres et la paroi côté plateau sont des calques à leur profondeur : voir props().
     return s;
   }
@@ -393,6 +422,27 @@
     wallX(out, 19.2, 12.1, CARE_END[1], 'rgba(224,122,111,.05)', RED);
     out.push({ svg: box(19.9, 9.0, 21.5, 10.7, 18, '#e4e8eb', '#AEB7C2', '#C9D1D9') + box(19.9, 9.0, 21.5, 9.5, 24, '#f1f3f5', '#C9D1D9', '#dfe3e7', 18), z: depth(20.7, 9.85) });
     out.push({ svg: box(20.2, 13.3, 21.5, 14.1, 34, '#3b4149', '#24292f', '#2b3037') + box(20.5, 13.6, 20.7, 13.8, 42, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34), z: depth(20.85, 13.7) });
+    // Salle de réunion : vitre côté infirmerie (le tableau des bonnes pratiques y est accroché), cloison
+    // côté plateau avec sa porte, puis la table et les chaises, coupées en tranches.
+    const BLUE = '#9db4d8', M0 = CARE_END[1];
+    wallY(out, M0, 16, MEET_END[0], 'rgba(157,180,216,.05)', BLUE);
+    // Le tableau, d'un seul tenant, sur la cloison côté salon : tout ce qui est dans la salle passe devant,
+    // le salon reste derrière.
+    out.push({ svg: panelGx(16.03, 16.2, 19.25, 40, 104, '#e9edf1', 'stroke="#9db4d8" stroke-width="2"') + textOn(p(16.05, 19.05, 90), 'BONNES PRATIQUES', 9, '#2e3846', 'office-title', -0.447) + textOn(p(16.05, 19.05, 72), '', 8, '#334052', 'office-bp1', -0.447) + textOn(p(16.05, 19.05, 56), '', 8, '#334052', 'office-bp2', -0.447), z: depth(16, 16.2) });
+    wallX(out, 16, M0, MEET_DOOR[0], 'rgba(157,180,216,.05)', BLUE, (a, b) => b >= MEET_DOOR[0] - 1e-6 ? lintel(16, MEET_DOOR[0], MEET_DOOR[1], BLUE) : '');
+    wallX(out, 16, MEET_DOOR[1], MEET_END[1], 'rgba(157,180,216,.05)', BLUE);
+    const chair = ([x, y], back) => box(x - 0.26, y - 0.26, x + 0.26, y + 0.26, 16, '#3d4a5c', '#2e3846', '#354150') + (back === 'y0' ? box(x - 0.26, y - 0.26, x + 0.26, y - 0.16, 40, '#46546a', '#334052', '#3b4859', 16) : back === 'y1' ? box(x - 0.26, y + 0.16, x + 0.26, y + 0.26, 40, '#46546a', '#334052', '#3b4859', 16) : back === 'x1' ? box(x + 0.16, y - 0.26, x + 0.26, y + 0.26, 40, '#46546a', '#334052', '#3b4859', 16) : box(x - 0.26, y - 0.26, x - 0.16, y + 0.26, 40, '#46546a', '#334052', '#3b4859', 16));
+    // Les chaises du fond (dossier côté vitre) sont derrière la table ; celles de devant, devant.
+    MEET_SEATS.forEach((q, k) => out.push({ svg: chair(q, k < 3 ? 'y0' : 'y1'), z: depth(q[0], q[1]) - 2 }));
+    out.push({ svg: chair(MEET_HEAD, 'x0'), z: depth(MEET_HEAD[0], MEET_HEAD[1]) - 2 });
+    out.push({ svg: chair(QUALITY, 'x1'), z: depth(QUALITY[0], QUALITY[1]) - 2 });
+    sliced(out, [[TABLE[0], TABLE[1], TABLE[2], TABLE[3], 30, '#5a6270', '#3b4149', '#454c55']], TABLE[0], TABLE[2], TABLE[1], 0.5, (a, b) => {
+      let s = '';
+      // Des feuilles et un carnet sur la table, devant chaque place.
+      for (const g of [17.85, 18.8, 19.75]) if (g >= a && g < b) s += box(g - 0.18, TABLE[1] + 0.1, g + 0.18, TABLE[1] + 0.35, 31, '#e4e8eb', '#C9D1D9', '#AEB7C2', 30) + box(g - 0.18, TABLE[3] - 0.35, g + 0.18, TABLE[3] - 0.1, 31, '#e4e8eb', '#C9D1D9', '#AEB7C2', 30);
+      if (a <= 19.95 && 19.95 < b) s += box(19.95, 16.75, 20.15, 17.05, 33, '#9db4d8', '#7d94b8', '#8aa1c4', 30);
+      return s;
+    });
     // Bancs, en tranches d'une case : assis devant, on est devant ; en marchant derrière, on passe derrière.
     const bench = (g, y0, y1, back, seat) => { for (const [a, b] of tranches(y0, y1, 0.95)) out.push({ svg: box(g - 0.2, a, g - 0.08, b + 0.003, 34, ...back) + box(g - 0.2, a, g + 0.32, b + 0.003, 14, ...seat), z: Math.floor((g + 0.2 + a) * 10) }); };
     for (const g of WAIT_X) bench(g, 0.4, 8.0, ['#3d4a5c', '#2e3846', '#354150'], ['#46546a', '#334052', '#3b4859']);
@@ -477,10 +527,16 @@
   const DOCTOR_SVG = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#f1f3f5"/><path d="M30 50v36" stroke="#C9D1D9" stroke-width="1.5"/><rect x="34" y="60" width="7" height="2.4" fill="#e07a6f"/><rect x="36.3" y="57.7" width="2.4" height="7" fill="#e07a6f"/><circle cx="30" cy="37" r="13" fill="#e9d4c0"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M20 52q-2 14 6 16" stroke="#30363e" stroke-width="2" fill="none"/><circle cx="26" cy="68" r="2.5" fill="#97a2ae"/>';
   const PILOT = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#e4e8eb"/><path d="M25 50L30 60L35 50z" fill="#c1d990"/><circle cx="30" cy="37" r="13" fill="#e4e8eb"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M16 36a14 14 0 0 1 28 0" stroke="#c1d990" stroke-width="3" fill="none"/><rect x="13" y="33" width="5" height="9" rx="2" fill="#c1d990"/>';
 
+  // Le Responsable qualité : assis au bout de la table de réunion, lunettes et bloc-notes. Comme le
+  // Docteur, ce n'est pas un agent : ses répliques sont écrites ici.
+  const QUALITY_SVG = '<rect x="17" y="50" width="26" height="34" rx="12" fill="#9db4d8"/><path d="M25 50L30 58L35 50z" fill="#e4e8eb"/><circle cx="30" cy="37" r="13" fill="#e9d4c0"/><path d="M17 33a13 13 0 0 1 26 0z" fill="#4a5262"/><circle cx="25" cy="37" r="3.6" fill="none" stroke="#0D1117" stroke-width="1.6"/><circle cx="35" cy="37" r="3.6" fill="none" stroke="#0D1117" stroke-width="1.6"/><path d="M28.6 37h2.8" stroke="#0D1117" stroke-width="1.6"/><path d="M26 44h8" stroke="#0D1117" stroke-width="2" stroke-linecap="round"/><rect x="33" y="60" width="13" height="17" rx="1.5" fill="#f1f3f5" transform="rotate(-8 39 68)"/><rect x="36" y="58.5" width="6" height="3" rx="1" fill="#97a2ae" transform="rotate(-8 39 68)"/><path d="M35.5 65h8M35.8 68.5h8M36 72h5" stroke="#97a2ae" stroke-width="1.2" transform="rotate(-8 39 68)"/><ellipse cx="19" cy="74" rx="5" ry="4" fill="#9db4d8"/><ellipse cx="41" cy="74" rx="5" ry="4" fill="#9db4d8"/>';
+  // Hors réunion, de temps en temps : des petites phrases de responsable qualité, pince-sans-rire.
+  const QUALITY_QUIPS = ['Une bonne pratique sans cas réel, c’est une opinion.', 'Vingt règles, pas une de plus. J’ai compté.', 'J’ai relu mes notes. Deux fois. Par principe.', 'Ce café n’a pas de cas d’origine. Je le tolère.', 'Ajouter une règle ? Laquelle on retire ?', 'Non conforme. Mais joli.', 'Je ne juge pas. J’évalue, nuance.', 'Le doublon est l’ennemi de la mémoire.', 'Vérifiable, sinon ce n’est qu’un vœu.', 'Rien à redire. Je vérifie quand même.'];
+  const QUALITY_SAYS = { proposals: 'J’attends les propositions du pilote.', review: 'Un cas réel, sinon je refuse.', apply: 'Verdict rendu. Au pilote d’appliquer.', done: 'Résumé prêt, il est à lire.' };
   const svg = (w, h, vb, cls) => { const n = document.createElementNS(NS, 'svg'); n.setAttribute('width', w); n.setAttribute('height', h); n.setAttribute('viewBox', vb); n.setAttribute('aria-hidden', 'true'); n.setAttribute('class', cls); return n; };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
-  const scene = { root: null, count: -1, players: [], gamers: [], visitor: '', seats: new Map(), patient: '', sickSeats: new Map(), figures: new Map(), spots: new Map(), walking: new Map(), moving: new Map(), talking: new Map(), timers: [] };
+  const scene = { root: null, count: -1, players: [], gamers: [], visitor: '', seats: new Map(), patient: '', sickSeats: new Map(), meetSeats: new Map(), figures: new Map(), spots: new Map(), walking: new Map(), moving: new Map(), talking: new Map(), timers: [] };
 
   function build(container) {
     const root = node('div', 'office-root');
@@ -501,12 +557,17 @@
     doctorTalk.hidden = true; doctorTags.append(node('span', 'office-tag office-tag-doctor', 'Docteur'), doctorTalk);
     const doctorSvg = svg(60, 96, '0 0 60 96', 'office-body'); doctorSvg.innerHTML = `<g class="office-doctor-body">${DOCTOR_SVG}</g>`;
     doctor.append(doctorTags, doctorSvg); people.append(doctor);
+    const quality = node('button', 'office-figure office-quality'); quality.type = 'button';
+    const qualityTags = node('span', 'office-tags'), qualityTalk = node('span', 'office-talk is-quip', '');
+    qualityTalk.hidden = true; qualityTags.append(node('span', 'office-tag office-tag-quality', 'Responsable qualité'), qualityTalk);
+    const qualitySvg = svg(60, 96, '0 0 60 96', 'office-body'); qualitySvg.innerHTML = '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>' + QUALITY_SVG;
+    quality.append(qualityTags, qualitySvg); people.append(quality);
     cam.append(bg, people, pilot, foos, tv); stage.append(cam);
     const legend = node('div', 'office-legend');
-    for (const [cls, text] of [['work', 'Au travail : terminal ouvert, tâche qui vient de partir ou mémoire en cours d’écriture'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour le soigner'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
+    for (const [cls, text] of [['work', 'Au travail : terminal ouvert, tâche qui vient de partir ou mémoire en cours d’écriture'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour le soigner'], ['meet', 'En réunion d’équipe : clique sur le Responsable qualité pour le résumé'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
     root.append(stage, legend);
     container.replaceChildren(root);
-    Object.assign(scene, { root, stage, cam, bg, foos, tv, people, pilot, doctor, doctorTalk, props: [], count: -1, figures: new Map() });
+    Object.assign(scene, { root, stage, cam, bg, foos, tv, people, pilot, doctor, doctorTalk, quality, qualityTalk, props: [], count: -1, figures: new Map() });
     new ResizeObserver(() => frame()).observe(stage);
     return root;
   }
@@ -514,7 +575,7 @@
   function frame() {
     if (!scene.root) return;
     const D = depthFor(rowsFor(scene.count));
-    const x0 = OX - 32 * D - 20, x1 = 1110, y0 = 30, y1 = OY + Math.max(16 + D, CARE_END[0] + CARE_END[1]) * 16 + 30;
+    const x0 = OX - 32 * D - 20, x1 = 1110, y0 = 30, y1 = OY + Math.max(16 + D, CARE_END[0] + CARE_END[1], MEET_END[0] + MEET_END[1]) * 16 + 30;
     const W = scene.stage.clientWidth || 1000, H = scene.stage.clientHeight || 660;
     const z = Math.min(W / (x1 - x0), H / (y1 - y0), 1.25);
     const tx = (W - (x1 - x0) * z) / 2 - x0 * z, ty = (H - (y1 - y0) * z) / 2 - y0 * z;
@@ -618,6 +679,11 @@
     };
     const visitor = scene.visitor = seat('dec', scene.seats, scene.visitor);
     const patient = scene.patient = seat('sick', scene.sickSeats, scene.patient);
+    // Salle de réunion : chacun garde sa chaise le temps de la réunion. Celui qui la mène (s'il n'est pas
+    // déjà au bureau du pilote) prend le bout de table, face au Responsable qualité.
+    const host = model.meeting?.host || '';
+    seat('meet', scene.meetSeats, '');
+    if (host && scene.meetSeats.has(host)) scene.meetSeats.delete(host);
     for (const [key, f] of scene.figures) if (!keep.has(key)) { f.el.remove(); scene.figures.delete(key); scene.spots.delete(key); }
     model.agents.forEach((a, i) => {
       let f = scene.figures.get(a.key);
@@ -639,10 +705,10 @@
       if (a.state === 'rest') { if (!scene.spots.has(a.key)) scene.spots.set(a.key, freeSpot(model, a.key)[0]); }
       else scene.spots.delete(a.key);
       const mourn = mourning && mourners[(i + 1) % mourners.length].map((v, k) => v + (k ? 0.3 : 0.4) * Math.floor((i + 1) / mourners.length));
-      const [gx, gy] = mourn ? mourn : a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : a.state === 'sick' ? (a.key === patient ? CARE : sickSpot(scene.sickSeats.get(a.key))) : seatOf(i);
+      const [gx, gy] = mourn ? mourn : a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : a.state === 'sick' ? (a.key === patient ? CARE : sickSpot(scene.sickSeats.get(a.key))) : a.state === 'meet' ? (a.key === host ? MEET_HEAD : meetSpot(scene.meetSeats.get(a.key))) : seatOf(i);
       go(f.el, a.key, gx, gy);
       // Le joueur du côté le plus proche nous tourne le dos : il regarde la table.
-      const pose = scene.walking.has(a.key) ? 'walk' : mourn ? 'mourn' : gamers.includes(a.key) ? 'game' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? (a.key === patient ? 'lie' : 'sick') : a.state;
+      const pose = scene.walking.has(a.key) ? 'walk' : mourn ? 'mourn' : gamers.includes(a.key) ? 'game' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? (a.key === patient ? 'lie' : 'sick') : a.state === 'meet' ? (a.key === host || scene.meetSeats.get(a.key) % 6 < 3 || scene.meetSeats.get(a.key) >= 6 ? 'wait' : 'desk') : a.state;
       if (pose + color !== f.pose) {
         f.pose = pose + color;
         f.body.innerHTML = (pose === 'lie' ? '' : '<ellipse cx="30" cy="90" rx="16" ry="6" fill="#000" opacity=".4"/>') + (pose === 'lie' ? FIGURES.lie(color) : pose === 'walk' ? FIGURES.walk(color) : pose === 'mourn' ? FIGURES.mourn(color) : pose === 'play' ? FIGURES.play(color) : pose === 'playback' ? `<g class="office-play">${FIGURES.desk(color)}</g>` : pose === 'game' ? FIGURES.game(color) : pose === 'rest' ? FIGURES.rest(color) : pose === 'wait' ? FIGURES.wait(color) : pose === 'sick' ? FIGURES.wait(color) + FIGURES.plaster : FIGURES.desk(color));
@@ -668,7 +734,12 @@
     });
     // Le pilote vient aussi, au premier rang, puis retourne à son bureau.
     if (mourning) { go(scene.pilot, '', ...mourners[0]); scene.pilot.classList.add('office-mourning'); }
-    else { go(scene.pilot, '', 13.6, 0.95); scene.pilot.classList.remove('office-mourning'); }
+    else { go(scene.pilot, '', ...(model.meeting?.pilotIn ? MEET_HEAD : [13.6, 0.95])); scene.pilot.classList.remove('office-mourning'); }
+    // Le Responsable qualité ne quitte pas sa chaise ; il parle seulement pendant une réunion.
+    if (!scene.quality._at) setAt(scene.quality, ...QUALITY);
+    const says = model.meeting?.active ? QUALITY_SAYS[model.meeting.stage] || '' : scene.qualityQuip || '';
+    scene.qualityTalk.textContent = says; scene.qualityTalk.hidden = !says || !!mourning;
+    scene.quality.style.zIndex = says && !mourning ? 900 : zAt(...QUALITY);
     // Le Docteur : à son poste dès qu'il a un patient, sinon il se promène, fait parfois sa tournée des
     // bureaux et blague.
     const busy = model.agents.some(a => a.state === 'sick');
@@ -798,6 +869,14 @@
     if (scene.ceremony && Date.now() < scene.ceremony.release) return;
     const resting = model.agents.filter(a => a.state === 'rest' && !scene.walking.has(a.key) && !(scene.players || []).includes(a.key) && !(scene.gamers || []).includes(a.key));
     const docFree = !model.agents.some(x => x.state === 'sick') && !scene.moving.has(scene.doctor) && !scene.docTalk;
+    // Le Responsable qualité, quand aucune réunion n'est en cours, glisse parfois une phrase.
+    if (!model.meeting?.active && !scene.qualityQuip && Math.random() < 0.12) {
+      scene.qualityQuip = QUALITY_QUIPS.filter(q => q !== scene.qualityLast)[Math.floor(Math.random() * (QUALITY_QUIPS.length - 1))];
+      scene.qualityLast = scene.qualityQuip;
+      scene.timers.push(setTimeout(() => { scene.qualityQuip = ''; draw(scene.model); }, 4800));
+      draw(model);
+      return;
+    }
     if (docFree && scene.docTour?.length) {
       const stop = scene.docTour.shift();
       if (stop === 'quip') {
@@ -877,13 +956,19 @@
     farewells(model);
     draw(model);
     const pilot = model.pilot || null, everyone = pilot ? [...model.agents, pilot] : model.agents;
-    const counts = { work: 0, rest: 0, dec: 0, sick: 0 };
+    const counts = { work: 0, rest: 0, dec: 0, sick: 0, meet: 0 };
     for (const a of everyone) counts[a.state]++;
     scene.bg.querySelector('.office-line1').textContent = `${counts.work} au travail · ${counts.rest} au repos`;
     scene.doctor.onclick = () => model.onDoctor?.();
+    scene.quality.onclick = () => model.onQuality?.();
+    scene.quality.classList.toggle('office-selected', !!model.qualitySelected);
+    scene.quality.title = 'Responsable qualité · réunion d’équipe et bonnes pratiques'; scene.quality.setAttribute('aria-label', 'Responsable qualité. Voir la réunion d’équipe et les bonnes pratiques');
+    // Le tableau blanc de la salle : les deux premières pratiques en vigueur.
+    const bp = (model.meeting?.practices || []).slice(0, 2).map(x => { const t = `${x.id} ${x.text}`; return t.length > 22 ? `${t.slice(0, 21)}…` : t; });
+    for (const [k, cls] of ['office-bp1', 'office-bp2'].entries()) for (const n of scene.cam.querySelectorAll(`.${cls}`)) n.textContent = bp[k] || (k ? '' : 'Pas encore de pratique');
     scene.doctor.title = 'Docteur · ouvrir le bilan de santé'; scene.doctor.setAttribute('aria-label', 'Docteur. Ouvrir le bilan de santé');
     scene.bg.querySelector('.office-line2').textContent = `${counts.dec} ${counts.dec > 1 ? 'attendent' : 'attend'} ta décision`;
-    scene.bg.querySelector('.office-line3').textContent = `${everyone.length} compagnon${everyone.length > 1 ? 's' : ''}${counts.sick ? ` · ${counts.sick} à l’infirmerie` : ' dans l’instance'}`;
+    scene.bg.querySelector('.office-line3').textContent = `${everyone.length} compagnon${everyone.length > 1 ? 's' : ''}${counts.sick ? ` · ${counts.sick} à l’infirmerie` : counts.meet ? ` · ${counts.meet} en réunion` : ' dans l’instance'}`;
     // Le compagnon désigné pilote (paire.md) s'assoit au bureau du pilote ; sinon c'est toi.
     const who = pilot ? pilot.name : 'Toi';
     scene.pilot.querySelector('.office-tag-pilot').textContent = `${who} · pilote`;

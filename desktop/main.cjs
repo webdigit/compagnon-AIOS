@@ -13,7 +13,8 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 
 async function createWindow() {
   const { discover, parseVersion } = await import('../lib.mjs');
-  const { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds } = await import('../config.mjs');
+  const { loadConfig, saveConfig, saveTheme, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting } = await import('../config.mjs');
+  const { meetingLaunch, readMeeting } = await import('../team-meeting.mjs');
   const { createToolDetector } = await import('../cli-tools.mjs');
   const checkTools = smoke ? async () => [{ id: 'claude', name: 'Claude CLI', supported: true, available: true, detected: true, version: 'Test' }, { id: 'codex', name: 'Codex CLI', supported: true, available: true, detected: true, version: 'Test' }] : createToolDetector();
   const { TerminalSessions } = await import('../pty-sessions.mjs');
@@ -34,7 +35,7 @@ async function createWindow() {
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
   }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; if (mode === 'mistake') lastMistakePrompt = prompt; if (mode === 'create') lastCreatePrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
-  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
+  let { roots, theme, preferredTool, agentDisplayNames, pilotRounds, teamMeetings } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
@@ -277,6 +278,34 @@ async function createWindow() {
     } catch (e) { return { ok: false, error: e.message }; }
     finally { saving = false; }
   });
+  // La réunion d'équipe (gabarit 0.53.0) : chaque étape ouvre un terminal, chez le pilote ou chez le
+  // Responsable qualité, dont le dossier est à AIOS, à côté de sa configuration.
+  const qualityDir = path.join(path.dirname(configFile), 'responsable-qualite');
+  const meetingKey = p => path.resolve(p).toLowerCase();
+  const teamOf = pilot => ((knownCoordination?.groups || []).find(g => meetingKey(g.coordinatorPath) === meetingKey(pilot.path))?.members || []).filter(m => m.status === 'resolved' && m.targetPath).map(m => knownAgents.get(meetingKey(m.targetPath))).filter(Boolean);
+  ipcMain.handle('aios:team-meeting', async (event, directory, step) => {
+    checkSender(event);
+    if (transmissions.opening) return { ok: false, error: 'Une ouverture est déjà en cours.' };
+    try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+      const pilot = typeof directory === 'string' && knownAgents.get(meetingKey(directory));
+      if (!pilot) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
+      const plan = await meetingLaunch({ step, pilot, settings: teamMeetings[meetingKey(pilot.path)], qualityDir, members: teamOf(pilot), running: dir => !!terminals.findRunning(dir) });
+      if (plan.patch) teamMeetings = await saveTeamMeeting(configFile, pilot.path, plan.patch, roots);
+      pending = null;
+      const session = await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider());
+      return { ok: true, session };
+    }); } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
+  });
+  ipcMain.handle('aios:team-meeting-settings', async (event, directory, patch) => {
+    checkSender(event);
+    try {
+      const agent = typeof directory === 'string' && knownAgents.get(meetingKey(directory));
+      if (!agent?.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
+      const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'days' in patch) clean.days = Number(patch.days);
+      teamMeetings = await saveTeamMeeting(configFile, agent.path, clean, roots); pending = null;
+      return { ok: true };
+    } catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('aios:pilot-round-settings', async (event, directory, patch) => {
     checkSender(event);
     try {
@@ -293,6 +322,7 @@ async function createWindow() {
       const scannedRoots = roots;
       const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
         applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds);
+        await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, qualityDir, teamMeetings[meetingKey(a.path)]); } catch (e) { a.meeting = { stage: 'idle', error: e.message }; } }));
         data.release = release;
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });

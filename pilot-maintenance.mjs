@@ -11,11 +11,13 @@ export const PILOT_SCHEMA = 'compagnon-aios.pilot-maintenance.v1';
 // Deux accords de même forme (gabarit 0.48.0 et 0.49.0) : la maintenance, et la mise à jour du gabarit
 // (mission U). L'un n'ouvre jamais l'autre.
 export const PILOT_KINDS = {
-  maintenance: { prefix: 'maintenance-pilote', schema: PILOT_SCHEMA },
-  update: { prefix: 'mise-a-jour-pilote', schema: 'compagnon-aios.pilot-update.v1' }
+  maintenance: { prefix: 'maintenance-pilote', schema: PILOT_SCHEMA, module: 'noyau/maintenance-pilote.md' },
+  update: { prefix: 'mise-a-jour-pilote', schema: 'compagnon-aios.pilot-update.v1', module: 'noyau/maintenance-pilote.md' },
+  // Gabarit 0.53.0 (noyau/reunion.md) : le membre suit les bonnes pratiques communes du pilote.
+  practices: { prefix: 'bonnes-pratiques', schema: 'compagnon-aios.team-practices.v1', module: 'noyau/reunion.md' }
 };
 const folder = 'decisions-operateur-aios';
-const pattern = /^(maintenance-pilote|mise-a-jour-pilote)-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/;
+const pattern = /^(maintenance-pilote|mise-a-jour-pilote|bonnes-pratiques)-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/;
 const kindOf = name => Object.keys(PILOT_KINDS).find(k => name.startsWith(PILOT_KINDS[k].prefix + '-'));
 const locks = new Set();
 
@@ -92,7 +94,7 @@ export async function setPilotMaintenance(snapshot, pilotPath, memberPaths, stat
       if (!member) throw Error('Ce compagnon ne fait pas partie de l’équipe du pilote. Actualisez.');
       if (key(member.targetPath) === key(pilotPath)) throw Error('Le pilote ne décide jamais de sa propre maintenance.');
       const id = randomUUID(), stamp = at.toISOString().slice(0, 19).replace(/:/g, '');
-      const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os.userInfo().username, recordedBy: 'AIOS', module: 'noyau/maintenance-pilote.md' };
+      const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os.userInfo().username, recordedBy: 'AIOS', module: PILOT_KINDS[kind].module };
       const name = `${PILOT_KINDS[kind].prefix}-${stamp}-${id.slice(0, 8)}.json`;
       await publish(member.targetPath, receipt, name);
       await publish(group.coordinatorPath, receipt, name);
