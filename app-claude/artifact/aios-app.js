@@ -5751,7 +5751,7 @@ async function discover(roots, { journal } = {}) {
           texts[file] = await readFile(location2, "utf8");
           metadata[file] = { modified: info.mtime.toISOString() };
         } catch (e) {
-          if (!(["equipe.md", "principles.md", "paire.md", "report.md", "repliques.md"].includes(file) && e.code === "ENOENT")) issues.push(`${file} : ${e.code === "ENOENT" ? "absent" : e.code || e.message}`);
+          if (!(["equipe.md", "principles.md", "paire.md", "report.md", "repliques.md", "procedures.md"].includes(file) && e.code === "ENOENT")) issues.push(`${file} : ${e.code === "ENOENT" ? "absent" : e.code || e.message}`);
         }
       }
       const parsed = parse3(texts);
@@ -5809,7 +5809,7 @@ var init_lib = __esm({
     init_delegations();
     init_fields();
     init_pilot_maintenance();
-    files = ["operational-state.md", "capabilities.md", "mistakes.md", "learned-rules.md", "VERSION.md", "objectives.md", "equipe.md", "principles.md", "paire.md", "report.md", "repliques.md"];
+    files = ["operational-state.md", "capabilities.md", "mistakes.md", "learned-rules.md", "VERSION.md", "objectives.md", "equipe.md", "principles.md", "paire.md", "report.md", "repliques.md", "procedures.md"];
     clean2 = (s) => s.replace(/[*`]/g, "").trim();
     normalized = (value) => value.normalize("NFKC").replace(/\\/g, "/").replace(/\s+/gu, " ").trim().toLowerCase();
     IGNORED_DIRS = /* @__PURE__ */ new Set([".git", "node_modules", "_archive", "template", ".local", ".venv", "venv", "_ecran"]);
@@ -6679,6 +6679,56 @@ async function installCompanion(source, destination) {
     await rm(destination, { recursive: true, force: true });
     throw e;
   }
+}
+
+// ../departments.mjs
+init_globals();
+init_path();
+function departmentName(value) {
+  if (typeof value !== "string" || value.trim().length > 80 || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) throw Error("Le nom doit tenir sur une ligne de 80 caractères maximum.");
+  return value.trim();
+}
+function departmentNames(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key2, name] of Object.entries(value)) {
+    try {
+      const clean3 = departmentName(name);
+      if (clean3) out[agentDisplayKey(key2)] = clean3;
+    } catch {
+    }
+  }
+  return out;
+}
+function inside(root, directory) {
+  const relative4 = path_default.relative(agentDisplayKey(root), agentDisplayKey(directory));
+  return relative4 === "" || relative4 !== ".." && !relative4.startsWith(`..${path_default.sep}`) && !path_default.isAbsolute(relative4);
+}
+function applyDepartments(snapshot, names = {}) {
+  const roots = [...new Map((snapshot.roots || []).map((root) => [agentDisplayKey(root), path_default.resolve(root)])).values()];
+  const base = (root) => path_default.basename(root) || root;
+  const departments = roots.map((root) => {
+    const twin = roots.some((other) => other !== root && base(other).toLowerCase() === base(root).toLowerCase());
+    const folderName = twin && path_default.dirname(root) !== root ? `${base(root)} (${base(path_default.dirname(root))})` : base(root);
+    const custom2 = names[agentDisplayKey(root)] || "";
+    return { path: root, name: custom2 || folderName, folderName, custom: !!custom2, agents: 0, missing: (snapshot.warnings || []).some((w2) => w2.startsWith(`${root} : `)) };
+  });
+  for (const agent of snapshot.agents) {
+    const home = departments.filter((d) => inside(d.path, agent.path)).sort((a, b) => b.path.length - a.path.length)[0];
+    agent.department = home?.path || null;
+    if (home) home.agents++;
+  }
+  snapshot.departments = departments;
+  return snapshot;
+}
+async function saveDepartmentName(file, root, value, defaults = []) {
+  const key2 = agentDisplayKey(root), name = departmentName(value), current2 = await loadConfig(file, defaults);
+  if (!current2.roots.some((r) => agentDisplayKey(r) === key2)) throw Error("Ce dossier n’est plus parcouru par AIOS. Actualisez.");
+  const names = departmentNames(current2.departmentNames);
+  if (name) names[key2] = name;
+  else delete names[key2];
+  await writeConfiguration(file, { ...current2, departmentNames: names });
+  return names;
 }
 
 // ../schedules.mjs
@@ -7723,7 +7773,7 @@ init_path();
 init_lib();
 var TTL = 3 * 60 * 1e3;
 var key = (value) => path_default.resolve(value).replace(/[\\/]+$/, "").toLowerCase();
-var inside = (root, target) => {
+var inside2 = (root, target) => {
   const r = path_default.relative(path_default.resolve(root), path_default.resolve(target));
   return !!r && !r.startsWith("..") && !path_default.isAbsolute(r);
 };
@@ -7742,7 +7792,7 @@ async function findNested(dir, depth) {
 async function checkDeletable(agent, roots) {
   if (!agent?.path || !path_default.isAbsolute(agent.path)) throw Error("Compagnon hors du périmètre parcouru. Actualisez.");
   if (roots.some((root) => key(root) === key(agent.path))) throw Error("Ce dossier est un dossier parcouru par AIOS : il ne peut pas être supprimé d’ici.");
-  if (!roots.some((root) => inside(root, agent.path))) throw Error("Ce compagnon n’est pas dans un dossier parcouru par AIOS.");
+  if (!roots.some((root) => inside2(root, agent.path))) throw Error("Ce compagnon n’est pas dans un dossier parcouru par AIOS.");
   const info = await lstat(agent.path);
   if (!info.isDirectory() || info.isSymbolicLink()) throw Error("Le dossier du compagnon est un lien ou n’est pas un dossier : suppression refusée.");
   const memory = await lstat(path_default.join(agent.path, "ai-memory")).catch(() => null);
@@ -8240,6 +8290,7 @@ async function createBackend({ copyText }) {
           data.doctorError = `Dossier de soins indisponible : ${e.message}`;
         }
         await withSchedules(data, schedules);
+        applyDepartments(data, namedDepartments);
         if (roots === scannedRoots) {
           knownAgents = new Map(data.agents.map((a) => [path_default.resolve(a.path).toLowerCase(), a]));
           knownCoordination = data.coordination;
@@ -8254,6 +8305,7 @@ async function createBackend({ copyText }) {
     }
     return pending;
   }
+  let namedDepartments = departmentNames((await loadConfig(configFile, roots)).departmentNames);
   const api = {
     initialTheme: theme,
     initialLanguage: language,
@@ -8299,6 +8351,11 @@ async function createBackend({ copyText }) {
       applyAgentDisplayNames({ agents: [agent] }, agentDisplayNames);
       pending = null;
       return { name: agent.name, folderName: agent.folderName };
+    }),
+    renameDepartment: (root, name) => serial(async () => {
+      namedDepartments = await saveDepartmentName(configFile, root, name, roots);
+      pending = null;
+      return {};
     }),
     // Suppression d'un compagnon : code à recopier, puis corbeille du système (voir agent-delete.mjs).
     prepareAgentDeletion: (directory) => result(async () => deletion.prepare(agentFor(directory), [...roots], [...knownAgents.values()])),
@@ -8582,7 +8639,7 @@ async function boot(desktop) {
   const { api } = await createBackend({ copyText: (text2) => navigator.clipboard.writeText(text2) });
   window.aios = Object.freeze({ ...api, chooseDirectory: () => chooseDirectory(desktop, host) });
   gate.hidden = true;
-  for (const src of ["./theme.js", "./i18n-en.js", "./i18n.js", "./vendor/xterm.js", "./vendor/addon-fit.js", "./terminal-panel.js", "./office-view.js", "./app.js"]) await loadScript(src);
+  for (const src of ["./theme.js", "./i18n-en.js", "./i18n.js", "./vendor/xterm.js", "./vendor/addon-fit.js", "./terminal-panel.js", "./office-view.js", "./map-view.js", "./map-settings.js", "./app.js"]) await loadScript(src);
   checkAiosRelease(AIOS_VERSION).catch(() => {
   });
 }

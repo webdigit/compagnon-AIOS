@@ -11,6 +11,7 @@ import { createToolDetector, cliDefinitions } from '../../cli-tools.mjs';
 import { TerminalSessions } from '../../pty-sessions.mjs';
 import { UPDATE_PROMPT } from '../../update.mjs';
 import { creationDestination, creationPrompt, installCompanion } from '../../companion-create.mjs';
+import { applyDepartments, departmentNames, saveDepartmentName } from '../../departments.mjs';
 import { withSchedules, loadScheduleSources, scheduleLocations } from '../../schedules.mjs';
 import { createReleaseChecker, updateStatus } from '../../releases.mjs';
 import { createDoctorCare } from '../../doctor-care.mjs';
@@ -181,6 +182,7 @@ export async function createBackend({ copyText }) {
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         await withSchedules(data, schedules);
+        applyDepartments(data, namedDepartments);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }
         return data;
       });
@@ -190,6 +192,7 @@ export async function createBackend({ copyText }) {
     return pending;
   }
 
+  let namedDepartments = departmentNames((await loadConfig(configFile, roots)).departmentNames);
   const api = {
     initialTheme: theme,
     initialLanguage: language,
@@ -222,6 +225,7 @@ export async function createBackend({ copyText }) {
       applyAgentDisplayNames({ agents: [agent] }, agentDisplayNames); pending = null;
       return { name: agent.name, folderName: agent.folderName };
     }),
+    renameDepartment: (root, name) => serial(async () => { namedDepartments = await saveDepartmentName(configFile, root, name, roots); pending = null; return {}; }),
     // Suppression d'un compagnon : code à recopier, puis corbeille du système (voir agent-delete.mjs).
     prepareAgentDeletion: directory => result(async () => deletion.prepare(agentFor(directory), [...roots], [...knownAgents.values()])),
     deleteAgent: (directory, token, folder, code) => serial(async () => {

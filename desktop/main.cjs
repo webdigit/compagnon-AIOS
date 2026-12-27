@@ -25,6 +25,7 @@ async function createWindow() {
   const { pendingMemberUpdates, memberUpdatePrompt, teamMembersOf } = await import('../member-updates.mjs');
   const { creationDestination, creationPrompt, installCompanion, installPublishedCompanion } = await import('../companion-create.mjs');
   const { withSchedules } = await import('../schedules.mjs');
+  const { applyDepartments, departmentNames, saveDepartmentName } = await import('../departments.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
   const checkRelease = smoke ? async () => ({ version: '0.41.0', checkedAt: new Date().toISOString(), error: null }) : createReleaseChecker();
   // Packaged builds keep machine-specific configuration outside the application.
@@ -364,6 +365,16 @@ async function createWindow() {
       return { ok: true };
     } catch (e) { return { ok: false, error: e.message }; }
   });
+  let namedDepartments = departmentNames((await loadConfig(configFile, roots)).departmentNames);
+  // Nom affiché d'un département (un dossier parcouru) : seulement dans la configuration d'AIOS.
+  ipcMain.handle('aios:rename-department', async (event, root, name) => {
+    checkSender(event);
+    if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
+    saving = true;
+    try { namedDepartments = await saveDepartmentName(configFile, root, name, roots); pending = null; return { ok: true }; }
+    catch (e) { return { ok: false, error: e.message }; }
+    finally { saving = false; }
+  });
   ipcMain.handle('aios:snapshot', (event, forceRelease = false) => {
     checkSender(event);
     if (!pending) {
@@ -378,6 +389,7 @@ async function createWindow() {
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         await withSchedules(data);
+        applyDepartments(data, namedDepartments);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }
         return data;
       });
@@ -422,7 +434,7 @@ async function createWindow() {
         })()`);
         console.log('AIOS_SMOKE ' + JSON.stringify(report));
         if (report.nodeInRenderer !== 'undefined' || report.bridge !== 'function') throw Error('Isolation invalide');
-        if (report.cards !== report.agents || report.modules !== 11) throw Error('Interface incomplète');
+        if (report.cards !== report.agents || report.modules !== 12) throw Error('Interface incomplète');
         const pendingReport = await window.webContents.executeJavaScript(`(() => {
           const original = snapshot, oldKind = kind, oldQuery = query;
           try {

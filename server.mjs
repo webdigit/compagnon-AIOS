@@ -9,6 +9,7 @@ import { createAgreementJournal } from './agreement-journal.mjs';
 import { readMeeting } from './team-meeting.mjs';
 import { createReleaseChecker, updateStatus } from './releases.mjs';
 import { withSchedules } from './schedules.mjs';
+import { applyDepartments, departmentNames } from './departments.mjs';
 const checkRelease = createReleaseChecker();
 
 const base = path.dirname(fileURLToPath(import.meta.url));
@@ -28,7 +29,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET') { res.writeHead(405).end(); return; }
   try {
     if (req.url === '/api/snapshot') {
-      pending ||= Promise.all([discover(roots, { journal }), checkRelease(), loadConfig(path.join(base, 'config.local.json'), roots)]).then(async ([data, release, currentConfig]) => { applyAgentDisplayNames(data, currentConfig.agentDisplayNames); await withSchedules(data); await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, path.join(base, 'responsable-qualite'), currentConfig.teamMeetings[path.resolve(a.path).toLowerCase()]); } catch { a.meeting = null; } })); return { ...data, release, agents: data.agents.map(agent => ({ ...agent, updateStatus: updateStatus(agent.version, release) })) }; }).finally(() => { pending = null; });
+      pending ||= Promise.all([discover(roots, { journal }), checkRelease(), loadConfig(path.join(base, 'config.local.json'), roots)]).then(async ([data, release, currentConfig]) => { applyAgentDisplayNames(data, currentConfig.agentDisplayNames); applyDepartments(data, departmentNames(currentConfig.departmentNames)); await withSchedules(data); await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, path.join(base, 'responsable-qualite'), currentConfig.teamMeetings[path.resolve(a.path).toLowerCase()]); } catch { a.meeting = null; } })); return { ...data, release, agents: data.agents.map(agent => ({ ...agent, updateStatus: updateStatus(agent.version, release) })) }; }).finally(() => { pending = null; });
       const data = await pending;
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
       return;
@@ -38,6 +39,8 @@ const server = http.createServer(async (req, res) => {
     assets['/i18n-en.js'] = ['i18n-en.js', 'text/javascript'];
     assets['/i18n.js'] = ['i18n.js', 'text/javascript'];
     assets['/office-view.js'] = ['office-view.js', 'text/javascript'];
+    assets['/map-view.js'] = ['map-view.js', 'text/javascript'];
+    assets['/map-settings.js'] = ['map-settings.js', 'text/javascript'];
     const asset = assets[req.url];
     if (!asset) { res.writeHead(404).end(); return; }
     const content = await readFile(path.join(base, 'public', asset[0]));

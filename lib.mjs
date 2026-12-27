@@ -13,7 +13,7 @@ import { parseDelegations, delegationProgress } from './delegations.mjs';
 import { versionLine, gradeLines } from './fields.mjs';
 import { readPilotReceipts, pilotState } from './pilot-maintenance.mjs';
 
-export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md', 'repliques.md'];
+export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md', 'repliques.md', 'procedures.md'];
 const clean = s => s.replace(/[*`]/g, '').trim();
 
 // Parse tables only outside fenced examples. Retain original cells for inspection.
@@ -179,7 +179,7 @@ export async function discover(roots, { journal } = {}) {
           if (info.size > 2_000_000) throw new Error('fichier supérieur à 2 Mo');
           texts[file] = await readFile(location, 'utf8');
           metadata[file] = { modified: info.mtime.toISOString() };
-        } catch (e) { if (!(['equipe.md', 'principles.md', 'paire.md', 'report.md', 'repliques.md'].includes(file) && e.code === 'ENOENT')) issues.push(`${file} : ${e.code === 'ENOENT' ? 'absent' : e.code || e.message}`); }
+        } catch (e) { if (!(['equipe.md', 'principles.md', 'paire.md', 'report.md', 'repliques.md', 'procedures.md'].includes(file) && e.code === 'ENOENT')) issues.push(`${file} : ${e.code === 'ENOENT' ? 'absent' : e.code || e.message}`); }
       }
       const parsed = parse(texts);
       try {

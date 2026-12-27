@@ -135,7 +135,7 @@ export async function savePreferredTool(file, preferredTool, defaults = []) {
   return preferredTool;
 }
 
-async function writeConfiguration(file, config) {
+export async function writeConfiguration(file, config) {
   await mkdir(path.dirname(file), { recursive: true });
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
