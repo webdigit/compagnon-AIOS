@@ -30,6 +30,8 @@ const shot = async name => { if (shots) { await page.waitForTimeout(350); await 
 const step = async (label, fn) => { try { await fn(); console.log('ok   ', label); } catch (e) { console.log('ÉCHEC', label, '-', e.message.split('\n')[0]); process.exitCode = 1; } };
 const need = (value, what) => { if (!value) throw Error(what); }, body = () => page.textContent('#map'), saved = async () => JSON.parse(await readFile(config, 'utf8'));
 const node = text => page.locator('#map button.map-node').filter({ has: page.locator('strong', { hasText: new RegExp(`(^|· )${text}`) }) }).first(), here = () => page.textContent('.map-crumb.is-here');
+// La relecture automatique (15 s) peut être en cours : load() ne ferait alors rien. On attend sa fin.
+const reload = () => page.evaluate(async () => { while (busy) await new Promise(r => setTimeout(r, 20)); await load(); });
 const open = async () => { await page.locator('#navigation button', { hasText: /Carte|Map/ }).click(); await page.waitForSelector('#map .map-node'); }, top = async () => { while (await page.locator('.map-crumbs button').count()) await page.locator('.map-crumbs button').first().click(); };
 page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1440, height: 940 });
 await page.waitForSelector('#office .office-root', { timeout: 20000 });
@@ -61,8 +63,6 @@ await step('délégation : la demande part dans le terminal, rien n’est écrit
   await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Demande envoyée dans le terminal')); need(await readFile(file, 'utf8') === before, 'fichier modifié');
   for (const s of await page.evaluate(() => window.aiosTerminal.runningSessions())) await page.evaluate(id => window.aios.terminalStop(id), s.id); await page.waitForFunction(() => !window.aiosTerminal.runningSessions().length);
 });
-// La relecture automatique (15 s) peut être en cours : load() ne ferait alors rien. On attend sa fin.
-const reload = () => page.evaluate(async () => { while (busy) await new Promise(r => setTimeout(r, 20)); await load(); });
 const roots = list => page.evaluate(async list => { const r = await window.aios.saveRoots(list); if (!r.ok) throw Error(r.error); }, list).then(reload);
 await step('un second dossier d’agents : la carte devient une entreprise, sans rien configurer d’autre', async () => {
   await roots([studio, client]); await page.waitForTimeout(200); need(await page.locator('.map-crumb').count() === 5, 'le lieu ouvert n’a pas gagné son département'); await top(); const t = await body(); need(await here() === 'Mon entreprise', await here());
