@@ -400,12 +400,15 @@ async function createWindow() {
       try {
         const report = await window.webContents.executeJavaScript(`(async () => {
           const data = await window.aios.snapshot();
+          // L'application s'ouvre sur le Plateau : les cartes sont au Bureau.
+          while (!document.querySelector('#navigation button') || !snapshot) await new Promise(r => setTimeout(r, 50));
+          go('desktop');
           while (document.querySelectorAll('.agent-card').length !== data.agents.length || !document.querySelector('#navigation button')) await new Promise(r => setTimeout(r, 50));
           return { agents: data.agents.length, cards: document.querySelectorAll('.agent-card').length, modules: document.querySelectorAll('#navigation button').length, bridge: typeof window.aios.snapshot, nodeInRenderer: typeof require, title: document.title };
         })()`);
         console.log('AIOS_SMOKE ' + JSON.stringify(report));
         if (report.nodeInRenderer !== 'undefined' || report.bridge !== 'function') throw Error('Isolation invalide');
-        if (report.cards !== report.agents || report.modules !== 10) throw Error('Interface incomplète');
+        if (report.cards !== report.agents || report.modules !== 11) throw Error('Interface incomplète');
         const pendingReport = await window.webContents.executeJavaScript(`(() => {
           const original = snapshot, oldKind = kind, oldQuery = query;
           try {
@@ -480,7 +483,7 @@ async function createWindow() {
           await window.aios.terminalInput(s.id, "Write-Output ('AIOS_' + 'PTY_ROUNDTRIP')\\r");
           let state;
           for (let i = 0; i < 150; i++) { state = await window.aios.terminalState(s.id); if (state.output.includes('AIOS_PTY_ROUNDTRIP')) break; await new Promise(r => setTimeout(r, 50)); }
-          if (!state.output.includes('AIOS_PTY_ROUNDTRIP')) throw Error('Pas de retour PTY');
+          if (!state.output.includes('AIOS_PTY_ROUNDTRIP')) throw Error('Pas de retour PTY : ' + JSON.stringify(state.output.slice(-300)));
           return { inputOutput: true, hideAndRestore: true, running: state.running };
         })()`);
         console.log('AIOS_PTY ' + JSON.stringify(ptyReport));
@@ -544,7 +547,7 @@ async function createWindow() {
           if (document.querySelector('#heading').textContent !== 'Bureau des compagnons') throw Error('Retour au bureau incorrect');
           [...document.querySelectorAll('#navigation button')].find(b => b.textContent.includes('Réglages')).click();
           document.querySelector('#breadcrumb button').click();
-          if (document.querySelector('#heading').textContent !== 'Bureau des compagnons') throw Error('Retour à l’espace personnel incorrect');
+          if (document.querySelector('#heading').textContent !== 'Plateau') throw Error('Retour à l’espace personnel incorrect');
           return { parent: true, root: true };
         })()`);
         console.log('AIOS_BREADCRUMB ' + JSON.stringify(breadcrumbReport));
@@ -687,7 +690,7 @@ async function createWindow() {
           if (!replySent) throw Error('Réponse non écrite dans le terminal');
           await waitFor(() => document.querySelector('#decisionComposer').hidden, 'Réponse envoyée retirée du panneau');
           picker.value = replyKey; picker.dispatchEvent(new Event('change'));
-          await waitFor(() => !document.querySelector('#decisionReplyOption').hidden, 'Nouvelle préparation de réponse');
+          await waitFor(() => !document.querySelector('#decisionComposer').hidden && !document.querySelector('#decisionReplyOption').hidden, 'Nouvelle préparation de réponse');
           const answerChoice = document.querySelector('#decisionReplyOption');
           if (!answerChoice.querySelector('option[value="option:C"]')) throw Error('Troisième choix explicite absent');
           answerChoice.value = 'option:B'; answerChoice.dispatchEvent(new Event('change'));
