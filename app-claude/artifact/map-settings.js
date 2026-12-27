@@ -10,7 +10,7 @@ function renderMap(force = true) {
   if (view !== 'map' || !snapshot) return;
   const host = $('map'); host.hidden = false;
   if (!force && window.aiosMap.typing(host)) return;
-  window.aiosMap.render(host, snapshot, { theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, control: mapControl, openFile: source });
+  window.aiosMap.render(host, snapshot, { theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, agentModel: !!window.aios?.saveAgentModel, control: mapControl, openFile: source });
 }
 window.addEventListener('aios-theme-changed', () => renderMap());
 window.addEventListener('aios-terminal-sessions-changed', () => renderMap(false));
@@ -51,6 +51,60 @@ function mapToolSelect(key, first, value, save) {
   for (const t of (snapshot.tools || []).filter(t => t.supported)) { const o = new Option(`${t.name}${t.available ? '' : ' · indisponible'}`, t.id); o.disabled = !t.available; select.append(o); }
   select.value = value || ''; select.onchange = () => { const next = select.value; mapSave(key, () => save(next)); };
   box.append(select); mapNote(key, box); return box;
+}
+// ---------- Le modèle d'un agent ou de l'équipe, pour une IA. La liste vient du CLI de cet ordinateur ; Claude n'en
+// donne pas : ses familles (toujours la dernière version), ou un nom tapé à la main.
+const modelLists = new Map(), modelTyping = new Set();
+function modelList(provider, redraw) {
+  const known = modelLists.get(provider); if (known && (!known.until || Date.now() < known.until)) { if (!known.value) known.waiting.add(redraw); return known.value; }
+  const entry = { value: null, until: 0, waiting: new Set([redraw]) }; modelLists.set(provider, entry);
+  window.aios.agentModelChoices(provider).then(r => r.ok ? r : { models: [], listed: false }, () => ({ models: [], listed: false })).then(value => { entry.value = value; entry.until = Date.now() + (value.models.length ? 600_000 : 20_000); for (const draw of entry.waiting) draw(); });
+  return null;
+}
+// value null : pas de valeur commune, rien n'est présélectionné. save('') = automatique.
+function modelSelect(key, provider, value, disabled, save, redraw) {
+  const list = modelList(provider, redraw), out = [], select = el('select'); select.dataset.key = `${key}-select`; select.disabled = disabled || !list; select.setAttribute('aria-label', mapSay('Modèle')); select.setAttribute('data-no-i18n', '');
+  if (value === null) { const o = new Option(mapSay('Choisir un modèle pour tous'), '-'); o.disabled = true; select.append(o); }
+  select.append(new Option(mapSay('Automatique'), ''));
+  const models = list?.models || [];
+  for (const m of models.filter(m => !m.hidden || m.id === value)) select.append(new Option(provider === 'claude' ? mapSay(`${m.name}, dernière version`) : m.name, m.id));
+  if (value && !models.some(m => m.id === value)) select.append(new Option(value, value));
+  if (list && !list.listed) select.append(new Option(mapSay('Autre modèle…'), '+'));
+  const typing = modelTyping.has(key) && list && !list.listed; select.value = typing ? '+' : value === null ? '-' : value;
+  select.onchange = () => { if (select.value === '+') { modelTyping.add(key); redraw(); return; } modelTyping.delete(key); save(select.value); };
+  out.push(select);
+  if (typing) {
+    const form = el('form', undefined, 'map-line'), input = el('input'); input.type = 'text'; input.required = true; input.maxLength = 80; input.spellcheck = false; input.autocapitalize = 'none'; input.dataset.key = `${key}-name`; input.setAttribute('aria-label', mapSay('Nom exact du modèle')); input.placeholder = mapSay('Nom exact du modèle'); input.disabled = disabled;
+    const ok = mapButton(`${key}-ok`, 'Utiliser', null, 'primary'); ok.type = 'submit'; ok.onclick = null; ok.disabled = disabled;
+    form.onsubmit = event => { event.preventDefault(); const name = input.value.trim(); if (name) save(name).then(saved => { if (saved) { modelTyping.delete(key); redraw(); } }); };
+    form.append(input, ok); out.push(form, el('p', 'Un nom que l’IA ne connaît pas ne bloque rien : la session continue en automatique, et le réglage y revient.', 'muted'));
+  }
+  return out;
+}
+const MODEL_SAVED = 'Enregistré chez l’agent, pour les prochaines ouvertures par AIOS. Une session déjà ouverte garde son modèle.';
+async function saveModel(agents, provider, model) {
+  const result = mapChecked(await window.aios.saveAgentModel(agents.map(a => a.path), provider, model));
+  for (const { path, value } of result.saved) for (const a of [...agents, ...(snapshot?.agents || [])]) if (samePath(a.path, path)) a.models = { ...a.models, [provider]: value };
+  if (result.failed.length) throw Error(`Pas enregistré chez ${result.failed.map(f => f.name).join(', ')} : ${result.failed[0].error}`);
+}
+const mapSaved = async (key, work) => { await mapSave(key, work); return !mapMessages.get(key)?.error; };
+function mapAgentModel({ agent, provider }) {
+  const box = el('div', undefined, 'map-control'), key = `model:${agent.path}:${provider}`;
+  box.append(...modelSelect(key, provider, agent.models?.[provider]?.model || '', mapBusy, next => mapSaved(key, async () => { await saveModel([agent], provider, next); return MODEL_SAVED; }), () => renderMap()));
+  mapNote(key, box); return box;
+}
+function mapTeamModel({ agents, provider }) {
+  const box = el('div', undefined, 'map-control'), key = `teamModel:${provider}`, toolOf = a => a.tool || snapshot.preferredTool || '';
+  const t = window.aiosMap.teamModels(agents, (snapshot.tools || []).filter(x => x.id === provider), toolOf)[0]; if (!t) return box;
+  const followers = t.rows.filter(a => !t.exceptions.includes(a)), saved = 'Enregistré chez les agents, pour les prochaines ouvertures par AIOS. Une session déjà ouverte garde son modèle.';
+  box.append(...modelSelect(key, provider, t.rule, mapBusy, next => mapSaved(key, async () => { await saveModel(followers, provider, next); return saved; }), () => renderMap()));
+  const list = el('ul', undefined, 'map-team');
+  for (const a of t.rows) {
+    const own = a.models?.[provider]?.model || '', out = t.exceptions.includes(a);
+    const b = out ? mapButton(`model:${a.path}`, 'Suivre l’équipe', () => mapSaved(key, async () => { await saveModel([a], provider, t.rule); return saved; })) : mapButton(`model:${a.path}`, 'Faire une exception', () => { window.aiosMap.open([`agent:${a.path}`, 'model']); renderMap(); });
+    b.disabled = mapBusy; list.append(mapTeamRow(a, own || 'automatique', out ? 'exception' : '', b, !!own));
+  }
+  box.append(list); mapNote(key, box); return box;
 }
 // Les blocs repris de la roue ⚙ portent des identifiants : la carte n'en garde pas, ils restent uniques.
 const mapBorrow = box => { const out = el('div', undefined, 'map-control map-borrowed'); if (box) { box.removeAttribute('id'); box.querySelectorAll('[id]').forEach(n => n.removeAttribute('id')); out.append(box); } return out; };
@@ -197,6 +251,8 @@ function mapControl(c) {
       const standard = (snapshot.tools || []).find(t => t.id === snapshot.preferredTool);
       return mapToolSelect(`tool:${agent.path}`, standard ? `Par défaut (${standard.name})` : 'Par défaut', agent.tool, async next => { agent.tool = mapChecked(await window.aios.saveAgentTool(agent.path, next)).tool; return 'Enregistré pour les prochaines ouvertures. Une session déjà ouverte garde son IA.'; });
     }
+    case 'agentModel': return mapAgentModel(c);
+    case 'teamModel': return mapTeamModel(c);
     case 'defaultTool': return window.aios?.saveTool ? mapToolSelect('defaultTool', snapshot.preferredTool ? '' : 'Choisir un outil disponible', snapshot.preferredTool, async next => { if (next) snapshot.preferredTool = mapChecked(await window.aios.saveTool(next)).preferredTool; return 'Outil enregistré pour les prochaines ouvertures et mises à jour.'; }) : null;
     case 'theme': return mapChoice('theme', [['light', '☀ Clair'], ['dark', '☾ Sombre']], window.aiosTheme.current(), value => window.aiosTheme.set(value));
     case 'language': return mapChoice('language', [['fr', 'Français'], ['en', 'English']], window.aiosI18n?.lang || 'fr', value => window.aiosI18n.set(value));

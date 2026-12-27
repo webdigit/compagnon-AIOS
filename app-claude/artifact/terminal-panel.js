@@ -183,7 +183,7 @@
     }
     const s = sessions.get(active);
     title.textContent = s ? `TERMINAL · ${s.toolName || 'CLI'}` : 'TERMINAL IA';
-    status.textContent = s ? s.running ? 'Session en cours' : `Session terminée${s.exitCode == null ? '' : ` · code ${s.exitCode}`}` : '';
+    status.textContent = s ? s.running ? s.notice ? `Session en cours · ${s.notice}` : 'Session en cours' : `Session terminée${s.exitCode == null ? '' : ` · code ${s.exitCode}`}` : '';
     stop.disabled = !s?.running;
     stop.textContent = s?.mode === 'install' ? 'Arrêter l’installation' : s?.closureRequested ? 'Finaliser la clôture' : 'Clôturer la session';
     renderClosure();
@@ -200,6 +200,8 @@
   function deliver(s, message) {
     if (sessions.get(s.id) !== s) return;
     if (message.type === 'data' && message.seq > s.seq) { s.seq = message.seq; s.term.write(message.data); }
+    // L'IA a refusé le modèle choisi pour l'agent : la session continue en automatique.
+    if (message.type === 'model') { s.notice = message.notice; refresh(); }
     if (message.type !== 'exit') return;
     // Installation d'un CLI : le terminal reste lisible après la fin, et la détection est relancée.
     if (s.mode === 'install') {
@@ -208,6 +210,7 @@
     } else closeSession(s.id);
   }
   window.aios.onTerminalEvent(message => {
+    if (message.type === 'model') window.dispatchEvent(new Event('aios-model-reset'));
     if (closed.has(message.id)) return;
     const s = sessions.get(message.id);
     if (s?.ready) deliver(s, message);
@@ -236,13 +239,14 @@
       term.open(host); refresh();
     } else { dock.hidden = false; term.open(host); show(s.id); }
     reopen.hidden = false;
+    if (s.notice) window.dispatchEvent(new Event('aios-model-reset'));
     term.onData(data => { if (s.running) window.aios.terminalInput(s.id, data).catch(() => { status.textContent = 'Saisie non transmise : session indisponible.'; }); });
     term.onResize(({ cols, rows }) => { if (s.running) window.aios.terminalResize(s.id, cols, rows).catch(() => {}); });
     try {
       const state = await window.aios.terminalState(s.id);
       if (sessions.get(s.id) !== s) return;
       if (!state.running) { closeSession(s.id); return; }
-      s.seq = state.seq; s.running = state.running; s.exitCode = state.exitCode;
+      s.notice = state.notice || s.notice; s.seq = state.seq; s.running = state.running; s.exitCode = state.exitCode;
       term.write(state.output); s.ready = true;
       for (const message of early.get(s.id) || []) deliver(s, message);
       early.delete(s.id); refresh(); fit();

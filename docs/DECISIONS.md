@@ -15,6 +15,20 @@ La lecture se fait par nom de colonne, sans déduire une recommandation de sa po
 extension facultative des fichiers qui la portent déjà. Aucun champ de ce nom n'est attendu ou
 signalé manquant. L'accord vise la recommandation affichée, sans élargir les autorisations.
 
+## L'autre fichier qu'AIOS écrit chez un agent : `modele.md`
+
+Hors reçus d'accord, AIOS n'écrit qu'un fichier dans la mémoire d'un agent : `ai-memory/modele.md`
+(gabarit 0.57.0, FORMAT section 5ter). Il ne contient que le réglage de l'opérateur, une ligne par IA
+(`Claude : automatique`), et rien de ce que l'agent apprend ou décide. L'écrire au clic évite
+d'ouvrir une session IA pour changer un mot.
+
+- Écrit seulement quand l'opérateur choisit dans AIOS, ou quand l'IA refuse le modèle choisi : la
+  ligne revient alors à `automatique`, avec sa trace. Rien n'est créé tant que tout est automatique.
+- AIOS ne touche qu'aux lignes de l'IA concernée ; le reste du fichier est rendu tel quel. Même garde
+  que pour les reçus : pas de lien, chemin résolu sous l'agent, écriture par fichier temporaire.
+- La valeur lue est une donnée. Un nom qui n'a pas la forme d'un nom de modèle (espace, option,
+  caractère de shell) vaut `automatique` et n'arrive jamais au lancement (`agent-model.mjs`).
+
 ## Enregistrement
 
 Deux IPC distincts : prévisualisation puis confirmation, accessibles uniquement au renderer local

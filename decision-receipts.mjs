@@ -6,12 +6,12 @@ import { fingerprint } from './decision-format.mjs';
 const folder = 'decisions-operateur-aios';
 const schema = 'compagnon-aios.operator-decision.v1';
 const locks = new Set();
-async function regular(location, directory = false) {
+export async function regular(location, directory = false) {
   const info = await lstat(location);
   if (info.isSymbolicLink() || !(directory ? info.isDirectory() : info.isFile())) throw Error('Chemin non régulier : opération refusée.');
   return info;
 }
-async function memoryPath(agent) {
+export async function memoryPath(agent) {
   await regular(agent, true); const memory = path.join(agent, 'ai-memory'); await regular(memory, true);
   if (path.dirname(await realpath(memory)).toLowerCase() !== (await realpath(agent)).toLowerCase()) throw Error('Mémoire hors du dossier de l’agent.');
   return memory;

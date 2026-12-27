@@ -32,11 +32,11 @@ l'accepter et la transmettre à son terminal. La lumière des fenêtres suit l'h
 Tout ce qui fait tourner les agents, sur un seul dessin où l'on entre : les IA à gauche, vous, le
 pilote et ses membres au centre, le socle commun, les règles et les procédures à droite. Un clic sur
 un agent, un thème, puis un élément mène au réglage ou à la ligne exacte du fichier. Les réglages déjà
-présents dans AIOS (noms, IA par défaut, délégations, accords du pilote, tournée, réunion, thème,
+présents dans AIOS (noms, IA et modèle de chaque agent, délégations, accords du pilote, tournée, réunion, thème,
 langue, dossiers) s'y changent, avec les mêmes accords qu'ailleurs.
 
 Un clic sur « Toi » ouvre les **réglages pour tous** : une règle pour toute l'équipe ou tout un
-département (maintenance, mises à jour, bonnes pratiques, délégations), et les agents qui font
+département (modèle, maintenance, mises à jour, bonnes pratiques, délégations), et les agents qui font
 exception. Une exception reste en place quand vous changez la règle.
 
 La Carte suit les dossiers parcourus. Dès que deux d'entre eux contiennent des agents, chaque dossier
@@ -112,7 +112,8 @@ cette protection. Détails dans [Signature et blocage Windows](docs/DISTRIBUTION
 - **AIOS ne raisonne pas.** Il ne lance aucun raisonnement IA de lui-même : Claude, Codex ou un
   autre hôte travaille dans le dossier de l'agent, et AIOS lui ouvre un terminal.
 - **AIOS n'écrit pas dans la mémoire des agents.** Il y pose seulement des reçus d'accord datés
-  (`ai-memory/decisions-operateur-aios/`), et met un dossier à la corbeille quand vous le
+  (`ai-memory/decisions-operateur-aios/`) et le modèle que vous choisissez pour chacun
+  (`ai-memory/modele.md`), et met un dossier à la corbeille quand vous le
   supprimez, après confirmation. Le contrat est dans [`docs/DECISIONS.md`](docs/DECISIONS.md).
 - **Tout reste sur votre poste.** Pas de plateforme hébergée ; les dossiers et textes des agents ne
   sont envoyés nulle part. AIOS ne consulte que GitHub, pour connaître les versions publiées et

@@ -36,11 +36,11 @@ season.
 Everything that makes the agents work, on one drawing you can go into: the AIs on the left, you, the
 pilot and its members in the middle, the common base, rules and procedures on the right. Click an
 agent, a topic, then an item to reach the setting or the exact line of the file. The settings already
-in AIOS (names, default AI, delegations, pilot approvals, round, meeting, theme, language, folders)
+in AIOS (names, AI and model of each agent, delegations, pilot approvals, round, meeting, theme, language, folders)
 can be changed there, with the same approvals as elsewhere.
 
 Clicking “You” (*Toi*) opens the **settings for everyone**: one rule for the whole team or a whole
-department (maintenance, updates, best practices, delegations), and the agents that are exceptions.
+department (model, maintenance, updates, best practices, delegations), and the agents that are exceptions.
 An exception stays in place when you change the rule.
 
 The Map follows the scanned folders. As soon as two of them contain agents, each folder becomes a
@@ -115,7 +115,8 @@ Smart App Control may block it, and we do not recommend turning that protection 
 - **AIOS does not reason.** It starts no AI reasoning on its own: Claude, Codex or another host
   works in the agent's folder, and AIOS opens a terminal for it.
 - **AIOS does not write into the agents' memory.** It only records dated agreement receipts there
-  (`ai-memory/decisions-operateur-aios/`), and moves a folder to the trash when you delete it,
+  (`ai-memory/decisions-operateur-aios/`) and the model you choose for each agent
+  (`ai-memory/modele.md`), and moves a folder to the trash when you delete it,
   after confirmation. The contract is in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 - **Everything stays on your computer.** No hosted platform; the agents' folders and texts are sent
   nowhere. AIOS only contacts GitHub, to check the published versions and download the template.

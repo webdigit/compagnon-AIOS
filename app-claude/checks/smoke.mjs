@@ -196,6 +196,9 @@ await step('IA par compagnon : Gemini choisi pour Alice seule, terminal ouvert a
   await page.locator('#companionCog').click();
   await page.selectOption('#companionToolChoice', 'gemini');
   await page.waitForFunction(() => document.querySelector('#companionTool').textContent.includes('Enregistré'), null, { timeout: 10000 });
+  const modelSaved = expected => page.waitForFunction(m => document.querySelector('#companionTool').textContent.includes('Enregistré chez l’agent') && (snapshot.agents.find(a => a.name === 'Alice').models?.gemini?.model || '') === m, expected, { timeout: 10000 });
+  await page.waitForSelector('[data-key="companionModel-select"]:not([disabled])', { timeout: 10000 }); await page.selectOption('[data-key="companionModel-select"]', '+'); await page.fill('[data-key="companionModel-name"]', 'g-essai'); await page.locator('[data-key="companionModel-ok"]').click(); await modelSaved('g-essai');
+  if (!/^Gemini : g-essai$/m.test(await readFile(path.join(memory, 'modele.md'), 'utf8'))) throw Error('modèle non écrit chez l’agent');
   if (process.env.TOOL_SHOT) await page.locator('#companionSettings').screenshot({ path: process.env.TOOL_SHOT });
   await page.locator('#companionSettingsClose').click();
   const outputOf = async (open, expected) => {
@@ -205,6 +208,8 @@ await step('IA par compagnon : Gemini choisi pour Alice seule, terminal ouvert a
     for (let i = 0; i < 50 && (await page.evaluate(() => window.aiosTerminal.runningSessions().length)); i++) await page.waitForTimeout(100);
     if (!state.output.includes(expected)) throw Error('sortie inattendue : ' + state.output);
   };
+  await outputOf(page.evaluate(d => window.aios.openClaude(d), agent), 'FAUX-AGY option=--model dans');
+  const auto = await page.evaluate(d => window.aios.saveAgentModel([d], 'gemini', ''), agent); if (!auto.ok) throw Error(auto.error);
   await outputOf(page.evaluate(d => window.aios.openClaude(d), agent), 'FAUX-AGY option= dans');
   await outputOf(page.evaluate(d => window.aios.changeDelegation(d, { name: 'Intégration', action: 'retire' }), agent), 'FAUX-AGY option=-i dans');
   const plan = await page.evaluate(async d => (await window.aios.snapshot()).agents.find(a => a.path === d).tool, vincent); if (plan) throw Error('Vincent a changé d’IA : ' + plan);

@@ -32,7 +32,7 @@ test('erreurs de l’API desktop converties en codes Node', () => {
 test('macOS et Linux : claude et codex trouvés hors du PATH du shell de connexion', async () => {
   const { mkdtemp, mkdir, writeFile, chmod } = await import('node:fs/promises');
   const os = await import('node:os');
-  const { posixToolDetector, posixCommand, shell } = await import('../src/posix.js');
+  const { posixToolDetector, posixCommand, posixRunCli, shell } = await import('../src/posix.js');
   const { execFileSync } = await import('node:child_process');
   const home = await mkdtemp(`${os.tmpdir()}/aios-mac-`);
   // Installeur officiel de Claude : ~/.local/bin, ajouté au PATH dans ~/.zshrc seulement. Codex par nvm.
@@ -53,4 +53,9 @@ test('macOS et Linux : claude et codex trouvés hors du PATH du shell de connexi
   const g = await posixCommand({ agent: { path: `${home}/agent` }, prompt: 'Accord « é »', provider: 'gemini' });
   assert.equal(execFileSync(g.executable, g.args, g.options).toString().trim(), '2 -i Accord « é »');
   assert.equal(c.options.env.TERM, 'xterm-256color');
+  // Le modèle choisi chez l'agent : un seul argument, jamais écrit dans le script du shell.
+  const m = await posixCommand({ agent: { path: `${home}/agent` }, prompt: 'x', provider: 'gemini', model: 'g-1[a]' });
+  assert.equal(execFileSync(m.executable, m.args, m.options).toString().trim(), '4 --model g-1[a]'); assert.ok(!m.args.at(-1).includes('g-1'));
+  await writeFile(`${home}/.local/bin/agy`, '#!/bin/sh\n[ "$1" = "models" ] && cat && echo "g-1  G Un"\n');
+  assert.equal((await posixRunCli('gemini', ['models'])).trim(), 'g-1  G Un'); await assert.rejects(posixRunCli('gemini', ['$(id)']), /invalides/);
 });

@@ -3,10 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { terminalCommand } from './terminal.mjs';
 import { findCli, cliLaunch, cliDefinitions, isSupportedCli, promptArguments } from './cli-tools.mjs';
 import { qualityArguments } from './team-meeting.mjs';
+import { modelArguments, modelRefused, typedByUser } from './agent-model.mjs';
+
+const RELAUNCH_MS = 120_000; // au-delà, l'agent a commencé à travailler : on signale, sans relancer
 
 export class TerminalSessions {
   sessions = new Map();
-  constructor(notify, buildCommand) { this.notify = notify; this.buildCommand = buildCommand; }
+  opening = new Set();
+  // models (createAgentModels) : le modèle choisi chez l'agent. Sans lui, tout part en automatique.
+  constructor(notify, buildCommand, models = null) { this.notify = notify; this.buildCommand = buildCommand; this.models = models; }
   async start(agent, mode, prompt, provider = 'claude') {
     if (!isSupportedCli(provider)) throw Error('CLI non pris en charge.');
     const existing = [...this.sessions.values()].find(s => s.directory === agent.path && s.running);
@@ -19,17 +24,27 @@ export class TerminalSessions {
       const ended = [...this.sessions.values()].find(s => !s.running);
       if (ended) this.sessions.delete(ended.id); else throw Error('Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.');
     }
-    const command = this.buildCommand ? await this.buildCommand({ agent, mode, prompt, provider }) : await this.windowsCommand(agent.path, mode, prompt, provider);
+    if (this.opening.has(agent.path)) throw Error('Une session s’ouvre déjà pour cet agent. Attendez un instant.');
+    this.opening.add(agent.path);
+    try { return await this.open(agent, mode, prompt, provider); } finally { this.opening.delete(agent.path); }
+  }
+  async open(agent, mode, prompt, provider) {
+    const { model = '', notice = '' } = this.models ? await this.models.forLaunch(agent.path, provider) : {};
+    const command = await this.agentCommand({ agent, mode, prompt, provider, model });
+    return this.launch({ directory: agent.path, name: agent.name, mode, provider, model, notice, request: { agent, mode, prompt, provider } }, command);
+  }
+  async agentCommand(request) {
+    const command = this.buildCommand ? await this.buildCommand(request) : await this.windowsCommand(request);
     const args = command.args.filter(a => a !== '-NoExit');
     if (!this.buildCommand) {
       const script = Buffer.from(args.at(-1), 'base64').toString('utf16le') + '; exit $LASTEXITCODE';
       args[args.length - 1] = Buffer.from(script, 'utf16le').toString('base64');
     }
-    return this.launch({ directory: agent.path, name: agent.name, mode, provider }, { ...command, args });
+    return { ...command, args };
   }
-  async windowsCommand(directory, mode, prompt, provider) {
+  async windowsCommand({ agent, mode, prompt, provider, model }) {
     const cli = await cliLaunch(await findCli(provider));
-    return terminalCommand(directory, cli.executable, process.env, prompt, [...cli.args, ...qualityArguments(mode, provider), ...promptArguments(provider, prompt)]);
+    return terminalCommand(agent.path, cli.executable, process.env, prompt, [...cli.args, ...qualityArguments(mode, provider), ...modelArguments(provider, model), ...promptArguments(provider, prompt)]);
   }
   // Installation d'un CLI absent : la commande de l'installeur officiel (cli-install.mjs), dans un terminal visible.
   async startInstall(provider, command, directory) {
@@ -42,34 +57,61 @@ export class TerminalSessions {
     }
     return this.launch({ directory, name: 'Installation', mode: 'install', provider }, command);
   }
-  launch({ directory, name, mode, provider }, command) {
-    const ptyProcess = pty.spawn(command.executable, command.args, { name: 'xterm-256color', cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }, useConpty: true, useConptyDll: true });
-    const s = { id: randomUUID(), directory, name, mode, provider, toolName: cliDefinitions.find(t => t.id === provider).name, process: ptyProcess, running: true, output: '', seq: 0, exitCode: null };
+  launch({ directory, name, mode, provider, model = '', notice = '', request = null }, command) {
+    const s = { id: randomUUID(), directory, name, mode, provider, model, notice, request, toolName: cliDefinitions.find(t => t.id === provider).name, process: null, running: true, output: '', seq: 0, exitCode: null, cols: 100, rows: 28, startedAt: Date.now(), typed: false, recent: '' };
+    this.attach(s, command);
     this.sessions.set(s.id, s);
+    return this.info(s);
+  }
+  attach(s, command) {
+    const ptyProcess = pty.spawn(command.executable, command.args, { name: 'xterm-256color', cols: s.cols, rows: s.rows, cwd: command.options.cwd, env: { ...command.options.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }, useConpty: true, useConptyDll: true });
+    s.process = ptyProcess;
     ptyProcess.onData(data => {
-      s.output = (s.output + data).slice(-1000000); s.seq++;
-      this.notify({ id: s.id, type: 'data', data, seq: s.seq });
+      if (s.process !== ptyProcess) return; // remplacé par une relance en automatique
+      this.emit(s, data);
+      if (!s.model) return;
+      s.recent = (s.recent + data).slice(-8000);
+      const refusal = modelRefused(s.provider, s.model, s.recent); if (refusal) void this.modelFallback(s, refusal);
     });
     ptyProcess.onExit(({ exitCode }) => {
+      if (s.process !== ptyProcess || !s.running) return;
       s.running = false; s.exitCode = exitCode;
       this.notify({ id: s.id, type: 'exit', exitCode });
     });
-    return this.info(s);
+  }
+  emit(s, data) {
+    s.output = (s.output + data).slice(-1000000); s.seq++;
+    this.notify({ id: s.id, type: 'data', data, seq: s.seq });
+  }
+  // L'IA a refusé le modèle choisi : le réglage de l'agent revient à automatique. Claude continue seul avec son
+  // modèle par défaut (--fallback-model). Sinon AIOS relance la même demande, une seule fois (s.model est vidé),
+  // et seulement si la session vient de s'ouvrir et que personne n'y a rien tapé.
+  async modelFallback(s, refusal) {
+    const model = s.model; s.model = ''; s.recent = '';
+    const relaunch = refusal === 'arret' && !!s.request && !s.typed && Date.now() - s.startedAt < RELAUNCH_MS;
+    const old = s.process; if (relaunch) { s.process = null; try { old.kill(); } catch { /* déjà terminé */ } }
+    s.notice = this.models ? await this.models.refused(s.directory, s.provider, model) : '';
+    if (relaunch && s.running) {
+      this.emit(s, `\x1bc[AIOS] ${s.notice}\r\n[AIOS] La même demande repart en automatique.\r\n\r\n`);
+      try { const command = await this.agentCommand({ ...s.request, model: '' }); if (s.running) this.attach(s, command); }
+      catch (e) { if (s.running) { s.running = false; this.emit(s, `[AIOS] ${e.message}\r\n`); this.notify({ id: s.id, type: 'exit', exitCode: -1 }); } }
+    }
+    this.notify({ id: s.id, type: 'model', notice: s.notice, directory: s.directory });
   }
   get(id) { const s = this.sessions.get(id); if (!s) throw Error('Session introuvable.'); return s; }
   findRunning(directory) { const s = [...this.sessions.values()].find(s => s.directory === directory && s.running); return s ? this.info(s) : null; }
-  info(s) { return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, running: s.running, exitCode: s.exitCode }; }
+  info(s) { return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, notice: s.notice, running: s.running, exitCode: s.exitCode }; }
   state(id) { const s = this.get(id); return { ...this.info(s), output: s.output, seq: s.seq }; }
   write(id, data) {
     const s = this.get(id); if (!s.running) throw Error('La session est arrêtée.');
-    if (typeof data !== 'string' || data.length > 65536) throw Error('Saisie invalide.'); s.process.write(data);
+    if (typeof data !== 'string' || data.length > 65536) throw Error('Saisie invalide.'); if (typedByUser(data)) s.typed = true; s.process?.write(data);
   }
   resize(id, cols, rows) {
     const s = this.get(id); if (!s.running) return;
     if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 2 || cols > 500 || rows < 1 || rows > 300) throw Error('Dimensions invalides.');
-    s.process.resize(cols, rows);
+    s.cols = cols; s.rows = rows; s.process?.resize(cols, rows);
   }
-  stop(id) { const s = this.get(id); if (s.running) { s.process.kill(); s.running = false; this.notify({ id, type: 'exit', exitCode: null }); } }
+  stop(id) { const s = this.get(id); if (s.running) { s.running = false; s.process?.kill(); this.notify({ id, type: 'exit', exitCode: null }); } }
   dispose() { for (const s of this.sessions.values()) this.stop(s.id); }
   get running() { return [...this.sessions.values()].some(s => s.running); }
 }

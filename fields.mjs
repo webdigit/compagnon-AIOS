@@ -58,6 +58,22 @@ export function versionLine(text = '') {
   return null;
 }
 
+// modele.md (gabarit 0.57.0) : une ligne par IA, et la trace d'un retour en automatique.
+export const MODEL_KEYS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+export const RESET_KEYS = ['Remis en automatique', 'Modèle', 'Le'];
+// Un nom de modèle finit sur une ligne de commande : forme stricte, jamais une option (premier caractère).
+export const validModel = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,79}$/.test(value) && value.toLowerCase() !== 'automatique';
+export function modelLines(text = '') {
+  const values = [], resets = [];
+  for (const { line, text: raw } of sectionLines(text)) {
+    const reset = keyLine(raw, RESET_KEYS);
+    if (reset) { if (Object.hasOwn(reset, RESET_KEYS[0])) resets.push({ line, text: raw, values: reset }); continue; }
+    const found = keyLine(raw, Object.values(MODEL_KEYS));
+    if (found) values.push({ line, text: raw, key: Object.keys(found)[0], value: Object.values(found)[0] });
+  }
+  return { values, resets };
+}
+
 // Les fiches de « Grades actuels » : une ligne par compétence, au format des tableaux lus (values, line).
 export function gradeLines(text = '') {
   return sectionLines(text).filter(l => /Grades actuels/i.test(l.section)).flatMap(l => {
@@ -103,6 +119,16 @@ export function formFindings(records, parseTables) {
       else if (!GRADES.includes(grade)) push('capabilities.md', l.line, `Grade « ${values.Grade} » hors du vocabulaire : ${GRADES.filter(g => g !== 'médior').join(', ')}.`, l.text);
       else if (!date(values['Depuis le'])) push('capabilities.md', l.line, `« Depuis le » doit être une date jj/mm/aaaa (lu : « ${values['Depuis le']} »).`, l.text);
       else if (/[*`]/.test(values.Grade)) push('capabilities.md', l.line, 'Le grade s’écrit en clair, sans gras ni accent grave.', l.text);
+    }
+  }
+
+  const modele = text('modele.md');
+  if (modele !== undefined) {
+    const { values } = modelLines(modele);
+    for (const key of Object.values(MODEL_KEYS)) {
+      const mine = values.filter(v => v.key === key);
+      if (mine.length > 1) push('modele.md', mine[1].line, `« ${key} » apparaît ${mine.length} fois. Une seule ligne par IA : en attendant, AIOS reste en automatique.`, mine[1].text);
+      else if (mine.length && mine[0].value.toLowerCase() !== 'automatique' && !validModel(mine[0].value)) push('modele.md', mine[0].line, `« ${key} » doit valoir « automatique » ou un nom de modèle sans espace : en attendant, AIOS reste en automatique.`, mine[0].text);
     }
   }
 

@@ -224,6 +224,12 @@ Si le CLI choisi disparaît, AIOS demande d’en choisir un autre sans basculer 
 
 **Une IA par compagnon.** Dans les réglages d’un compagnon (⚙), **IA de ce compagnon** remplace l’outil par défaut pour lui seul : ouverture, accords, réponses, mise à jour, tournée, réunion. Le choix est rangé dans la configuration d’AIOS, sur cet ordinateur ; rien n’est écrit chez l’agent. Si cette IA n’est plus disponible, AIOS le dit et n’en ouvre pas une autre à sa place. La mémoire et les règles suivent le compagnon d’une IA à l’autre ; ses connecteurs se règlent dans chaque IA.
 
+**Un modèle par compagnon.** Par défaut, tout est en **Automatique** : l’IA choisit son modèle. Pour en choisir un, ouvrir **Son modèle** dans les réglages du compagnon (⚙) ou sur sa fiche de la Carte ; pour toute l’équipe, **Carte / Toi / Modèle de l’équipe**, avec les exceptions visibles. Le choix est écrit chez l’agent, dans `ai-memory/modele.md` : il vaut sur tous les ordinateurs où AIOS ouvre cet agent. Il y a une ligne par IA, parce qu’un modèle ne vaut que pour la sienne.
+
+Codex et Gemini donnent la liste de leurs modèles ; Claude n’en donne pas, AIOS propose donc ses familles (Opus, Sonnet, Haiku, Fable, toujours en dernière version) et **Autre modèle…** pour taper un nom exact. Si le modèle n’est pas, ou plus, disponible, la demande n’est pas perdue : Claude continue avec son modèle par défaut, et pour Codex ou Gemini AIOS relance la même demande une seule fois, sauf si quelqu’un a déjà écrit dans le terminal. Le réglage revient à **Automatique**, et le terminal et la Carte le disent.
+
+Ce choix vaut pour les sessions ouvertes par AIOS. Une tâche programmée ou une conversation ouverte directement dans l’app de l’IA garde le modèle réglé là-bas. Le refus d’un modèle a été vérifié avec Claude ; avec Codex et Gemini, il ne l’a pas encore été sur un compte réel.
+
 **Gemini.** AIOS lance Antigravity CLI (`agy`), qui a remplacé Gemini CLI le 18/06/2026 pour les comptes gratuits et Google One. La connexion au compte Google se fait dans le terminal, à la première ouverture ; AIOS ne lit ni ne garde aucun identifiant. Le Responsable qualité ne tourne pas sous Gemini, parce qu’AIOS ne sait pas encore y limiter ses droits à la lecture des dossiers de l’équipe : il prend Claude CLI ou Codex CLI, s’il y en a un. Gemini n’a pas encore été essayé avec un compagnon réel.
 
 Le protocole d’essai des noyaux est décrit dans [TEST-LECTURE-NOYAUX.md](TEST-LECTURE-NOYAUX.md). Il ne remplace pas les fichiers d’instructions actuels des agents.
