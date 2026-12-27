@@ -7,11 +7,11 @@ import path from 'node:path';
 const home = await mkdtemp(path.join(os.tmpdir(), 'aios-carte-')), bin = path.join(home, 'bin'), studio = path.join(home, 'Claude'), client = path.join(home, 'Client Dupont'), config = path.join(home, '.config', 'Compagnon-AIOS', 'config.local.json');
 await mkdir(bin, { recursive: true });
 for (const [name, version] of [['claude', '2.1.0 (Claude Code)'], ['codex', 'codex-cli 0.90.0']]) { await writeFile(path.join(bin, name), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "${version}"; exit 0; fi\necho "FAUX-${name} pret"\nwhile read line; do echo "recu: $line"; done\n`); await chmod(path.join(bin, name), 0o755); }
-async function companion(root, name, skill, { rules = [], procedures = [], team = null } = {}) {
+async function companion(root, name, skill, { rules = [], procedures = [], team = null, drops = 5 } = {}) {
   const dir = path.join(root, name), memory = path.join(dir, 'ai-memory'); await mkdir(memory, { recursive: true });
   const put = (file, text) => writeFile(path.join(memory, file), `${text}\n\n[fin de ${file}]\n`);
   await put('VERSION.md', '# Version\n\n| Champ | Valeur |\n|---|---|\n| Version courante | 0.55.0 |'); await put('operational-state.md', '# État'); await put('mistakes.md', '# Erreurs'); await put('objectives.md', '# Objectifs');
-  await put('capabilities.md', `# Capacités\n\n### Grades actuels\n\nCompétence : C01 : ${skill} · Grade : junior · Depuis le : 01/12/2026 · Accordé par : JC\n\n## Délégations\n\n| Délégation | Seuil | Ce que l'agent fait seul | État | Où en est |\n|---|---|---|---|---|\n| Intégration | 5 dépôts consécutifs intégrés sans correction | Range seul les notes qu'on lui dépose | active | 3 sur 5 |\n| Tri de volume | Un fichier à +100 % de son plafond | Allège un fichier trop lourd | retirée | |`);
+  await put('capabilities.md', `# Capacités\n\n### Grades actuels\n\nCompétence : C01 : ${skill} · Grade : junior · Depuis le : 01/12/2026 · Accordé par : JC\n\n## Délégations\n\n| Délégation | Seuil | Ce que l'agent fait seul | État | Où en est |\n|---|---|---|---|---|\n| Intégration | ${drops} dépôts consécutifs intégrés sans correction | Range seul les notes qu'on lui dépose | active | 3 sur 5 |\n| Tri de volume | Un fichier à +100 % de son plafond | Allège un fichier trop lourd | retirée | |`);
   await put('learned-rules.md', `# Règles\n\n${rules.map((r, i) => `## R00${i + 1} : ${r}\nOrigine : correction\nStatut : ${i ? 'provisoire' : 'actif'}\n`).join('\n')}\n## R### : \`<titre>\`\nStatut : hypothèse`);
   await put('principles.md', '# Principes\n\n**P001 : Ne jamais envoyer.** Aucun message ne part seul.\n\n**P002 : Ne jamais engager.** Pas de prix.\n\n**P003 : Ne jamais citer un client sans accord.** Règle maison.');
   if (procedures.length) await put('procedures.md', `# Procédures\n\n| ID | Procédure | Déclencheur |\n|---|---|---|\n${procedures.map((p, i) => `| PR00${i + 1} | ${p} | demande de JC |`).join('\n')}`);
@@ -19,7 +19,7 @@ async function companion(root, name, skill, { rules = [], procedures = [], team 
   return dir;
 }
 const members = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Farid'];
-for (const [i, name] of members.entries()) await companion(studio, name, ['Rédaction', 'Compta', 'Support client', 'Veille', 'Site web', 'Agenda'][i], { rules: ['Toujours proposer deux versions', 'Écrire court'], procedures: i ? [] : ['Publier un article'] });
+for (const [i, name] of members.entries()) await companion(studio, name, ['Rédaction', 'Compta', 'Support client', 'Veille', 'Site web', 'Agenda'][i], { rules: ['Toujours proposer deux versions', 'Écrire court'], procedures: i ? [] : ['Publier un article'], drops: name === 'Farid' ? 8 : 5 });
 await companion(studio, 'Hector', 'Coordination', { rules: ['Relancer après deux jours'], team: members });
 await companion(client, 'Zoé', 'Devis', { rules: ['Arrondir à la dizaine'] }); await companion(client, 'Yann', 'Planning');
 Object.assign(process.env, { PATH: `${bin}:${process.env.PATH}`, AIOS_TEST_HOME: home, SHELL: '/bin/sh' });
@@ -58,6 +58,26 @@ await step('IA par défaut et tournée du pilote : les mêmes réglages que dans
 });
 if (await page.evaluate(() => !!window.aios.saveAgentTool)) await step('IA propre à un agent', async () => { await top(); await node('Emma').click(); await page.locator('[data-key="left2"]').click(); await page.selectOption('.map-card select', 'claude'); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('garde son IA')); await top(); await node('Claude').click(); need((await body()).includes('Emma'), 'l’agent n’a pas changé d’IA'); });
 await step('bonnes pratiques pour toute l’équipe', async () => { await top(); await node('Socle commun').click(); await shot('5-socle'); await node('Bonnes pratiques').click(); await page.locator('[data-key="practices-all"]').click(); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('6 membres sur 6')); });
+const stopAll = async () => { for (const x of await page.evaluate(() => window.aiosTerminal.runningSessions())) await page.evaluate(id => window.aios.terminalStop(id), x.id); await page.waitForFunction(() => !window.aiosTerminal.runningSessions().length); };
+await step('réglages pour tous : un accord, une exception, et elle tient', async () => {
+  await top(); await node('Toi').click(); await shot('14-pour-tous'); need((await node('Intégration').textContent()).includes('5 dépôts · 1 exception'), 'règle et exception absentes'); await node('Maintenance').click();
+  const says = text => page.waitForFunction(t => document.querySelector('.map-card')?.textContent.includes(t) && !document.querySelector('.map-team input').disabled, text), row = name => page.locator('.map-team li', { hasText: name });
+  await page.locator('[data-key="maintenance-all"]').click(); await says('6 membres sur 6'); await row('Basile').locator('input').click(); await says('5 membres sur 6'); need((await row('Basile').textContent()).includes('exception'), 'exception non dite'); await shot('15-exception');
+  await page.locator('.map-crumbs button', { hasText: 'Réglages pour tous' }).click(); need((await node('Maintenance').textContent()).includes('5 sur 6 · 1 exception'), 'résumé');
+});
+if (await page.evaluate(() => !!window.aios.saveAgentTool)) await step('réglages pour tous : l’IA de l’équipe et ses exceptions', async () => {
+  await top(); await node('Toi').click(); await node('IA de l’équipe').click(); await shot('17-ia-pour-tous'); const row = page.locator('.map-team li', { hasText: 'Alice' });
+  if (!(await row.textContent()).includes('exception')) { await row.locator('button').click(); need(await here() === 'Son IA', 'fiche de l’agent'); await page.locator('.map-card select').selectOption('claude'); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Enregistré')); await top(); await node('Toi').click(); need((await node('IA de l’équipe').textContent()).includes('1 exception'), 'exception absente'); await node('IA de l’équipe').click(); }
+  await row.locator('button').click(); await page.waitForFunction(() => !document.querySelector('.map-team .map-exception')); await top(); await node('Toi').click();
+});
+await step('réglages pour tous : une délégation part chez les agents cochés seulement', async () => {
+  await node('Intégration').click(); need(!await page.locator('[data-key$="Farid"] ').isChecked(), 'exception cochée d’avance'); await page.locator('[data-key$="Alice"]').uncheck(); await shot('16-delegation-pour-tous');
+  await page.fill('[data-key="team-value"]', '6'); await page.locator('[data-key="team-threshold"]').click(); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Demande envoyée à'));
+  const t = await page.textContent('.map-card .map-done'); const [sent, left = ''] = t.split('Pas envoyée');
+  // Les accords posés juste avant peuvent avoir lancé la tournée d'Hector : son terminal ouvert le laisse de côté, et c'est dit.
+  for (const n of ['Basile', 'Chloé', 'David', 'Emma']) need(sent.includes(n), `${n} oublié`); need(sent.includes('Hector') || left.includes('Hector'), 'Hector passé sous silence'); for (const n of ['Farid', 'Alice']) need(!t.includes(n), `${n} dérangé`); need(await page.evaluate(() => window.aiosTerminal.runningSessions().length) === 5, 'cinq terminaux attendus');
+  await stopAll();
+});
 await step('délégation : la demande part dans le terminal, rien n’est écrit', async () => {
   const file = path.join(studio, 'David', 'ai-memory', 'capabilities.md'), before = await readFile(file, 'utf8'); await top(); await node('David').click(); await node('Autonomie').click(); await node('Intégration').click(); await shot('6-delegation'); await page.fill('.map-card input[type=number]', '8'); await page.locator('[data-key="delegation-change"]').click();
   await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Demande envoyée dans le terminal')); need(await readFile(file, 'utf8') === before, 'fichier modifié');
@@ -84,7 +104,7 @@ await step('en anglais : aucun texte de la carte ne reste en français', async (
     const same = /^(Claude|Codex|Gemini|Claude Code|Codex CLI|Autonomy|junior|English|Français|FR|EN|[\d\s.:%+·›←→–—✎●◈◎↺=§≡▸✓▤◷⌘▣∴?/-]+)$/, french = new Set(), seen = new Set();
     const words = / (de|du|des|le|la|les|un|une|et|est|pour|dans|qui|que|ton|tes|son|ses|chez|par|au|aux|sur|pas|ce|cette|aucun|aucune) |[éèêàçùœ’«»]/i;
     const read = () => { const w = document.createTreeWalker(document.querySelector('#map'), NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.nodeValue.trim(); if (t && !same.test(t) && !n.parentElement.closest('[data-no-i18n],.path,option') && words.test(` ${t.replace(/\d+ sur \d+/, '')} `)) french.add(t); } };
-    const model = window.aiosMap.buildModel(snapshot, {}), paths = [[], ['app'], ['common'], ...model.tools.map(t => [`tool:${t.id}`]), ...['rules', 'procs', 'autonomy', 'skills', 'memory'].map(t => [`all:${t}`]), ...model.departments.flatMap(d => [[d.id], [d.id, 'config'], [d.id, 'common'], [d.id, 'all:rules']]), ...model.leaves().map(l => l.path)];
+    const model = window.aiosMap.buildModel(snapshot, {}), paths = [[], ['app'], ['common'], ['team'], ...model.tools.map(t => [`tool:${t.id}`]), ...['rules', 'procs', 'autonomy', 'skills', 'memory'].map(t => [`all:${t}`]), ...model.departments.flatMap(d => [[d.id], [d.id, 'config'], [d.id, 'common'], [d.id, 'team'], [d.id, 'all:rules']]), ...model.leaves().map(l => l.path)];
     for (const l of model.leaves()) paths.push(l.path.slice(0, -1), l.path.slice(0, -2));
     for (const p of paths) { const k = p.join('|'); if (seen.has(k)) continue; seen.add(k); window.aiosMap.open(p); renderMap(); await new Promise(r => setTimeout(r)); read(); }
     window.aiosMap.open([]); renderMap(); return { french: [...french], pages: seen.size };

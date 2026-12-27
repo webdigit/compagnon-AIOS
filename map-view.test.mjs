@@ -45,3 +45,17 @@ test('recherche : sans accent ni ordre des mots, dans les deux langues', () => {
   assert.equal(map.search(model, 'affiche zoe')[0].item.id, 'name');
   assert.equal(map.search(model, 'displayed zoe', t => t === 'Nom affiché' ? 'Displayed name' : t)[0].item.id, 'name');
 });
+
+test('réglage pour tous : une délégation a une règle si plus de la moitié la suit, le reste fait exception', () => {
+  const d = (value, state = 'active') => ({ delegations: [{ name: 'Intégration', state, value, unit: 'dépôts', threshold: `${value} dépôts` }] });
+  const [a, b, c, e] = [agent('A', '/X', d(5)), agent('B', '/X', d(5)), agent('C', '/X', d(8)), agent('E', '/X')];
+  const [t] = map.teamDelegations([a, b, c, e]); assert.equal(t.value, '5 dépôts'); assert.deepEqual(plain(t.exceptions.map(r => r.agent.name)), ['C']); assert.equal(t.rows.length, 3);
+  const [split] = map.teamDelegations([a, c]); assert.equal(split.rule, null); assert.equal(split.value, 'valeurs différentes'); assert.equal(split.exceptions.length, 0);
+  assert.equal(map.teamDelegations([a, b, agent('F', '/X', d(5, 'retirée'))])[0].exceptions[0].agent.name, 'F'); assert.equal(map.teamDelegations([a]).length, 0, 'un seul agent : rien de commun');
+});
+test('réglage pour tous : un accord repris est une exception, un membre sans reçu reste à régler', () => {
+  const v = agent('V', '/X'), got = status => ({ pilotPractices: { asMember: { status, pilotPath: v.path } } });
+  const list = [v, agent('A', '/X', got('granted')), agent('B', '/X', got('granted')), agent('C', '/X', got('withdrawn')), agent('D', '/X'), agent('E', '/X', { pilotPractices: { asMember: { status: 'granted', pilotPath: '/autre' } } })], names = l => plain(l.map(a => a.name));
+  const t = map.teamAccord(shot(list, [], [team(v, list.slice(1))]), v, 'practices'); assert.equal(t.on, true); assert.equal(t.value, '2 sur 5'); assert.deepEqual(names(t.exceptions), ['C']); assert.deepEqual(names(t.pending), ['D', 'E']);
+  const off = map.teamAccord(shot([v, list[3]], [], [team(v, [list[3]])]), v, 'practices'); assert.equal(off.on, false); assert.equal(off.exceptions.length, 0); assert.equal(off.value, 'non');
+});
