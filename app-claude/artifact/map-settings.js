@@ -98,13 +98,83 @@ function mapRoots() {
   box.append(el('p', 'À partir de deux dossiers qui contiennent des agents, chacun devient un département sur la carte. Aucun dossier n’est modifié.', 'muted'));
   mapNote('roots', box); return box;
 }
-function mapPractices({ agent: pilot }) {
-  const members = teamMembers(pilot), granted = members.filter(m => pilotGranted(m, pilot.path, 'practices')), box = el('div', undefined, 'map-control');
-  box.append(el('p', `${PILOT_ACCORDS.practices.count(pilot.name, granted.length, members.length)}.`));
-  const line = el('div', undefined, 'map-line'), off = settingPilot || !window.aios?.setPilotMaintenance;
-  const all = mapButton('practices-all', 'Pour toute l’équipe', () => setPilot(pilot, members.filter(m => !granted.includes(m)), 'granted', renderMap, 'practices', pilot.path), 'primary'), none = mapButton('practices-none', 'Tout reprendre', () => setPilot(pilot, granted, 'withdrawn', renderMap, 'practices', pilot.path));
-  all.disabled = off || granted.length === members.length; none.disabled = off || !granted.length; line.append(all, none); box.append(line);
+// ---------- Une règle pour tous, et ses exceptions : la même liste pour chaque réglage.
+const mapTeamRow = (agent, value, tag, control, ownValue) => {
+  const row = el('li'), name = el('strong', agent.name); name.setAttribute('data-no-i18n', '');
+  const text = el('span', value, 'muted'); if (ownValue) text.setAttribute('data-no-i18n', '');
+  row.append(name, text); if (tag) row.append(el('span', tag, 'map-exception')); if (control) row.append(control); return row;
+};
+const mapTeamCheck = (key, agent, checked, disabled, change) => {
+  const label = el('label', undefined, 'map-check'), input = el('input'); input.type = 'checkbox'; input.checked = checked; input.disabled = disabled; input.dataset.key = key;
+  input.setAttribute('aria-label', mapSay(`Suit la règle : ${agent.name}`)); input.onchange = () => change(input.checked); label.append(input); return label;
+};
+function mapTeamAccord({ agent: pilot, accord: kind }) {
+  const t = window.aiosMap.teamAccord(snapshot, pilot, kind), accord = PILOT_ACCORDS[kind], box = el('div', undefined, 'map-control'), off = settingPilot || !window.aios?.setPilotMaintenance;
+  const set = (members, status) => setPilot(pilot, members, status, renderMap, kind, pilot.path);
+  box.append(el('p', `${accord.count(pilot.name, t.granted.length, t.members.length)}.`));
+  // Une exception reste une exception : le bouton ne la reprend que lorsqu'il ne reste qu'elle.
+  const rest = t.members.filter(m => !t.granted.includes(m)), next = t.on && t.pending.length ? t.pending : rest, line = el('div', undefined, 'map-line');
+  const all = mapButton(`${kind}-all`, t.on && t.pending.length && t.exceptions.length ? 'Pour tous, sauf les exceptions' : t.on && t.exceptions.length ? 'Étendre aux exceptions' : 'Pour toute l’équipe', () => set(next, 'granted'), next === rest && t.on && t.exceptions.length ? '' : 'primary'), none = mapButton(`${kind}-none`, 'Tout reprendre', () => set(t.granted, 'withdrawn'));
+  all.disabled = off || !next.length; none.disabled = off || !t.granted.length; line.append(all, none); box.append(line);
+  const list = el('ul', undefined, 'map-team');
+  for (const m of t.members) {
+    const yes = t.granted.includes(m), late = !versionAtLeast(m.version, accord.minor);
+    list.append(mapTeamRow(m, yes ? late ? `oui, dès le gabarit 0.${accord.minor}.0` : 'oui' : 'non', t.exceptions.includes(m) ? 'exception' : t.on && !yes ? 'à régler' : '', mapTeamCheck(`${kind}:${m.path}`, m, yes, off, on => set([m], on ? 'granted' : 'withdrawn'))));
+  }
+  box.append(list);
+  const closed = ((snapshot.coordination?.groups || []).find(g => samePath(g.coordinatorPath, pilot.path))?.members || []).filter(m => m.status === 'resolved' && m.targetPath && channelClosed(m));
+  if (closed.length) box.append(el('p', `Canal de décision pas ouvert chez ${closed.length} membre${closed.length > 1 ? 's' : ''} : l’accord ne pourra pas s’y appliquer.`, 'warning'), channelButton(pilot, closed, closed.length > 1 ? `Ouvrir le canal pour ces ${closed.length} membres` : 'Ouvrir le canal', pilot.path, renderMap));
+  if (!window.aios?.setPilotMaintenance) box.append(el('p', mapDesktopOnly, 'muted'));
   mapNote('', box, pilotMessages.get(pilot.path)); return box;
+}
+function mapTeamTool({ agents }) {
+  const standard = (snapshot.tools || []).find(t => t.id === snapshot.preferredTool), box = mapControl({ kind: 'defaultTool' }) || el('div', undefined, 'map-control'), list = el('ul', undefined, 'map-team');
+  for (const a of agents) {
+    const tool = (snapshot.tools || []).find(t => t.id === a.tool);
+    const b = a.tool ? mapButton(`ai:${a.path}`, 'Suivre l’équipe', () => mapSave('teamTool', async () => { a.tool = mapChecked(await window.aios.saveAgentTool(a.path, '')).tool; return 'Enregistré pour les prochaines ouvertures. Une session déjà ouverte garde son IA.'; }))
+      : mapButton(`ai:${a.path}`, 'Faire une exception', () => { window.aiosMap.open([`agent:${a.path}`, 'tool']); renderMap(); });
+    b.disabled = mapBusy; list.append(mapTeamRow(a, tool?.name || standard?.name || 'à choisir', a.tool ? 'exception' : '', b));
+  }
+  box.append(list); mapNote('teamTool', box); return box;
+}
+// Les agents cochés suivent la règle. Une exception est décochée d'avance : la demande ne lui est pas envoyée.
+const mapPicks = new Map();
+function mapTeamDelegation({ name, agents, scope }) {
+  const t = window.aiosMap.teamDelegations(agents).find(x => x.name === name), box = el('div', undefined, 'map-control'); if (!t) return box;
+  const id = `${scope}|${name}`, picks = mapPicks.get(id) || new Map(), sessions = window.aiosTerminal?.runningSessions?.() || [], key = 'teamDelegation';
+  const running = a => sessions.some(s => samePath(s.directory, a.path)), exception = r => t.exceptions.includes(r), picked = r => picks.get(r.agent.path) ?? !exception(r);
+  const rule = t.rule || t.rows.find(r => r.d.value !== null)?.d || t.rows[0].d, off = mapBusy || changingDelegation || !window.aios?.changeDelegation;
+  box.append(el('p', t.rule ? t.rule.threshold && t.rule.state === 'active' ? t.rule.threshold : t.rule.state === 'active' ? 'Active' : t.rule.state === 'retirée' ? 'Retirée' : 'État non reconnu' : 'Chaque agent a sa valeur : il n’y a pas encore de règle commune.', 'map-value'));
+  if (t.rule?.threshold && t.rule.state === 'active') box.querySelector('.map-value').setAttribute('data-no-i18n', '');
+  const ready = r => picked(r) && !running(r.agent) && !!activeTool(r.agent), send = (change, wanted) => {
+    const targets = t.rows.filter(r => ready(r) && wanted(r)); if (!targets.length) { mapMessages.clear(); mapMessages.set(key, { error: false, text: 'Rien à envoyer : les agents cochés y sont déjà.' }); renderMap(); return; }
+    const left = t.rows.filter(r => picked(r) && running(r.agent) && wanted(r)).map(r => r.agent.name);
+    mapSave(key, async () => {
+      const done = []; changingDelegation = true;
+      try { for (const { agent } of targets) { const result = mapChecked(await window.aios.changeDelegation(agent.path, { name, ...change })); await window.aiosTerminal.open(result.session); done.push(agent.name); } }
+      catch (e) { throw Error(done.length ? `Envoyé à ${done.join(', ')}, puis arrêt. ${e.message}` : e.message); }
+      finally { changingDelegation = false; }
+      return `Demande envoyée à ${done.join(', ')}. Chacun montre sa ligne avant et après ; actualisez ensuite.${left.length ? ` Pas envoyée, terminal déjà ouvert : ${left.join(', ')}.` : ''}`;
+    });
+  };
+  const count = t.rows.filter(ready).length;
+  if (rule.value !== null) {
+    const form = el('form', undefined, 'map-line'), input = el('input'); input.type = 'number'; input.min = rule.unit === '%' ? '0' : '1'; input.max = rule.unit === 'dépôts' ? '100' : '1000'; input.step = '1'; input.required = true; input.defaultValue = String(rule.value); input.dataset.key = 'team-value';
+    input.setAttribute('aria-label', mapSay(`Nouveau seuil pour ${name}${rule.unit ? ` (${rule.unit})` : ''}`));
+    const ok = mapButton('team-threshold', 'Même seuil pour les agents cochés', null, 'primary'); ok.type = 'submit'; ok.onclick = null; ok.disabled = off || !count;
+    form.onsubmit = event => { event.preventDefault(); const value = Number(input.value); send({ action: 'threshold', value }, r => r.d.value !== null && r.d.unit === rule.unit && r.d.value !== value); };
+    form.append(input, el('span', rule.unit, 'muted'), ok); box.append(form);
+  }
+  const line = el('div', undefined, 'map-line');
+  for (const [action, label, from] of [['activate', 'Activer', 'retirée'], ['retire', 'Retirer', 'active']]) { const b = mapButton(`team-${action}`, label, () => send({ action }, r => r.d.state === from)); b.disabled = off || !t.rows.some(r => ready(r) && r.d.state === from); line.append(b); }
+  box.append(line);
+  const list = el('ul', undefined, 'map-team');
+  for (const r of t.rows) {
+    const { agent, d } = r, value = d.state === 'active' ? d.value !== null ? `${d.value}${d.unit ? ` ${d.unit}` : ''}` : 'active' : d.state === 'retirée' ? 'retirée' : 'état non reconnu';
+    list.append(mapTeamRow(agent, running(agent) ? `${value} · terminal ouvert` : value, exception(r) ? 'exception' : '', mapTeamCheck(`pick:${agent.path}`, agent, picked(r), mapBusy, on => { picks.set(agent.path, on); mapPicks.set(id, picks); renderMap(); })));
+  }
+  box.append(list, el('p', window.aios?.changeDelegation ? 'AIOS n’écrit rien : un terminal s’ouvre pour chaque agent coché à changer, et l’agent modifie sa ligne. Un agent dont le terminal est déjà ouvert est laissé de côté.' : mapDesktopOnly, 'muted'));
+  mapNote(key, box); return box;
 }
 function mapControl(c) {
   const { agent } = c;
@@ -112,7 +182,9 @@ function mapControl(c) {
     case 'delegation': return mapDelegation(c);
     case 'update': return mapUpdate(c);
     case 'roots': return mapRoots();
-    case 'practices': return mapPractices(c);
+    case 'teamAccord': return mapTeamAccord(c);
+    case 'teamTool': return mapTeamTool(c);
+    case 'teamDelegation': return mapTeamDelegation(c);
     case 'name': return window.aios?.renameAgent ? mapName(`name:${agent.path}`, agent.name, agent.folderName || agent.name, async next => {
       const result = mapChecked(await window.aios.renameAgent(agent.path, next)); window.aiosTerminal?.renameAgent?.(agent.path, result.name); await mapReload(); render();
     }) : null;

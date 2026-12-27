@@ -39,6 +39,10 @@ agent, a topic, then an item to reach the setting or the exact line of the file.
 in AIOS (names, default AI, delegations, pilot approvals, round, meeting, theme, language, folders)
 can be changed there, with the same approvals as elsewhere.
 
+Clicking “You” (*Toi*) opens the **settings for everyone**: one rule for the whole team or a whole
+department (maintenance, updates, best practices, delegations), and the agents that are exceptions.
+An exception stays in place when you change the rule.
+
 The Map follows the scanned folders. As soon as two of them contain agents, each folder becomes a
 **department** of a company, with its head (the pilot of its agents) and a name you can change. With
 a single folder, nothing changes.
