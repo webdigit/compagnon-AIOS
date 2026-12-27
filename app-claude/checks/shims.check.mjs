@@ -48,5 +48,9 @@ test('macOS et Linux : claude et codex trouvés hors du PATH du shell de connexi
   assert.ok(host.env.PATH.split(':').includes(`${home}/.local/bin`), '~/.local/bin ajouté au PATH');
   const c = await posixCommand({ agent: { path: `${home}/agent` }, prompt: 'Accord « é » "guillemets"', provider: 'codex' });
   assert.equal(execFileSync(c.executable, c.args, c.options).toString().trim(), `dans ${home}/agent : Accord « é » "guillemets"`);
+  await writeFile(`${home}/.local/bin/agy`, '#!/bin/sh\n[ "$1" = "--version" ] && echo "1.6.4" && exit 0\necho "$# $1 $2"\n'); await chmod(`${home}/.local/bin/agy`, 0o755);
+  assert.equal((await posixToolDetector()(true)).find(t => t.id === 'gemini').available, true);
+  const g = await posixCommand({ agent: { path: `${home}/agent` }, prompt: 'Accord « é »', provider: 'gemini' });
+  assert.equal(execFileSync(g.executable, g.args, g.options).toString().trim(), '2 -i Accord « é »');
   assert.equal(c.options.env.TERM, 'xterm-256color');
 });

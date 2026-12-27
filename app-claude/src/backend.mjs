@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { readMemoryFile } from '../../directory-entries.mjs';
 import { discover, parseVersion } from '../../lib.mjs';
-import { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting } from '../../config.mjs';
+import { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting, saveAgentTool, agentTool, applyAgentTools } from '../../config.mjs';
 import { meetingLaunch, readMeeting } from '../../team-meeting.mjs';
 import { createToolDetector, cliDefinitions } from '../../cli-tools.mjs';
 import { TerminalSessions } from '../../pty-sessions.mjs';
@@ -54,7 +54,7 @@ export async function createBackend({ copyText }) {
   const checkRelease = createReleaseChecker(curlFetch);
   const listeners = new Set();
   const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand);
-  let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds, teamMeetings } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
+  let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds, teamMeetings, agentTools } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map(), knownCoordination = null;
   const result = async work => { try { return { ok: true, ...(await work()) }; } catch (e) { return { ok: false, error: e.message }; } };
   const serial = async work => {
@@ -69,7 +69,7 @@ export async function createBackend({ copyText }) {
     return agent;
   };
   const deletion = createAgentDeletion({ trash: moveToTrash, findRunning: directory => terminals.findRunning(directory) });
-  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor, journal });
+  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getAgentTool: agent => agentTool(agentTools, agent.path), getRoots: () => roots, doctor, journal });
   const schedules = () => loadScheduleSources(scheduleLocations(host.env, host.homedir), { openThreads: codexThreadCwds });
 
   const proposal = (kind, prepare, refName, previewFirst) => async (action, directory, reference, revision) => {
@@ -102,7 +102,7 @@ export async function createBackend({ copyText }) {
         if (plan.abandon) return { ok: true, abandoned: true };
         // La session de réunion est encore ouverte : la suite y est écrite, comme une réponse.
         if (plan.send) { terminals.write(plan.send.id, bracketedPaste(plan.prompt)); return { ok: true, session: plan.send, sent: true }; }
-        return { ok: true, session: await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider()) };
+        return { ok: true, session: await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider(plan.target)) };
       });
     } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
   }
@@ -158,7 +158,7 @@ export async function createBackend({ copyText }) {
           if (updateStatus(installed, release) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
-        const chosen = await transmissions.provider();
+        const chosen = await transmissions.provider(agent);
         const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update'].includes(mode) ? delegationText : '';
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
@@ -172,7 +172,7 @@ export async function createBackend({ copyText }) {
     if (!pending) {
       const scannedRoots = roots;
       const scan = Promise.all([discover([...roots], { journal }), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
-        applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds);
+        applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds); applyAgentTools(data, agentTools);
         await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, qualityDir, teamMeetings[meetingKey(a.path)]); } catch (e) { a.meeting = { stage: 'idle', error: e.message }; } }));
         const scanned = new Map(data.agents.map(a => [meetingKey(a.path), a]));
         await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.memberUpdates = await pendingMemberUpdates(a, teamMembersOf(a, data.coordination, p => scanned.get(meetingKey(p)))); } catch { a.memberUpdates = []; } }));
@@ -198,6 +198,13 @@ export async function createBackend({ copyText }) {
     saveTool: tool => serial(async () => {
       if (!(await checkTools(true)).some(t => t.id === tool && t.available && t.supported)) throw Error('Ce CLI n’est pas disponible sur ce poste.');
       preferredTool = await savePreferredTool(configFile, tool, roots); return { preferredTool };
+    }),
+    saveAgentTool: (directory, tool) => serial(async () => {
+      const agent = agentFor(directory);
+      if (tool !== '' && !(await checkTools(true)).some(t => t.id === tool && t.available && t.supported)) throw Error('Ce CLI n’est pas disponible sur ce poste.');
+      agentTools = await saveAgentTool(configFile, agent.path, tool, roots);
+      applyAgentTools({ agents: [agent] }, agentTools); pending = null;
+      return { tool: agent.tool };
     }),
     snapshot,
     installTool: tool => result(async () => {

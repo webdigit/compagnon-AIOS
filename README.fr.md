@@ -76,7 +76,8 @@ AIOS s'installe comme une app depuis l'application Claude pour ordinateur, sous 
 lui donne l'accès à vos dossiers et au terminal. La marche à suivre tient en quatre étapes, dans
 [`app-claude/README.md`](app-claude/README.md).
 
-Il faut sur le poste Claude CLI ou Codex CLI. S'il manque, **Réglages** propose de l'installer avec
+Il faut sur le poste Claude CLI, Codex CLI ou Antigravity CLI (Gemini, pas encore essayé avec un
+compagnon réel). S'il manque, **Réglages** propose de l'installer avec
 la commande officielle, lancée dans le terminal d'AIOS.
 
 Quand une nouvelle version est publiée, un bandeau l'annonce en bas de l'écran ; le bouton

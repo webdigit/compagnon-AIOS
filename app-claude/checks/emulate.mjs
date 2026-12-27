@@ -43,6 +43,7 @@ const handlers = {
     const emit = (type, ...a) => page.evaluate(([id, type, a]) => window.__child(id, type, a), [id, type, a]).catch(() => {});
     child.stdout.on('data', d => emit('stdout', d.toString())); child.stderr.on('data', d => emit('stderr', d.toString()));
     child.on('error', e => emit('error', e.message)); child.on('close', (c, s) => emit('close', c, s));
+    child.stdin.on('error', () => {}); // un programme déjà fini ferme son entrée avant l'écriture (EPIPE) : sans gravité
     ptys.set(id, child);
   },
   'cp.write': async (id, d) => { ptys.get(id)?.stdin.write(d); }, 'cp.end': async id => { ptys.get(id)?.stdin.end(); }, 'cp.kill': async id => { ptys.get(id)?.kill(); },

@@ -13,7 +13,7 @@ if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'
 
 async function createWindow() {
   const { discover, parseVersion } = await import('../lib.mjs');
-  const { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting } = await import('../config.mjs');
+  const { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting, saveAgentTool, agentTool, applyAgentTools } = await import('../config.mjs');
   const { meetingLaunch, readMeeting } = await import('../team-meeting.mjs');
   const { createToolDetector } = await import('../cli-tools.mjs');
   const checkTools = smoke ? async () => [{ id: 'claude', name: 'Claude CLI', supported: true, available: true, detected: true, version: 'Test' }, { id: 'codex', name: 'Codex CLI', supported: true, available: true, detected: true, version: 'Test' }] : createToolDetector();
@@ -40,7 +40,7 @@ async function createWindow() {
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
   }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; if (mode === 'mistake') lastMistakePrompt = prompt; if (mode === 'create') lastCreatePrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
-  let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds, teamMeetings } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
+  let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds, teamMeetings, agentTools } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) throw Error('Origine refusée');
@@ -92,6 +92,20 @@ async function createWindow() {
     } catch (e) { return { ok: false, error: e.message }; }
     finally { saving = false; }
   });
+  ipcMain.handle('aios:save-agent-tool', async (event, directory, tool) => {
+    checkSender(event);
+    if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
+    saving = true;
+    try {
+      const agent = typeof directory === 'string' && path.isAbsolute(directory) && knownAgents.get(path.resolve(directory).toLowerCase());
+      if (!agent) throw Error('Ce compagnon n’est plus dans le périmètre parcouru. Actualisez.');
+      if (tool !== '' && !(await checkTools(true)).some(t => t.id === tool && t.available && t.supported)) throw Error('Ce CLI n’est pas disponible sur ce PC.');
+      agentTools = await saveAgentTool(configFile, agent.path, tool, roots);
+      applyAgentTools({ agents: [agent] }, agentTools); pending = null;
+      return { ok: true, tool: agent.tool };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { saving = false; }
+  });
   const { previewDecision, acceptDecision } = await import('../decision-receipts.mjs');
   for (const [channel, operation] of [['aios:preview-decision', previewDecision], ['aios:accept-decision', acceptDecision]]) {
     ipcMain.handle(channel, async (event, directory, key, revision) => {
@@ -108,7 +122,7 @@ async function createWindow() {
   const { createTransmissions, createTerminalEngine, bracketedPaste } = await import('../transmissions.mjs');
   // Single entry point for every message handed to an agent (see transmissions.mjs). The engine choice,
   // the "session already open" check and the opening lock live there.
-  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor, journal });
+  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getAgentTool: agent => agentTool(agentTools, agent.path), getRoots: () => roots, doctor, journal });
   const decisionAgent = directory => {
     if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Agent hors du périmètre parcouru.');
     const agent = knownAgents.get(path.resolve(directory).toLowerCase());
@@ -258,7 +272,7 @@ async function createWindow() {
         if (updateStatus(installed, release) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
-      const chosen = await transmissions.provider();
+      const chosen = await transmissions.provider(agent);
       const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update'].includes(mode) ? delegationText : '';
       const session = await terminals.start(agent, mode, prompt, chosen);
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
@@ -326,7 +340,7 @@ async function createWindow() {
       if (plan.abandon) return { ok: true, abandoned: true };
       // La session de réunion est encore ouverte : la suite y est écrite, comme une réponse.
       if (plan.send) { terminals.write(plan.send.id, bracketedPaste(plan.prompt)); return { ok: true, session: plan.send, sent: true }; }
-      const session = await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider());
+      const session = await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider(plan.target));
       return { ok: true, session };
     }); } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
   });
@@ -355,7 +369,7 @@ async function createWindow() {
     if (!pending) {
       const scannedRoots = roots;
       const scan = Promise.all([discover([...roots], { journal }), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
-        applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds);
+        applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds); applyAgentTools(data, agentTools);
         await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, qualityDir, teamMeetings[meetingKey(a.path)]); } catch (e) { a.meeting = { stage: 'idle', error: e.message }; } }));
         const scanned = new Map(data.agents.map(a => [meetingKey(a.path), a]));
         await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.memberUpdates = await pendingMemberUpdates(a, teamMembersOf(a, data.coordination, p => scanned.get(meetingKey(p)))); } catch { a.memberUpdates = []; } }));

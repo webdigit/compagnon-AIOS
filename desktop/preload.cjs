@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   saveTheme: theme => ipcRenderer.invoke('aios:save-theme', theme),
   saveLanguage: language => ipcRenderer.invoke('aios:save-language', language),
   saveTool: tool => ipcRenderer.invoke('aios:save-tool', tool),
+  saveAgentTool: (directory, tool) => ipcRenderer.invoke('aios:save-agent-tool', directory, tool),
   snapshot: forceRelease => ipcRenderer.invoke('aios:snapshot', forceRelease === true),
   chooseDirectory: () => ipcRenderer.invoke('aios:choose-directory'),
   saveRoots: roots => ipcRenderer.invoke('aios:save-roots', roots),

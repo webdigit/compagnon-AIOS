@@ -6066,140 +6066,6 @@ async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], 
   throw Error("Étape de réunion inconnue.");
 }
 
-// ../config.mjs
-function agentDisplayKey(directory) {
-  if (typeof directory !== "string" || !path_default.isAbsolute(directory) || directory.includes("\0")) throw Error("Chemin de compagnon invalide.");
-  const resolved = path_default.resolve(directory);
-  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
-}
-function displayName(value) {
-  if (typeof value !== "string" || value.trim().length > 80 || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) throw Error("Le nom doit tenir sur une ligne de 80 caractères maximum.");
-  return value.trim();
-}
-function displayNames(value = {}) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Noms personnalisés invalides.");
-  return Object.fromEntries(Object.entries(value).map(([key2, name]) => [agentDisplayKey(key2), displayName(name)]).filter(([, name]) => name));
-}
-function applyAgentDisplayNames(snapshot, names = {}) {
-  for (const agent of snapshot.agents) {
-    agent.folderName ||= agent.name;
-    agent.name = names[agentDisplayKey(agent.path)] || agent.folderName;
-  }
-  return snapshot;
-}
-async function saveAgentDisplayName(file, directory, value, defaults = []) {
-  const key2 = agentDisplayKey(directory), name = displayName(value), current2 = await loadConfig(file, defaults);
-  const names = { ...current2.agentDisplayNames };
-  if (name) names[key2] = name;
-  else delete names[key2];
-  await writeConfiguration(file, { ...current2, agentDisplayNames: names });
-  return names;
-}
-function normalizeRoots(roots) {
-  if (!Array.isArray(roots) || roots.length > 50 || roots.some((r) => typeof r !== "string" || !r.trim() || !path_default.isAbsolute(r.trim()) || r.includes("\0"))) {
-    throw Error("Choisissez au maximum 50 dossiers avec un chemin absolu.");
-  }
-  const unique = /* @__PURE__ */ new Map();
-  for (const root of roots) {
-    const resolved = path_default.resolve(root.trim());
-    const key2 = process.platform === "win32" ? resolved.toLowerCase() : resolved;
-    if (!unique.has(key2)) unique.set(key2, resolved);
-  }
-  return [...unique.values()];
-}
-async function loadConfig(file, defaults) {
-  let config;
-  try {
-    config = JSON.parse(await readFile(file, "utf8"));
-  } catch (e) {
-    if (e.code !== "ENOENT") throw e;
-    config = {};
-  }
-  if (!config || typeof config !== "object" || Array.isArray(config)) throw Error("Configuration AIOS invalide.");
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === "light" ? "light" : "dark", language: config.language === "en" ? "en" : "fr", agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings) };
-}
-function pilotRounds(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const out = {};
-  for (const [key2, round] of Object.entries(value)) {
-    try {
-      out[agentDisplayKey(key2)] = normalizeRound(round);
-    } catch {
-    }
-  }
-  return out;
-}
-function teamMeetings(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const out = {};
-  for (const [key2, meeting] of Object.entries(value)) {
-    try {
-      out[agentDisplayKey(key2)] = normalizeMeeting(meeting);
-    } catch {
-    }
-  }
-  return out;
-}
-async function saveTeamMeeting(file, directory, patch, defaults = []) {
-  const key2 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
-  const meetings = { ...current2.teamMeetings, [key2]: normalizeMeeting({ ...current2.teamMeetings[key2], ...patch }) };
-  await writeConfiguration(file, { ...current2, teamMeetings: meetings });
-  return meetings;
-}
-async function savePilotRound(file, directory, patch, defaults = []) {
-  const key2 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
-  const rounds = { ...current2.pilotRounds, [key2]: normalizeRound({ ...current2.pilotRounds[key2], ...patch }) };
-  await writeConfiguration(file, { ...current2, pilotRounds: rounds });
-  return rounds;
-}
-function applyPilotRounds(snapshot, rounds = {}) {
-  for (const agent of snapshot.agents) if (agent.team) agent.pilotRound = normalizeRound(rounds[agentDisplayKey(agent.path)]);
-  return snapshot;
-}
-async function saveConfig(file, roots) {
-  const normalized2 = normalizeRoots(roots);
-  for (const root of normalized2) {
-    try {
-      if (!(await stat(root)).isDirectory()) throw Error("pas un dossier");
-    } catch {
-      throw Error(`Dossier absent ou inaccessible : ${root}`);
-    }
-  }
-  const current2 = await loadConfig(file, []);
-  await writeConfiguration(file, { ...current2, roots: normalized2 });
-  return normalized2;
-}
-async function saveLanguage(file, language, defaults = []) {
-  if (!["fr", "en"].includes(language)) throw Error("Langue non reconnue.");
-  const current2 = await loadConfig(file, defaults);
-  await writeConfiguration(file, { ...current2, language });
-  return language;
-}
-async function saveTheme(file, theme, defaults = []) {
-  if (!["light", "dark"].includes(theme)) throw Error("Thème non reconnu.");
-  const current2 = await loadConfig(file, defaults);
-  await writeConfiguration(file, { ...current2, theme });
-  return theme;
-}
-async function savePreferredTool(file, preferredTool, defaults = []) {
-  if (!["claude", "codex"].includes(preferredTool)) throw Error("CLI non pris en charge.");
-  const current2 = await loadConfig(file, defaults);
-  await writeConfiguration(file, { ...current2, preferredTool });
-  return preferredTool;
-}
-async function writeConfiguration(file, config) {
-  await mkdir(path_default.dirname(file), { recursive: true });
-  const temp = `${file}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temp, JSON.stringify(config, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
-    await rename(temp, file);
-  } finally {
-    await unlink(temp).catch((e) => {
-      if (e.code !== "ENOENT") throw e;
-    });
-  }
-}
-
 // ../cli-tools.mjs
 init_globals();
 init_fs_promises();
@@ -6268,20 +6134,31 @@ execFile[promisify.custom] = run;
 
 // ../cli-tools.mjs
 var run2 = promisify(execFile);
-var cliDefinitions = [{ id: "claude", name: "Claude CLI", supported: true }, { id: "codex", name: "Codex CLI", supported: true }, { id: "gemini", name: "Gemini CLI", supported: false }];
+var cliDefinitions = [
+  { id: "claude", command: "claude", name: "Claude CLI", supported: true },
+  { id: "codex", command: "codex", name: "Codex CLI", supported: true },
+  { id: "gemini", command: "agy", name: "Gemini (Antigravity)", supported: true }
+];
+var isSupportedCli = (id) => cliDefinitions.some((t) => t.id === id && t.supported);
+function recognizedVersion(id, version) {
+  if (id === "codex") return /^codex-cli\s+\d/i.test(version);
+  if (id === "gemini") return /^\d+\.\d+\.\d+/.test(version);
+  return /Claude Code/i.test(version) && /\d/.test(version);
+}
+var promptArguments = (id, prompt) => prompt && id === "gemini" ? ["-i"] : [];
 async function findCli(id, env = process.env) {
   if (!cliDefinitions.some((t) => t.id === id)) throw Error("CLI non reconnu.");
-  const dirs = [...(env.PATH || env.Path || "").split(path_default.delimiter), env.USERPROFILE && path_default.join(env.USERPROFILE, ".local/bin"), env.APPDATA && path_default.join(env.APPDATA, "npm"), env.LOCALAPPDATA && path_default.join(env.LOCALAPPDATA, "Programs/OpenAI/Codex/bin")].filter(Boolean).map((d) => d.replace(/^"|"$/g, ""));
-  const candidates2 = [];
+  const dirs = [...(env.PATH || env.Path || "").split(path_default.delimiter), env.USERPROFILE && path_default.join(env.USERPROFILE, ".local/bin"), env.APPDATA && path_default.join(env.APPDATA, "npm"), env.LOCALAPPDATA && path_default.join(env.LOCALAPPDATA, "Programs/OpenAI/Codex/bin"), env.LOCALAPPDATA && path_default.join(env.LOCALAPPDATA, "agy/bin")].filter(Boolean).map((d) => d.replace(/^"|"$/g, ""));
+  const { command } = cliDefinitions.find((t) => t.id === id), candidates2 = [];
   for (const dir of dirs) {
     if (!path_default.isAbsolute(dir)) continue;
-    candidates2.push(path_default.join(dir, `${id}.exe`));
+    candidates2.push(path_default.join(dir, `${command}.exe`));
     if (id === "codex") {
       const arch2 = process.arch === "arm64" ? "aarch64" : "x86_64";
       candidates2.push(path_default.join(dir, `node_modules/@openai/codex/node_modules/@openai/codex-win32-${process.arch}/vendor/${arch2}-pc-windows-msvc/bin/codex.exe`));
     }
   }
-  candidates2.push(...dirs.filter((d) => path_default.isAbsolute(d)).map((d) => path_default.join(d, `${id}.cmd`)));
+  candidates2.push(...dirs.filter((d) => path_default.isAbsolute(d)).map((d) => path_default.join(d, `${command}.cmd`)));
   for (const candidate of candidates2) {
     try {
       if ((await stat(candidate)).isFile()) return candidate;
@@ -6324,14 +6201,14 @@ function createToolDetector(env = process.env) {
       try {
         executable = await findCli(tool.id, env);
         if (!tool.supported) return { ...tool, detected: true, available: false, executable, reason: "Détecté ; intégration pas encore développée." };
-        const options = { env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" }, windowsHide: true, timeout: 5e3, maxBuffer: 1e5 };
+        const options = { env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" }, windowsHide: true, timeout: 15e3, maxBuffer: 1e5 };
         const command = await cliLaunch(executable, env);
         const result = await run2(command.executable, [...command.args, "--version"], options);
         const version = (result.stdout || result.stderr).trim().split(/\r?\n/)[0].slice(0, 150);
-        const recognized = tool.id === "codex" ? /^codex-cli\s+\d/i.test(version) : /Claude Code/i.test(version) && /\d/.test(version);
+        const recognized = recognizedVersion(tool.id, version);
         return { ...tool, detected: true, available: recognized, executable, version, ...recognized ? {} : { reason: "La réponse --version n’identifie pas un CLI compatible." } };
       } catch (e) {
-        return { ...tool, detected: !!executable, available: false, executable: executable || null, reason: !executable || /lanceur|Node\.js/.test(e.message) ? e.message : "Trouvé, mais la commande --version échoue ou dépasse 5 secondes." };
+        return { ...tool, detected: !!executable, available: false, executable: executable || null, reason: !executable || /lanceur|Node\.js/.test(e.message) ? e.message : "Trouvé, mais la commande --version échoue ou dépasse 15 secondes." };
       }
     })).then((tools) => {
       cached = tools;
@@ -6344,6 +6221,165 @@ function createToolDetector(env = process.env) {
       pending = null;
     }
   };
+}
+
+// ../config.mjs
+function agentDisplayKey(directory) {
+  if (typeof directory !== "string" || !path_default.isAbsolute(directory) || directory.includes("\0")) throw Error("Chemin de compagnon invalide.");
+  const resolved = path_default.resolve(directory);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+function displayName(value) {
+  if (typeof value !== "string" || value.trim().length > 80 || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) throw Error("Le nom doit tenir sur une ligne de 80 caractères maximum.");
+  return value.trim();
+}
+function displayNames(value = {}) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Noms personnalisés invalides.");
+  return Object.fromEntries(Object.entries(value).map(([key2, name]) => [agentDisplayKey(key2), displayName(name)]).filter(([, name]) => name));
+}
+function applyAgentDisplayNames(snapshot, names = {}) {
+  for (const agent of snapshot.agents) {
+    agent.folderName ||= agent.name;
+    agent.name = names[agentDisplayKey(agent.path)] || agent.folderName;
+  }
+  return snapshot;
+}
+async function saveAgentDisplayName(file, directory, value, defaults = []) {
+  const key2 = agentDisplayKey(directory), name = displayName(value), current2 = await loadConfig(file, defaults);
+  const names = { ...current2.agentDisplayNames };
+  if (name) names[key2] = name;
+  else delete names[key2];
+  await writeConfiguration(file, { ...current2, agentDisplayNames: names });
+  return names;
+}
+function normalizeRoots(roots) {
+  if (!Array.isArray(roots) || roots.length > 50 || roots.some((r) => typeof r !== "string" || !r.trim() || !path_default.isAbsolute(r.trim()) || r.includes("\0"))) {
+    throw Error("Choisissez au maximum 50 dossiers avec un chemin absolu.");
+  }
+  const unique = /* @__PURE__ */ new Map();
+  for (const root of roots) {
+    const resolved = path_default.resolve(root.trim());
+    const key2 = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+    if (!unique.has(key2)) unique.set(key2, resolved);
+  }
+  return [...unique.values()];
+}
+async function loadConfig(file, defaults) {
+  let config;
+  try {
+    config = JSON.parse(await readFile(file, "utf8"));
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+    config = {};
+  }
+  if (!config || typeof config !== "object" || Array.isArray(config)) throw Error("Configuration AIOS invalide.");
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === "light" ? "light" : "dark", language: config.language === "en" ? "en" : "fr", agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings), agentTools: agentTools(config.agentTools) };
+}
+function agentTools(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key2, tool] of Object.entries(value)) {
+    try {
+      if (isSupportedCli(tool)) out[agentDisplayKey(key2)] = tool;
+    } catch {
+    }
+  }
+  return out;
+}
+var agentTool = (tools, directory) => tools?.[agentDisplayKey(directory)] || "";
+function applyAgentTools(snapshot, tools = {}) {
+  for (const agent of snapshot.agents) agent.tool = agentTool(tools, agent.path);
+  return snapshot;
+}
+async function saveAgentTool(file, directory, tool, defaults = []) {
+  const key2 = agentDisplayKey(directory);
+  if (tool !== "" && !isSupportedCli(tool)) throw Error("CLI non pris en charge.");
+  const current2 = await loadConfig(file, defaults), tools = { ...current2.agentTools };
+  if (tool) tools[key2] = tool;
+  else delete tools[key2];
+  await writeConfiguration(file, { ...current2, agentTools: tools });
+  return tools;
+}
+function pilotRounds(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key2, round] of Object.entries(value)) {
+    try {
+      out[agentDisplayKey(key2)] = normalizeRound(round);
+    } catch {
+    }
+  }
+  return out;
+}
+function teamMeetings(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key2, meeting] of Object.entries(value)) {
+    try {
+      out[agentDisplayKey(key2)] = normalizeMeeting(meeting);
+    } catch {
+    }
+  }
+  return out;
+}
+async function saveTeamMeeting(file, directory, patch, defaults = []) {
+  const key2 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
+  const meetings = { ...current2.teamMeetings, [key2]: normalizeMeeting({ ...current2.teamMeetings[key2], ...patch }) };
+  await writeConfiguration(file, { ...current2, teamMeetings: meetings });
+  return meetings;
+}
+async function savePilotRound(file, directory, patch, defaults = []) {
+  const key2 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
+  const rounds = { ...current2.pilotRounds, [key2]: normalizeRound({ ...current2.pilotRounds[key2], ...patch }) };
+  await writeConfiguration(file, { ...current2, pilotRounds: rounds });
+  return rounds;
+}
+function applyPilotRounds(snapshot, rounds = {}) {
+  for (const agent of snapshot.agents) if (agent.team) agent.pilotRound = normalizeRound(rounds[agentDisplayKey(agent.path)]);
+  return snapshot;
+}
+async function saveConfig(file, roots) {
+  const normalized2 = normalizeRoots(roots);
+  for (const root of normalized2) {
+    try {
+      if (!(await stat(root)).isDirectory()) throw Error("pas un dossier");
+    } catch {
+      throw Error(`Dossier absent ou inaccessible : ${root}`);
+    }
+  }
+  const current2 = await loadConfig(file, []);
+  await writeConfiguration(file, { ...current2, roots: normalized2 });
+  return normalized2;
+}
+async function saveLanguage(file, language, defaults = []) {
+  if (!["fr", "en"].includes(language)) throw Error("Langue non reconnue.");
+  const current2 = await loadConfig(file, defaults);
+  await writeConfiguration(file, { ...current2, language });
+  return language;
+}
+async function saveTheme(file, theme, defaults = []) {
+  if (!["light", "dark"].includes(theme)) throw Error("Thème non reconnu.");
+  const current2 = await loadConfig(file, defaults);
+  await writeConfiguration(file, { ...current2, theme });
+  return theme;
+}
+async function savePreferredTool(file, preferredTool, defaults = []) {
+  if (!isSupportedCli(preferredTool)) throw Error("CLI non pris en charge.");
+  const current2 = await loadConfig(file, defaults);
+  await writeConfiguration(file, { ...current2, preferredTool });
+  return preferredTool;
+}
+async function writeConfiguration(file, config) {
+  await mkdir(path_default.dirname(file), { recursive: true });
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, JSON.stringify(config, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
+    await rename(temp, file);
+  } finally {
+    await unlink(temp).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+    });
+  }
 }
 
 // ../pty-sessions.mjs
@@ -6459,7 +6495,7 @@ var TerminalSessions = class {
     this.buildCommand = buildCommand;
   }
   async start(agent, mode, prompt, provider = "claude") {
-    if (!["claude", "codex"].includes(provider)) throw Error("CLI non pris en charge.");
+    if (!isSupportedCli(provider)) throw Error("CLI non pris en charge.");
     const existing = [...this.sessions.values()].find((s) => s.directory === agent.path && s.running);
     if (existing) {
       if (existing.provider !== provider) throw Error("Une session utilise déjà un autre CLI pour cet agent. Arrêtez-la avant de changer de CLI.");
@@ -6481,11 +6517,11 @@ var TerminalSessions = class {
   }
   async windowsCommand(directory, mode, prompt, provider) {
     const cli = await cliLaunch(await findCli(provider));
-    return terminalCommand(directory, cli.executable, process.env, prompt, [...cli.args, ...qualityArguments(mode, provider)]);
+    return terminalCommand(directory, cli.executable, process.env, prompt, [...cli.args, ...qualityArguments(mode, provider), ...promptArguments(provider, prompt)]);
   }
   // Installation d'un CLI absent : la commande de l'installeur officiel (cli-install.mjs), dans un terminal visible.
   async startInstall(provider, command, directory) {
-    if (!["claude", "codex"].includes(provider)) throw Error("CLI non pris en charge.");
+    if (!isSupportedCli(provider)) throw Error("CLI non pris en charge.");
     const existing = [...this.sessions.values()].find((s) => s.mode === "install" && s.provider === provider && s.running);
     if (existing) return { ...this.info(existing), reused: true };
     if (this.sessions.size >= 8) {
@@ -7210,7 +7246,7 @@ function createDecisionDelivery({ terminals, getProvider, preview = previewDecis
         }
         const existing = terminals.findRunning(agent.path);
         if (existing) return { ...delivery, session: existing, status: "prepared" };
-        const provider = await getProvider();
+        const provider = await getProvider(agent);
         const session = await terminals.start(agent, "decision", delivery.message, provider);
         if (session.reused) return { ...delivery, session, status: "prepared" };
         launched.set(launchKey, session);
@@ -7325,6 +7361,7 @@ Attends mon accord explicite avant d’écrire la ligne Recommandation dans cett
 init_decision_receipts();
 var KINDS = Object.freeze(["decision", "decisions", "reply", "health", "mistake", "closure"]);
 var CLOSURE_PROMPT = "Clôture cette session selon les consignes de ce compagnon : sauvegarde les informations utiles et l’état du travail dans les fichiers prévus, signale les tâches en suspens et les éventuels échecs de sauvegarde, puis confirme explicitement que la clôture est terminée. N’entreprends aucune nouvelle tâche et attends ma confirmation avant de quitter.";
+var QUALITY_TOOLS = ["claude", "codex"];
 var REVISION = /^[a-f0-9]{64}$/;
 function createTerminalEngine(terminals) {
   return Object.freeze({
@@ -7353,6 +7390,7 @@ function createTransmissions({
   chooseEngine = () => "terminal",
   checkTools,
   getPreferredTool = () => null,
+  getAgentTool = () => "",
   getRoots = () => [],
   doctor = null,
   journal = null,
@@ -7374,11 +7412,16 @@ function createTransmissions({
       opening = false;
     }
   }
-  async function provider(unavailable = "Choisissez un CLI disponible dans Réglages.") {
-    const tools = await checkTools();
-    const chosen = getPreferredTool() || tools.find((t) => t.available && t.supported)?.id;
-    if (!tools.some((t) => t.id === chosen && t.available && t.supported)) throw Error(unavailable);
-    return chosen;
+  async function provider(agent, unavailable = "Choisissez un CLI disponible dans Réglages.") {
+    const tools = await checkTools(), usable2 = (id) => tools.some((t) => t.id === id && t.available && t.supported);
+    const own = agent?.path ? getAgentTool(agent) : "";
+    if (own && !usable2(own)) throw Error(`${tools.find((t) => t.id === own)?.name || own} est l’IA choisie pour ce compagnon, mais elle n’est pas disponible sur cet ordinateur. Changez-la dans les réglages du compagnon (⚙).`);
+    const chosen = own || getPreferredTool() || tools.find((t) => t.available && t.supported)?.id;
+    if (!usable2(chosen)) throw Error(unavailable);
+    if (!agent?.quality || QUALITY_TOOLS.includes(chosen)) return chosen;
+    const guarded = QUALITY_TOOLS.find(usable2);
+    if (!guarded) throw Error("Le Responsable qualité a besoin de Claude CLI ou de Codex CLI : AIOS ne sait pas encore limiter ses droits avec une autre IA.");
+    return guarded;
   }
   const terminalAdapter = (engine) => ({
     findRunning: (directory) => engine.findActive({ path: directory }),
@@ -7387,7 +7430,7 @@ function createTransmissions({
   });
   const decisionDeliveries = /* @__PURE__ */ new Map();
   const decisionDelivery = (engine) => {
-    if (!decisionDeliveries.has(engine.id)) decisionDeliveries.set(engine.id, createDecisionDelivery({ terminals: terminalAdapter(engine), getProvider: () => provider("Accord enregistré. Choisissez un CLI disponible dans Réglages avant de transmettre."), preview: decision }));
+    if (!decisionDeliveries.has(engine.id)) decisionDeliveries.set(engine.id, createDecisionDelivery({ terminals: terminalAdapter(engine), getProvider: (agent) => provider(agent, "Accord enregistré. Choisissez un CLI disponible dans Réglages avant de transmettre."), preview: decision }));
     return decisionDeliveries.get(engine.id);
   };
   async function deliver({ agent, kind, ref = {} }) {
@@ -7404,13 +7447,13 @@ function createTransmissions({
           const prepared = [];
           for (const item of items) prepared.push(await decisionDelivery(engine).prepare(agent, item?.key, item?.revision));
           const message = decisionsMessage(prepared.map((d) => d.receipt));
-          const session = await engine.start(agent, "decision", message, await provider("Accords enregistrés. Choisissez un CLI disponible dans Réglages avant de transmettre."));
+          const session = await engine.start(agent, "decision", message, await provider(agent, "Accords enregistrés. Choisissez un CLI disponible dans Réglages avant de transmettre."));
           return { message, session, count: prepared.length, status: session.reused ? "prepared" : "started" };
         });
       case "reply":
         return exclusive("Une ouverture de terminal est en cours.", async () => {
           const prepared = await reply(agent, ref.key, ref.revision);
-          const session = engine.findActive(agent) || await engine.start(agent, "session", "", await provider());
+          const session = engine.findActive(agent) || await engine.start(agent, "session", "", await provider(agent));
           return { ...prepared, session, status: "prepared" };
         });
       case "health":
@@ -7423,7 +7466,7 @@ function createTransmissions({
             if (kind === "health" && doctor) await doctor.repairRequested(agent.path, proposal, true);
             return { proposal, session, prepared: true, status: "prepared" };
           }
-          session = await engine.start(agent, kind, proposal.message, await provider());
+          session = await engine.start(agent, kind, proposal.message, await provider(agent));
           const result = { proposal, session, prepared: !!session.reused, status: session.reused ? "prepared" : "started" };
           if (kind === "health") {
             result.careWarning = "";
@@ -7885,9 +7928,9 @@ function terminalEnv(env = host.env) {
   return { ...env, TERM: env.TERM && env.TERM !== "dumb" ? env.TERM : "xterm-256color", COLORTERM: env.COLORTERM || "truecolor", LANG: lang, LC_CTYPE: env.LC_CTYPE || lang };
 }
 async function posixCommand({ agent, mode, prompt, provider }) {
-  if (!cliDefinitions.some((t) => t.id === provider && t.supported)) throw Error("CLI non pris en charge.");
+  if (!isSupportedCli(provider)) throw Error("CLI non pris en charge.");
   await ensurePath();
-  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...prompt ? ['"$AIOS_PROMPT"'] : []].join(" ");
+  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...promptArguments(provider, prompt), ...prompt ? ['"$AIOS_PROMPT"'] : []].join(" ");
   const script2 = `PATH="$AIOS_PATH"; export PATH
 cd "$AIOS_AGENT_DIRECTORY" || exit 1
 unset AIOS_PATH AIOS_AGENT_DIRECTORY
@@ -7895,14 +7938,14 @@ ${launch}`;
   return {
     executable: shell(),
     args: ["-l", "-c", script2],
-    options: { cwd: agent.path, env: { ...terminalEnv(), AIOS_PATH: host.env.PATH, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: provider, AIOS_PROMPT: prompt || "" } }
+    options: { cwd: agent.path, env: { ...terminalEnv(), AIOS_PATH: host.env.PATH, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: cliDefinitions.find((t) => t.id === provider).command, AIOS_PROMPT: prompt || "" } }
   };
 }
-var notFoundReason = (name) => `${name} introuvable sur ce poste. AIOS a cherché dans le PATH de votre shell (connexion et ~/.zshrc), ~/.local/bin, /opt/homebrew/bin, /usr/local/bin et les dossiers npm, nvm, bun et volta. Dans un Terminal, « command -v ${name.split(" ")[0].toLowerCase()} » donne son emplacement.`;
+var notFoundReason = ({ name, command }) => `${name} introuvable sur ce poste. AIOS a cherché dans le PATH de votre shell (connexion et ~/.zshrc), ~/.local/bin, /opt/homebrew/bin, /usr/local/bin et les dossiers npm, nvm, bun et volta. Dans un Terminal, « command -v ${command} » donne son emplacement.`;
 async function detectTool(tool, env = host.env, platform2 = host.platform) {
   if (!tool.supported) return { ...tool, detected: false, available: false, executable: null, reason: "Intégration pas encore développée." };
   const script2 = `PATH="$AIOS_PATH"; export PATH
-exe=$(command -v ${tool.id}) || exit 127
+exe=$(command -v ${tool.command}) || exit 127
 printf '${MARK2}%s\\n' "$exe"
 "$exe" --version`;
   let stdout = "", stderr = "", error = null;
@@ -7914,11 +7957,11 @@ printf '${MARK2}%s\\n' "$exe"
     stderr = e.stderr || "";
   }
   const executable = markedValue(stdout);
-  if (!executable) return { ...tool, detected: false, available: false, executable: null, reason: error && error.code !== 127 && !/\(127\)/.test(error.message) ? `Détection de ${tool.name} impossible : ${error.message}` : notFoundReason(tool.name) };
+  if (!executable) return { ...tool, detected: false, available: false, executable: null, reason: error && error.code !== 127 && !/\(127\)/.test(error.message) ? `Détection de ${tool.name} impossible : ${error.message}` : notFoundReason(tool) };
   const after = stdout.slice(stdout.indexOf(MARK2)).split(/\r?\n/).slice(1).join("\n");
   const version = (after.trim() || stderr.trim()).split(/\r?\n/)[0].slice(0, 150);
   if (error) return { ...tool, detected: true, available: false, executable, version, reason: error.code === "ETIMEDOUT" ? "Trouvé, mais la commande --version dépasse 20 secondes." : "Trouvé, mais la commande --version échoue." };
-  const recognized = tool.id === "codex" ? /^codex-cli\s+\d/i.test(version) : /Claude Code/i.test(version) && /\d/.test(version);
+  const recognized = recognizedVersion(tool.id, version);
   return { ...tool, detected: true, available: recognized, executable, version, ...recognized ? {} : { reason: "La réponse --version n’identifie pas un CLI compatible." } };
 }
 function posixToolDetector() {
@@ -7944,7 +7987,8 @@ init_globals();
 init_path();
 var cliInstallers = {
   claude: { posix: "curl -fsSL https://claude.ai/install.sh | bash", script: "https://claude.ai/install.sh", interpreter: "bash", windows: "irm https://claude.ai/install.ps1 | iex", source: "https://code.claude.com/docs/en/setup" },
-  codex: { posix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", script: "https://chatgpt.com/codex/install.sh", interpreter: "sh", windows: "irm https://chatgpt.com/codex/install.ps1 | iex", source: "https://github.com/openai/codex" }
+  codex: { posix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", script: "https://chatgpt.com/codex/install.sh", interpreter: "sh", windows: "irm https://chatgpt.com/codex/install.ps1 | iex", source: "https://github.com/openai/codex" },
+  gemini: { posix: "curl -fsSL https://antigravity.google/cli/install.sh | bash", script: "https://antigravity.google/cli/install.sh", interpreter: "bash", windows: "irm https://antigravity.google/cli/install.ps1 | iex", source: "https://antigravity.google/download" }
 };
 function installDisplay(id, platform2) {
   const installer = cliInstallers[id];
@@ -8038,7 +8082,7 @@ async function createBackend({ copyText }) {
       console.error(e);
     }
   }), win ? null : posixCommand);
-  let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds: pilotRounds2, teamMeetings: teamMeetings2 } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
+  let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds: pilotRounds2, teamMeetings: teamMeetings2, agentTools: agentTools2 } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = /* @__PURE__ */ new Map(), knownCoordination = null;
   const result = async (work) => {
     try {
@@ -8063,7 +8107,7 @@ async function createBackend({ copyText }) {
     return agent;
   };
   const deletion = createAgentDeletion({ trash: moveToTrash, findRunning: (directory) => terminals.findRunning(directory) });
-  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor, journal });
+  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getAgentTool: (agent) => agentTool(agentTools2, agent.path), getRoots: () => roots, doctor, journal });
   const schedules = () => loadScheduleSources(scheduleLocations(host.env, host.homedir), { openThreads: codexThreadCwds });
   const proposal = (kind, prepare, refName, previewFirst) => async (action, directory, reference, revision) => {
     if (!["preview", "start", "copy"].includes(action)) return { ok: false, error: "Action inconnue." };
@@ -8095,7 +8139,7 @@ async function createBackend({ copyText }) {
           terminals.write(plan.send.id, bracketedPaste(plan.prompt));
           return { ok: true, session: plan.send, sent: true };
         }
-        return { ok: true, session: await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider()) };
+        return { ok: true, session: await terminals.start(plan.target, plan.mode, plan.prompt, await transmissions.provider(plan.target)) };
       });
     } catch (e) {
       return { ok: false, error: e.code === "ENOENT" ? "Le dossier ou le terminal n’est plus accessible." : e.message };
@@ -8151,7 +8195,7 @@ async function createBackend({ copyText }) {
           if (updateStatus(installed, release) !== "available") throw Error("Aucune version plus récente confirmée pour cet agent. Actualisez la vue.");
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
-        const chosen = await transmissions.provider();
+        const chosen = await transmissions.provider(agent);
         const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : ["delegation", "team-channel", "member-channel", "pilot-round", "pilot-update"].includes(mode) ? delegationText : "";
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
@@ -8167,6 +8211,7 @@ async function createBackend({ copyText }) {
       const scan = Promise.all([discover([...roots], { journal }), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
         applyAgentDisplayNames(data, agentDisplayNames);
         applyPilotRounds(data, pilotRounds2);
+        applyAgentTools(data, agentTools2);
         await Promise.all(data.agents.filter((a) => a.team).map(async (a) => {
           try {
             a.meeting = await readMeeting(a, qualityDir, teamMeetings2[meetingKey(a.path)]);
@@ -8224,6 +8269,14 @@ async function createBackend({ copyText }) {
       if (!(await checkTools(true)).some((t) => t.id === tool && t.available && t.supported)) throw Error("Ce CLI n’est pas disponible sur ce poste.");
       preferredTool = await savePreferredTool(configFile, tool, roots);
       return { preferredTool };
+    }),
+    saveAgentTool: (directory, tool) => serial(async () => {
+      const agent = agentFor(directory);
+      if (tool !== "" && !(await checkTools(true)).some((t) => t.id === tool && t.available && t.supported)) throw Error("Ce CLI n’est pas disponible sur ce poste.");
+      agentTools2 = await saveAgentTool(configFile, agent.path, tool, roots);
+      applyAgentTools({ agents: [agent] }, agentTools2);
+      pending = null;
+      return { tool: agent.tool };
     }),
     snapshot,
     installTool: (tool) => result(async () => {
@@ -8546,7 +8599,7 @@ async function start() {
     location.reload();
   }]]);
   if (state === "unavailable") return say("Accès complet indisponible", "Claude n’accorde l’accès complet qu’aux apps publiées dans votre propre organisation. Si cette copie vient de quelqu’un d’autre, publiez la vôtre depuis votre compte Claude (voir le guide d’installation d’AIOS). Si l’app vient de démarrer, réessayez dans un instant.", [["Réessayer", () => location.reload()]]);
-  say("Compagnon AIOS", "AIOS va lire vos dossiers de compagnons, écrire ses reçus d’accord et ouvrir un terminal pour Claude CLI ou Codex. Claude vous demande d’abord votre accord.", [["Autoriser et démarrer", async () => {
+  say("Compagnon AIOS", "AIOS va lire vos dossiers de compagnons, écrire ses reçus d’accord et ouvrir un terminal pour Claude CLI, Codex ou Gemini. Claude vous demande d’abord votre accord.", [["Autoriser et démarrer", async () => {
     const r = await desktop.permissions.request(["full-access"]).catch(() => ({}));
     if (r["full-access"] === "granted") go();
     else start();

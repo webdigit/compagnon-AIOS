@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { normalizeRound } from './pilot-round.mjs';
 import { normalizeMeeting } from './team-meeting.mjs';
+import { isSupportedCli } from './cli-tools.mjs';
 
 export function agentDisplayKey(directory) {
   if (typeof directory !== 'string' || !path.isAbsolute(directory) || directory.includes('\0')) throw Error('Chemin de compagnon invalide.');
@@ -49,7 +50,27 @@ export async function loadConfig(file, defaults) {
   try { config = JSON.parse(await readFile(file, 'utf8')); }
   catch (e) { if (e.code !== 'ENOENT') throw e; config = {}; }
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw Error('Configuration AIOS invalide.');
-  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark', language: config.language === 'en' ? 'en' : 'fr', agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings) };
+  return { ...config, roots: normalizeRoots(config.roots ?? defaults), theme: config.theme === 'light' ? 'light' : 'dark', language: config.language === 'en' ? 'en' : 'fr', agentDisplayNames: displayNames(config.agentDisplayNames), pilotRounds: pilotRounds(config.pilotRounds), teamMeetings: teamMeetings(config.teamMeetings), agentTools: agentTools(config.agentTools) };
+}
+// L'IA choisie pour un compagnon, dans la configuration d'AIOS. Sans choix, l'outil par défaut s'applique.
+function agentTools(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key, tool] of Object.entries(value)) { try { if (isSupportedCli(tool)) out[agentDisplayKey(key)] = tool; } catch { /* clé illisible : ignorée */ } }
+  return out;
+}
+export const agentTool = (tools, directory) => tools?.[agentDisplayKey(directory)] || '';
+export function applyAgentTools(snapshot, tools = {}) {
+  for (const agent of snapshot.agents) agent.tool = agentTool(tools, agent.path);
+  return snapshot;
+}
+export async function saveAgentTool(file, directory, tool, defaults = []) {
+  const key = agentDisplayKey(directory);
+  if (tool !== '' && !isSupportedCli(tool)) throw Error('CLI non pris en charge.');
+  const current = await loadConfig(file, defaults), tools = { ...current.agentTools };
+  if (tool) tools[key] = tool; else delete tools[key];
+  await writeConfiguration(file, { ...current, agentTools: tools });
+  return tools;
 }
 function pilotRounds(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -108,7 +129,7 @@ export async function saveTheme(file, theme, defaults = []) {
 }
 
 export async function savePreferredTool(file, preferredTool, defaults = []) {
-  if (!['claude', 'codex'].includes(preferredTool)) throw Error('CLI non pris en charge.');
+  if (!isSupportedCli(preferredTool)) throw Error('CLI non pris en charge.');
   const current = await loadConfig(file, defaults);
   await writeConfiguration(file, { ...current, preferredTool });
   return preferredTool;

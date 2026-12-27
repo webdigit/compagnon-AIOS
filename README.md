@@ -79,7 +79,8 @@ executable to sign. Each person publishes their own copy from their own Claude a
 what gives it access to your folders and to the terminal. The four steps are in
 [`app-claude/README.md`](app-claude/README.md) (in French).
 
-You need Claude CLI or Codex CLI on the computer. If it is missing, **Settings** (*Réglages*)
+You need Claude CLI, Codex CLI or Antigravity CLI (Gemini, not yet tried with a real companion) on
+the computer. If it is missing, **Settings** (*Réglages*)
 offers to install it with the official command, run in AIOS's terminal.
 
 When a new version is published, a banner says so at the bottom of the screen; the **Update**

@@ -14,6 +14,8 @@ test('installeurs officiels selon le système', () => {
   assert.equal(win.args.at(-1), 'irm https://chatgpt.com/codex/install.ps1 | iex');
   assert.equal(win.options.env.CODEX_NON_INTERACTIVE, '1');
   assert.equal(installDisplay('codex', 'linux').command, 'curl -fsSL https://chatgpt.com/codex/install.sh | sh');
-  assert.equal(installDisplay('gemini', 'linux'), null);
-  assert.throws(() => installCommand('gemini', { platform: 'darwin' }), /Pas d’installation/);
+  assert.equal(installDisplay('gemini', 'win32').command, 'irm https://antigravity.google/cli/install.ps1 | iex');
+  assert.match(installCommand('gemini', { platform: 'darwin' }).args[2], /antigravity\.google\/cli\/install\.sh/);
+  assert.equal(installDisplay('inconnu', 'linux'), null);
+  assert.throws(() => installCommand('inconnu', { platform: 'darwin' }), /Pas d’installation/);
 });

@@ -8,6 +8,7 @@ import { previewDecision } from './decision-receipts.mjs';
 
 export const KINDS = Object.freeze(['decision', 'decisions', 'reply', 'health', 'mistake', 'closure']);
 export const CLOSURE_PROMPT = 'Clôture cette session selon les consignes de ce compagnon : sauvegarde les informations utiles et l’état du travail dans les fichiers prévus, signale les tâches en suspens et les éventuels échecs de sauvegarde, puis confirme explicitement que la clôture est terminée. N’entreprends aucune nouvelle tâche et attends ma confirmation avant de quitter.';
+const QUALITY_TOOLS = ['claude', 'codex']; // voir qualitySettings et qualityArguments (team-meeting.mjs)
 const REVISION = /^[a-f0-9]{64}$/;
 
 // Engine contract: { id, start(agent, kind, message, provider), send(sessionId, message), findActive(agent), session(sessionId) }.
@@ -31,7 +32,7 @@ export function singleLine(text) {
 }
 
 export function createTransmissions({
-  engines, chooseEngine = () => 'terminal', checkTools, getPreferredTool = () => null, getRoots = () => [], doctor = null, journal = null,
+  engines, chooseEngine = () => 'terminal', checkTools, getPreferredTool = () => null, getAgentTool = () => '', getRoots = () => [], doctor = null, journal = null,
   prepare: { decision = (agent, key, revision) => previewDecision(agent, key, revision, { journal }), reply = (agent, key, revision) => defaultPrepareReply(agent, key, revision, { journal }), health = defaultPrepareHealth, mistake = defaultPrepareMistake } = {}
 }) {
   const engineFor = (agent, kind) => {
@@ -46,11 +47,19 @@ export function createTransmissions({
     opening = true;
     try { return await work(); } finally { opening = false; }
   }
-  async function provider(unavailable = 'Choisissez un CLI disponible dans Réglages.') {
-    const tools = await checkTools();
-    const chosen = getPreferredTool() || tools.find(t => t.available && t.supported)?.id;
-    if (!tools.some(t => t.id === chosen && t.available && t.supported)) throw Error(unavailable);
-    return chosen;
+  // L'IA de ce compagnon : son choix propre, sinon l'outil par défaut. Un choix indisponible arrête l'ouverture,
+  // sans basculer en silence sur une autre IA.
+  async function provider(agent, unavailable = 'Choisissez un CLI disponible dans Réglages.') {
+    const tools = await checkTools(), usable = id => tools.some(t => t.id === id && t.available && t.supported);
+    const own = agent?.path ? getAgentTool(agent) : '';
+    if (own && !usable(own)) throw Error(`${tools.find(t => t.id === own)?.name || own} est l’IA choisie pour ce compagnon, mais elle n’est pas disponible sur cet ordinateur. Changez-la dans les réglages du compagnon (⚙).`);
+    const chosen = own || getPreferredTool() || tools.find(t => t.available && t.supported)?.id;
+    if (!usable(chosen)) throw Error(unavailable);
+    if (!agent?.quality || QUALITY_TOOLS.includes(chosen)) return chosen;
+    // Le Responsable qualité lit les dossiers de l'équipe : il ne tourne que là où AIOS sait le tenir en lecture.
+    const guarded = QUALITY_TOOLS.find(usable);
+    if (!guarded) throw Error('Le Responsable qualité a besoin de Claude CLI ou de Codex CLI : AIOS ne sait pas encore limiter ses droits avec une autre IA.');
+    return guarded;
   }
   const terminalAdapter = engine => ({
     findRunning: directory => engine.findActive({ path: directory }),
@@ -59,7 +68,7 @@ export function createTransmissions({
   });
   const decisionDeliveries = new Map();
   const decisionDelivery = engine => {
-    if (!decisionDeliveries.has(engine.id)) decisionDeliveries.set(engine.id, createDecisionDelivery({ terminals: terminalAdapter(engine), getProvider: () => provider('Accord enregistré. Choisissez un CLI disponible dans Réglages avant de transmettre.'), preview: decision }));
+    if (!decisionDeliveries.has(engine.id)) decisionDeliveries.set(engine.id, createDecisionDelivery({ terminals: terminalAdapter(engine), getProvider: agent => provider(agent, 'Accord enregistré. Choisissez un CLI disponible dans Réglages avant de transmettre.'), preview: decision }));
     return decisionDeliveries.get(engine.id);
   };
 
@@ -79,14 +88,14 @@ export function createTransmissions({
           const prepared = [];
           for (const item of items) prepared.push(await decisionDelivery(engine).prepare(agent, item?.key, item?.revision));
           const message = decisionsMessage(prepared.map(d => d.receipt));
-          const session = await engine.start(agent, 'decision', message, await provider('Accords enregistrés. Choisissez un CLI disponible dans Réglages avant de transmettre.'));
+          const session = await engine.start(agent, 'decision', message, await provider(agent, 'Accords enregistrés. Choisissez un CLI disponible dans Réglages avant de transmettre.'));
           return { message, session, count: prepared.length, status: session.reused ? 'prepared' : 'started' };
         });
       case 'reply':
         return exclusive('Une ouverture de terminal est en cours.', async () => {
           const prepared = await reply(agent, ref.key, ref.revision);
           // Nothing is written: the operator reviews the reply, then sends it with send().
-          const session = engine.findActive(agent) || await engine.start(agent, 'session', '', await provider());
+          const session = engine.findActive(agent) || await engine.start(agent, 'session', '', await provider(agent));
           return { ...prepared, session, status: 'prepared' };
         });
       case 'health':
@@ -101,7 +110,7 @@ export function createTransmissions({
             if (kind === 'health' && doctor) await doctor.repairRequested(agent.path, proposal, true);
             return { proposal, session, prepared: true, status: 'prepared' };
           }
-          session = await engine.start(agent, kind, proposal.message, await provider());
+          session = await engine.start(agent, kind, proposal.message, await provider(agent));
           const result = { proposal, session, prepared: !!session.reused, status: session.reused ? 'prepared' : 'started' };
           if (kind === 'health') {
             result.careWarning = '';
