@@ -37,6 +37,12 @@ Schéma `compagnon-aios.operator-decision.v1` : `status: accepted`, `id`, `decis
 `execution: not-started`. La référence locale ne constitue pas une signature cryptographique ;
 la sécurité repose sur les droits du poste et l'accès à son dossier.
 
+AIOS tient aussi un journal local des accords donnés sur cet ordinateur (`accords-aios.json`, à côté
+de sa configuration ; `agreement-journal.mjs`). Un reçu absent de ce journal n'est pas traité comme un
+accord : la recommandation reste à accepter, et aucune session ne part seule sur un accord donné au
+pilote tant que l'opérateur ne l'a pas confirmé. C'est le cas une fois après la mise à jour d'AIOS, et
+sur chaque nouvel ordinateur. Le journal ne change pas ce que l'agent lit dans son propre dossier.
+
 L'identité lie la source, sa section, son identifiant et sa ligne exacte ; pour un rapport, elle
 inclut aussi l'empreinte du rapport, dont les numéros peuvent être réutilisés d'un run à l'autre.
 Les identifiants absents ou répétés rendent l'acceptation indisponible. Au registre, l'identifiant

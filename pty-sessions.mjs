@@ -1,7 +1,8 @@
 import pty from 'node-pty';
 import { randomUUID } from 'node:crypto';
 import { terminalCommand } from './terminal.mjs';
-import { findCli, cliDefinitions } from './cli-tools.mjs';
+import { findCli, cliLaunch, cliDefinitions } from './cli-tools.mjs';
+import { qualityArguments } from './team-meeting.mjs';
 
 export class TerminalSessions {
   sessions = new Map();
@@ -18,13 +19,17 @@ export class TerminalSessions {
       const ended = [...this.sessions.values()].find(s => !s.running);
       if (ended) this.sessions.delete(ended.id); else throw Error('Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.');
     }
-    const command = this.buildCommand ? await this.buildCommand({ agent, mode, prompt, provider }) : terminalCommand(agent.path, await findCli(provider), process.env, prompt);
+    const command = this.buildCommand ? await this.buildCommand({ agent, mode, prompt, provider }) : await this.windowsCommand(agent.path, mode, prompt, provider);
     const args = command.args.filter(a => a !== '-NoExit');
     if (!this.buildCommand) {
       const script = Buffer.from(args.at(-1), 'base64').toString('utf16le') + '; exit $LASTEXITCODE';
       args[args.length - 1] = Buffer.from(script, 'utf16le').toString('base64');
     }
     return this.launch({ directory: agent.path, name: agent.name, mode, provider }, { ...command, args });
+  }
+  async windowsCommand(directory, mode, prompt, provider) {
+    const cli = await cliLaunch(await findCli(provider));
+    return terminalCommand(directory, cli.executable, process.env, prompt, [...cli.args, ...qualityArguments(mode, provider)]);
   }
   // Installation d'un CLI absent : la commande de l'installeur officiel (cli-install.mjs), dans un terminal visible.
   async startInstall(provider, command, directory) {

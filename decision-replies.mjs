@@ -1,6 +1,6 @@
-import { readFile } from 'node:fs/promises';
+import { readMemoryFile } from './directory-entries.mjs';
 import path from 'node:path';
-import { currentDecision, readReceipts } from './decision-receipts.mjs';
+import { currentDecision, readReceipts, recordedReceipts } from './decision-receipts.mjs';
 import { tables } from './lib.mjs';
 import { fingerprint } from './decision-format.mjs';
 
@@ -13,11 +13,11 @@ export function explicitOptions(value = '') {
   if (options.some(o => !o || /<[^>]*>/.test(o.label)) || new Set(options.map(o => o.code)).size !== options.length) return [];
   return options;
 }
-export async function prepareDecisionReply(agent, key, revision) {
+export async function prepareDecisionReply(agent, key, revision, { journal } = {}) {
   const item = await currentDecision(agent.path, key, revision);
   if (!item.decisionIdentified) throw Error('Décision mal identifiée : consulter la source avant de répondre.');
-  if ((await readReceipts(agent.path)).some(r => r.decisionKey === key)) throw Error('Un accord est déjà enregistré. Utilisez sa transmission ; une autre option nécessite une correction explicite auprès de l’agent.');
-  const text = await readFile(path.join(agent.path, 'ai-memory', item.file), 'utf8');
+  if ((await recordedReceipts(agent.path, await readReceipts(agent.path), journal)).some(r => r.decisionKey === key)) throw Error('Un accord est déjà enregistré. Utilisez sa transmission ; une autre option nécessite une correction explicite auprès de l’agent.');
+  const text = await readMemoryFile(agent.path, item.file);
   if (fingerprint(text) !== revision) throw Error('La source a changé. Actualisez.');
   const row = tables(text).find(r => r.line === item.line);
   const prefix = `Pour la décision ${item.sourceId} de ${item.file} (« ${item.title} »)`;

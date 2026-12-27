@@ -31,8 +31,8 @@ export function singleLine(text) {
 }
 
 export function createTransmissions({
-  engines, chooseEngine = () => 'terminal', checkTools, getPreferredTool = () => null, getRoots = () => [], doctor = null,
-  prepare: { decision = previewDecision, reply = defaultPrepareReply, health = defaultPrepareHealth, mistake = defaultPrepareMistake } = {}
+  engines, chooseEngine = () => 'terminal', checkTools, getPreferredTool = () => null, getRoots = () => [], doctor = null, journal = null,
+  prepare: { decision = (agent, key, revision) => previewDecision(agent, key, revision, { journal }), reply = (agent, key, revision) => defaultPrepareReply(agent, key, revision, { journal }), health = defaultPrepareHealth, mistake = defaultPrepareMistake } = {}
 }) {
   const engineFor = (agent, kind) => {
     const id = chooseEngine(agent, kind), engine = engines[id];

@@ -1,11 +1,12 @@
 import { parseQuips } from './quips.mjs';
 import { memoryActivity } from './activity.mjs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { competencyDescription } from './competency-descriptions.mjs';
 import { decisionFields, fingerprint } from './decision-format.mjs';
-import { findReceipt, readReceipts } from './decision-receipts.mjs';
+import { findReceipt, readReceipts, recordedReceipts } from './decision-receipts.mjs';
 import { isRealDirectory } from './directory-entries.mjs';
+import { checkPilotAgreements } from './agreement-journal.mjs';
 import { buildHealthReport } from './health.mjs';
 import { attachMissionExchanges } from './missions-exchange.mjs';
 import { parseDelegations, delegationProgress } from './delegations.mjs';
@@ -159,7 +160,7 @@ export function coordinationGraph(agents) {
 // Dossiers jamais parcourus : sauvegardes de migration (_archive), écran, gabarit, outils.
 export const IGNORED_DIRS = new Set(['.git', 'node_modules', '_archive', 'template', '.local', '.venv', 'venv', '_ecran']);
 
-export async function discover(roots) {
+export async function discover(roots, { journal } = {}) {
   const agents = [], warnings = [];
   const ignored = IGNORED_DIRS;
   async function visit(dir, depth) {
@@ -173,7 +174,8 @@ export async function discover(roots) {
       for (const file of files) {
         try {
           const location = path.join(dir, 'ai-memory', file);
-          const info = await stat(location);
+          const info = await lstat(location);
+          if (info.isSymbolicLink() || !info.isFile()) throw new Error('lien ou fichier non régulier, non lu');
           if (info.size > 2_000_000) throw new Error('fichier supérieur à 2 Mo');
           texts[file] = await readFile(location, 'utf8');
           metadata[file] = { modified: info.mtime.toISOString() };
@@ -181,8 +183,11 @@ export async function discover(roots) {
       }
       const parsed = parse(texts);
       try {
-        const receipts = await readReceipts(dir);
-        for (const item of parsed.items) if (item.decisionKey) item.acceptance = findReceipt(receipts, item);
+        const receipts = await readReceipts(dir), recorded = await recordedReceipts(dir, receipts, journal);
+        for (const item of parsed.items) if (item.decisionKey) {
+          item.acceptance = findReceipt(recorded, item);
+          if (!item.acceptance && findReceipt(receipts, item)) item.unrecordedAcceptance = true;
+        }
       } catch (e) {
         issues.push(`Accords AIOS : ${e.message}`);
         for (const item of parsed.items) if (item.decisionKey) item.acceptanceReason = 'Lecture des accords impossible : vérifier les diagnostics.';
@@ -202,6 +207,7 @@ export async function discover(roots) {
   const missions = missionsGraph(unique);
   await attachMissionExchanges(unique, missions);
   const data = { scannedAt: new Date().toISOString(), roots, warnings, coordination: coordinationGraph(unique), missions, agents: unique.sort((a, b) => a.name.localeCompare(b.name, 'fr')) };
+  if (journal) data.unrecordedAgreements = await checkPilotAgreements(data, journal);
   data.health = await buildHealthReport(data, tables);
   return data;
 }

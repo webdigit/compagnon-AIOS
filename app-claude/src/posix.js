@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { host } from './host.js';
 import { cliDefinitions } from '../../cli-tools.mjs';
+import { qualityArguments } from '../../team-meeting.mjs';
 
 const run = promisify(execFile);
 const MARK = '__AIOS__';
@@ -65,11 +66,12 @@ export function terminalEnv(env = host.env) {
   return { ...env, TERM: env.TERM && env.TERM !== 'dumb' ? env.TERM : 'xterm-256color', COLORTERM: env.COLORTERM || 'truecolor', LANG: lang, LC_CTYPE: env.LC_CTYPE || lang };
 }
 
-export async function posixCommand({ agent, prompt, provider }) {
+export async function posixCommand({ agent, mode, prompt, provider }) {
   if (!cliDefinitions.some(t => t.id === provider && t.supported)) throw Error('CLI non pris en charge.');
   await ensurePath();
   // Le shell de connexion garde l'environnement habituel de l'utilisateur ; le PATH résolu est remis ensuite.
-  const launch = prompt ? 'exec "$AIOS_CLI" "$AIOS_PROMPT"' : 'exec "$AIOS_CLI"';
+  // Arguments fixes, écrits par AIOS : des mots simples, sans caractère de shell.
+  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...(prompt ? ['"$AIOS_PROMPT"'] : [])].join(' ');
   const script = `PATH="$AIOS_PATH"; export PATH\ncd "$AIOS_AGENT_DIRECTORY" || exit 1\nunset AIOS_PATH AIOS_AGENT_DIRECTORY\n${launch}`;
   return {
     executable: shell(),

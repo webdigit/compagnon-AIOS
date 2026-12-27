@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { stat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -22,6 +22,28 @@ export async function findCli(id, env = process.env) {
   throw Error(`${cliDefinitions.find(t => t.id === id).name} introuvable sur ce PC.`);
 }
 
+// Un lanceur .cmd ou .bat (installation npm, pnpm…) n'est jamais exécuté : AIOS y lit la cible et lance
+// directement le programme, ou node et son script. Une forme inconnue est refusée.
+const isFile = async location => { try { return (await stat(location)).isFile(); } catch { return false; } };
+export async function cliLaunch(executable, env = process.env) {
+  if (!path.isAbsolute(executable)) throw Error('Chemins absolus requis.');
+  if (!/\.(?:cmd|bat)$/i.test(executable)) return { executable, args: [] };
+  const dir = path.dirname(executable), refused = Error(`Le lanceur ${path.basename(executable)} n’est pas reconnu, AIOS ne l’exécute pas. Installez ce CLI avec son installeur officiel, puis cliquez sur Actualiser.`);
+  if ((await stat(executable)).size > 20000) throw refused;
+  const text = await readFile(executable, 'utf8');
+  // Chaque ligne qui transmet les arguments (%*) doit être un appel simple, et toutes viser la même cible.
+  const lines = text.split(/\r?\n/).filter(l => l.includes('%*'));
+  const calls = lines.map(l => /^(?:.*&)?[ \t@]*(?:("%_prog%"|"%~dp0\\node\.exe"|node(?:\.exe)?)[ \t]+)?"%(?:~dp0|dp0%)\\([^"%&|<>^]+\.(exe|[cm]?js))"[ \t]+%\*[ \t]*$/i.exec(l));
+  if (!calls.length || calls.some(c => !c || !!c[1] === /^exe$/i.test(c[3]) || c[2] !== calls[0][2])) throw refused;
+  if (/%_prog%/.test(text) && !/SET "?_prog=node"?[ \t]*\r?$/im.test(text)) throw refused;
+  const target = path.join(dir, ...calls[0][2].split('\\'));
+  if (!await isFile(target)) throw refused;
+  if (/\.exe$/i.test(target)) return { executable: target, args: [] };
+  const dirs = [dir, ...(env.PATH || env.Path || '').split(path.delimiter).map(d => d.replace(/^"|"$/g, '')).filter(d => path.isAbsolute(d))];
+  for (const d of dirs) if (await isFile(path.join(d, 'node.exe'))) return { executable: path.join(d, 'node.exe'), args: [target] };
+  throw Error('Node.js (node.exe) est introuvable : ce CLI en a besoin. Installez-le, ou installez le CLI avec son installeur officiel.');
+}
+
 export function createToolDetector(env = process.env) {
   let cached, expires = 0, pending;
   return async (force = false) => {
@@ -32,17 +54,13 @@ export function createToolDetector(env = process.env) {
       try {
         executable = await findCli(tool.id, env);
         if (!tool.supported) return { ...tool, detected: true, available: false, executable, reason: 'Détecté ; intégration pas encore développée.' };
-        const options = { env, windowsHide: true, timeout: 5000, maxBuffer: 100000 };
-        let result;
-        if (executable.endsWith('.exe')) result = await run(executable, ['--version'], options);
-        else {
-          const script = "& $env:AIOS_PROBE_TOOL '--version'; exit $LASTEXITCODE";
-          result = await run(path.join(env.SystemRoot || 'C:/Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { ...options, env: { ...env, AIOS_PROBE_TOOL: executable } });
-        }
+        const options = { env: { ...env, NoDefaultCurrentDirectoryInExePath: '1' }, windowsHide: true, timeout: 5000, maxBuffer: 100000 };
+        const command = await cliLaunch(executable, env);
+        const result = await run(command.executable, [...command.args, '--version'], options);
         const version = (result.stdout || result.stderr).trim().split(/\r?\n/)[0].slice(0, 150);
         const recognized = tool.id === 'codex' ? /^codex-cli\s+\d/i.test(version) : /Claude Code/i.test(version) && /\d/.test(version);
         return { ...tool, detected: true, available: recognized, executable, version, ...(recognized ? {} : { reason: 'La réponse --version n’identifie pas un CLI compatible.' }) };
-      } catch (e) { return { ...tool, detected: !!executable, available: false, executable: executable || null, reason: executable ? 'Trouvé, mais la commande --version échoue ou dépasse 5 secondes.' : e.message }; }
+      } catch (e) { return { ...tool, detected: !!executable, available: false, executable: executable || null, reason: !executable || /lanceur|Node\.js/.test(e.message) ? e.message : 'Trouvé, mais la commande --version échoue ou dépasse 5 secondes.' }; }
     })).then(tools => { cached = tools; expires = Date.now() + 30000; return tools; });
     try { return await pending; } finally { pending = null; }
   };

@@ -4,8 +4,10 @@ import { mkdtemp, writeFile, mkdir, realpath, readFile } from 'node:fs/promises'
 import path from 'node:path';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { findClaude, terminalCommand, openClaude } from './terminal.mjs';
+import { cliLaunch } from './cli-tools.mjs';
 import { UPDATE_PROMPT } from './update.mjs';
 
 test('mise à jour : demande passée en données et accord préalable explicite', () => {
@@ -56,8 +58,8 @@ test('terminal : lancement détaché dans le dossier choisi et erreurs de démar
 test('terminal : PowerShell exécute le CLI dans le répertoire exact', { skip: process.platform !== 'win32', timeout: 15000 }, async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-terminal-'));
   const dir = path.join(temp, "agent espace & ' dollar $()"); await mkdir(dir);
-  const executable = path.join(temp, 'claude.cmd'); await writeFile(executable, '@echo off\r\ncd\r\n');
-  const command = terminalCommand(dir, executable);
+  const script = path.join(temp, 'cwd.cjs'); await writeFile(script, 'console.log(process.cwd())');
+  const command = terminalCommand(dir, process.execPath, process.env, '', [script]);
   const output = await new Promise((resolve, reject) => {
     const child = spawn(command.executable, command.args.filter(a => a !== '-NoExit'), { ...command.options, detached: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
@@ -68,9 +70,8 @@ test('terminal : PowerShell exécute le CLI dans le répertoire exact', { skip: 
 });
 test('mise à jour : un CLI de test reçoit la demande dans un seul argument', { skip: process.platform !== 'win32', timeout: 15000 }, async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-prompt-'));
-  const executable = path.join(temp, 'claude.cmd');
-  await writeFile(executable, '@echo off\r\nchcp 65001 >nul\r\necho(%~1\r\n');
-  const command = terminalCommand(temp, executable, process.env, UPDATE_PROMPT);
+  const script = path.join(temp, 'arg.cjs'); await writeFile(script, 'console.log(process.argv[2])');
+  const command = terminalCommand(temp, process.execPath, process.env, UPDATE_PROMPT, [script]);
   const output = await new Promise((resolve, reject) => {
     const child = spawn(command.executable, command.args.filter(a => a !== '-NoExit'), { ...command.options, detached: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', error = '';
@@ -103,4 +104,68 @@ test('terminal : un constat JSON avec espaces et parenthèses arrive entier', { 
     child.once('close', code => code === 0 ? resolve() : reject(Error(error || `code ${code}`)));
   });
   assert.equal(await readFile(out, 'utf8'), prompt);
+});
+
+// Lance la commande comme le terminal intégré, sans la protection que l'environnement du test pourrait déjà avoir.
+async function runLaunch(directory, launcher, prompt, extra = {}) {
+  const env = Object.fromEntries(Object.entries({ ...process.env, ...extra }).filter(([key]) => key.toLowerCase() !== 'nodefaultcurrentdirectoryinexepath'));
+  const { executable, args: cliArgs } = await cliLaunch(launcher, env);
+  const command = terminalCommand(directory, executable, env, prompt, cliArgs);
+  const script = Buffer.from(command.args.at(-1), 'base64').toString('utf16le') + '; exit $LASTEXITCODE';
+  const args = [...command.args.slice(0, -1).filter(arg => arg !== '-NoExit'), Buffer.from(script, 'utf16le').toString('base64')];
+  return spawnSync(command.executable, args, { cwd: directory, env: command.options.env, encoding: 'utf8', timeout: 20000, windowsHide: true });
+}
+const INJECTION = 'Valider le devis %CMDCMDLINE:~-1%&echo TEMOIN>temoin.txt&rem ';
+const npmLauncher = target => '@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\' + target + '" %*\r\n';
+async function launchFixture() {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-secu-'));
+  const agent = path.join(temp, 'agent'), tools = path.join(temp, 'outils & co');
+  await mkdir(agent); await mkdir(tools);
+  return { agent, tools, executable: path.join(tools, 'claude.cmd'), witness: path.join(agent, 'temoin.txt') };
+}
+
+test('sécurité : un lanceur .cmd non reconnu est refusé, jamais exécuté', async () => {
+  const { agent, executable, witness } = await launchFixture();
+  await writeFile(executable, '@echo off\r\necho FAUX-CLAUDE\r\n');
+  await assert.rejects(cliLaunch(executable), /n’est pas reconnu/);
+  assert.throws(() => terminalCommand(agent, executable, process.env, INJECTION), /ne s’exécute pas/);
+  assert.equal(existsSync(witness), false);
+});
+
+test('sécurité : le lanceur npm est contourné, la demande arrive entière à node', { skip: process.platform !== 'win32', timeout: 60000 }, async () => {
+  const { agent, tools, executable, witness } = await launchFixture();
+  await mkdir(path.join(tools, 'node_modules', 'outil'), { recursive: true });
+  await writeFile(path.join(tools, 'node_modules', 'outil', 'cli.js'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))');
+  await writeFile(executable, npmLauncher('node_modules\\outil\\cli.js'));
+  // Un node posé dans le dossier de l'agent ne doit pas être choisi.
+  await writeFile(path.join(agent, 'node.cmd'), '@echo NODE-DE-L-AGENT\r\n');
+  await writeFile(path.join(agent, 'node.exe'), 'pas un programme');
+  const extra = { PATH: ['.', path.dirname(process.execPath)].join(';'), Path: undefined };
+  for (const prompt of [INJECTION, 'Remise de 20 %\nsur "deux" lignes \\', '']) {
+    const result = await runLaunch(agent, executable, prompt, extra);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), prompt ? [prompt] : []);
+    assert.equal(existsSync(witness), false);
+  }
+});
+
+test('sécurité : la recherche dans le dossier de l’agent est coupée pour tout ce que le CLI lance', () => {
+  const env = terminalCommand(os.tmpdir(), path.join(os.tmpdir(), 'claude.exe'), { NODEFAULTCURRENTDIRECTORYINEXEPATH: '' }).options.env;
+  assert.equal(env.NoDefaultCurrentDirectoryInExePath, '1');
+  assert.equal('NODEFAULTCURRENTDIRECTORYINEXEPATH' in env, false);
+});
+
+test('sécurité : seul un lanceur simple est contourné', async () => {
+  const { tools, executable } = await launchFixture();
+  const bin = path.join(tools, 'node_modules', 'outil'); await mkdir(bin, { recursive: true });
+  await writeFile(path.join(bin, 'cli.js'), ''); await writeFile(path.join(bin, 'cli.exe'), '');
+  const nodeDir = path.join(tools, 'node'); await mkdir(nodeDir); await writeFile(path.join(nodeDir, 'node.exe'), '');
+  const env = { PATH: ['.', nodeDir].join(path.delimiter) };
+  const resolve = async text => { await writeFile(executable, text); return cliLaunch(executable, env); };
+  const js = npmLauncher('node_modules\\outil\\cli.js');
+  assert.deepEqual(await resolve('@"%~dp0\\node_modules\\outil\\cli.exe"   %*\r\n'), { executable: path.join(bin, 'cli.exe'), args: [] });
+  assert.deepEqual(await resolve(js), { executable: path.join(nodeDir, 'node.exe'), args: [path.join(bin, 'cli.js')] });
+  await assert.rejects(resolve(js.replace('"%_prog%" ', '"%_prog%" --inspect ')), /n’est pas reconnu/);
+  await assert.rejects(resolve(js.replace('_prog=node"', '_prog=bun"')), /n’est pas reconnu/);
+  await assert.rejects(resolve(npmLauncher('node_modules\\absent\\cli.js')), /n’est pas reconnu/);
 });

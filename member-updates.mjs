@@ -47,13 +47,13 @@ const same = (a, b) => typeof a === 'string' && typeof b === 'string' && path.re
 // Les membres d'un pilote dont la mission U attend une session sur le poste. Pour chacun : la dernière
 // demande U, complète (son marqueur de fin), sans clôture, que le membre n'a pas encore traitée ou à
 // laquelle il a répondu qu'elle attend un hôte qui écrit. Et seulement si son dernier reçu
-// « mise-a-jour-pilote » est accordé à ce pilote.
+// « mise-a-jour-pilote » est accordé à ce pilote, et connu du journal des accords d'AIOS.
 export async function pendingMemberUpdates(pilot, members = []) {
   const out = [];
   for (const member of members) {
     if (!member?.agent?.path || !member.name) continue;
     const receipt = member.agent.pilotUpdate?.asMember;
-    if (!receipt || receipt.status !== 'granted' || !same(receipt.pilotPath, pilot.path)) continue;
+    if (!receipt || receipt.status !== 'granted' || receipt.recorded === false || !same(receipt.pilotPath, pilot.path)) continue;
     const pilotDir = await exchangeDir(path.join(pilot.path, 'handoff'), [member.name, path.basename(member.agent.path)]);
     if (!pilotDir) continue;
     const memberDir = await exchangeDir(path.join(member.agent.path, 'handoff'), [pilot.name, pilot.folderName, path.basename(pilot.path)]);

@@ -52,7 +52,13 @@ export function findReceipt(receipts, item) {
     || (item.sourceId && receipts.find(r => r.source?.file === item.file && r.source?.section === item.sourceSection && r.source?.sectionId === item.sourceId && same(r.recommendation, item.recommendation) && (item.file === 'operational-state.md' || same(r.question, item.title))))
     || null;
 }
-export async function previewDecision(agent, key, revision) {
+// Les reçus que le journal d'AIOS reconnaît. Sans journal (lecture seule, tests), tous.
+export async function recordedReceipts(agent, receipts, journal) {
+  if (!journal) return receipts;
+  const known = await Promise.all(receipts.map(r => journal.knows(agent, r)));
+  return receipts.filter((_, i) => known[i]);
+}
+export async function previewDecision(agent, key, revision, { journal } = {}) {
   const item = await currentDecision(agent, key, revision), memory = await memoryPath(agent);
   if (item.acceptanceReason || !item.recommendation) throw Error(item.acceptanceReason || 'Recommandation absente.');
   const receipts = await readReceipts(agent);
@@ -62,13 +68,17 @@ export async function previewDecision(agent, key, revision) {
     const kernel = await readFile(path.join(memory, 'NOYAU-instructions-projet.md'), 'utf8');
     integrationReady = kernel.includes('noyau/accords-operateur.md') && kernel.includes('decisions-operateur-aios/');
   } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  return { ...item, integrationReady, existing: findReceipt(receipts, item) };
+  return { ...item, integrationReady, ...acceptanceOf(await recordedReceipts(agent, receipts, journal), receipts, item) };
 }
-export async function acceptDecision(agent, key, revision) {
+function acceptanceOf(recorded, receipts, item) {
+  const existing = findReceipt(recorded, item);
+  return { existing, unrecorded: !existing && !!findReceipt(receipts, item) };
+}
+export async function acceptDecision(agent, key, revision, { journal } = {}) {
   if (locks.has(agent)) throw Error('Un accord est déjà en cours d’enregistrement pour cet agent.');
   locks.add(agent); let temporary;
   try {
-    const item = await previewDecision(agent, key, revision);
+    const item = await previewDecision(agent, key, revision, { journal });
     if (item.existing) return item.existing;
     const memory = await memoryPath(agent), dir = path.join(memory, folder);
     await mkdir(dir, { recursive: true }); await regular(dir, true);
@@ -79,6 +89,7 @@ export async function acceptDecision(agent, key, revision) {
     try { await handle.writeFile(JSON.stringify(receipt, null, 2) + '\n', 'utf8'); await handle.sync(); } finally { await handle.close(); }
     await regular(path.join(memory, item.file));
     if (fingerprint(await readFile(path.join(memory, item.file), 'utf8')) !== revision) throw Error('Le fichier a changé pendant l’enregistrement. Actualisez.');
+    await journal?.recordDecision(agent, receipt);
     const target = `${key}-${receipt.id}.json`;
     await rename(temporary, path.join(dir, target)); temporary = null;
     return { ...receipt, receiptFile: `${folder}/${target}` };
