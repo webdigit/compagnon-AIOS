@@ -47,7 +47,7 @@ await step('plongée : agent, thème, règle et sa ligne de fichier, puis remont
 });
 await step('recherche : un réglage en trois mots', async () => { await page.fill('.map-search input', 'nom affiché bruno'); await page.locator('.map-hit').first().click(); need(await here() === 'Nom affiché', await here()); });
 await step('nom de l’agent : enregistré par la carte, saisie gardée pendant la relecture', async () => {
-  await page.fill('.map-card input', 'Basile'); await page.evaluate(() => load()); need(await page.inputValue('.map-card input') === 'Basile', 'saisie perdue'); await page.locator('.map-card button.primary').click();
+  await page.fill('.map-card input', 'Basile'); await reload(); need(await page.inputValue('.map-card input') === 'Basile', 'saisie perdue'); await page.locator('.map-card button.primary').click();
   await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Nom enregistré.')); need(Object.values((await saved()).agentDisplayNames).includes('Basile'), 'non enregistré'); need((await page.textContent('#agents')).includes('Basile'), 'liste non suivie'); await shot('4-reglage');
 });
 await step('IA par défaut et tournée du pilote : les mêmes réglages que dans Réglages', async () => {
@@ -61,7 +61,9 @@ await step('délégation : la demande part dans le terminal, rien n’est écrit
   await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Demande envoyée dans le terminal')); need(await readFile(file, 'utf8') === before, 'fichier modifié');
   for (const s of await page.evaluate(() => window.aiosTerminal.runningSessions())) await page.evaluate(id => window.aios.terminalStop(id), s.id); await page.waitForFunction(() => !window.aiosTerminal.runningSessions().length);
 });
-const roots = list => page.evaluate(async list => { const r = await window.aios.saveRoots(list); if (!r.ok) throw Error(r.error); await load(); }, list);
+// La relecture automatique (15 s) peut être en cours : load() ne ferait alors rien. On attend sa fin.
+const reload = () => page.evaluate(async () => { while (busy) await new Promise(r => setTimeout(r, 20)); await load(); });
+const roots = list => page.evaluate(async list => { const r = await window.aios.saveRoots(list); if (!r.ok) throw Error(r.error); }, list).then(reload);
 await step('un second dossier d’agents : la carte devient une entreprise, sans rien configurer d’autre', async () => {
   await roots([studio, client]); await page.waitForTimeout(200); need(await page.locator('.map-crumb').count() === 5, 'le lieu ouvert n’a pas gagné son département'); await top(); const t = await body(); need(await here() === 'Mon entreprise', await here());
   need(t.includes('7 agents · responsable Hector'), 'responsable absent'); need(t.includes('2 agents · sans responsable'), 'département sans responsable'); await shot('7-entreprise');
@@ -72,7 +74,7 @@ await step('département : ses agents seulement, son nom se change', async () =>
   await page.locator('.map-crumbs button', { hasText: 'Dupont SA' }).click(); await node('Zoé').click(); await node('Règles').click(); need((await body()).includes('Arrondir'), 'plongée');
 });
 await step('règles par département, puis chez chaque agent', async () => { await top(); await node('Règles').click(); await node('Dupont SA').click(); need((await body()).includes('Yann'), 'agents absents'); need(!(await body()).includes('Hector'), 'autre département mêlé'); });
-await step('dossier retiré du disque : signalé, et la carte tient', async () => { const lost = path.join(home, 'Clé USB'); await mkdir(lost); await roots([studio, client, lost]); await rm(lost, { recursive: true }); await page.evaluate(() => load()); await top(); need((await body()).includes('dossier introuvable'), 'non signalé'); await node('Clé USB').click(); need((await body()).includes('Dossier introuvable pour le moment'), 'vide'); await roots([studio, client]); need(await here() === 'Mon entreprise', 'retour'); });
+await step('dossier retiré du disque : signalé, et la carte tient', async () => { const lost = path.join(home, 'Clé USB'); await mkdir(lost); await roots([studio, client, lost]); await rm(lost, { recursive: true }); await reload(); await top(); need((await body()).includes('dossier introuvable'), 'non signalé'); await node('Clé USB').click(); need((await body()).includes('Dossier introuvable pour le moment'), 'vide'); await roots([studio, client]); need(await here() === 'Mon entreprise', 'retour'); });
 await step('clavier : entrer et remonter sans souris', async () => { await top(); await page.locator('.map-node.is-agent').first().focus(); need(await page.locator('.map-stage.is-tracing').count(), 'liens au clavier'); await page.keyboard.press('Enter'); need(await page.locator('.map-crumb').count() === 2, 'entrée'); });
 await step('thème clair', async () => { await page.locator('#headerTheme').click(); await top(); await shot('10-clair-entreprise'); await node('Claude').click(); await shot('11-clair-departement'); });
 await step('en anglais : aucun texte de la carte ne reste en français', async () => {
