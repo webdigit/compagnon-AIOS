@@ -35,6 +35,10 @@ un agent, un thème, puis un élément mène au réglage ou à la ligne exacte d
 présents dans AIOS (noms, IA par défaut, délégations, accords du pilote, tournée, réunion, thème,
 langue, dossiers) s'y changent, avec les mêmes accords qu'ailleurs.
 
+Un clic sur « Toi » ouvre les **réglages pour tous** : une règle pour toute l'équipe ou tout un
+département (maintenance, mises à jour, bonnes pratiques, délégations), et les agents qui font
+exception. Une exception reste en place quand vous changez la règle.
+
 La Carte suit les dossiers parcourus. Dès que deux d'entre eux contiennent des agents, chaque dossier
 devient un **département** d'une entreprise, avec son responsable (le pilote de ses agents) et un nom
 que vous pouvez changer. Avec un seul dossier, rien ne change.

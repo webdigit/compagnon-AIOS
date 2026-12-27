@@ -66,6 +66,34 @@
   const OWN = ['rules', 'procs', 'autonomy', 'skills', 'memory'];
   const CONFIG = 'Configuration d’AIOS, sur cet ordinateur';
 
+  // ---------- Une règle pour toute l'équipe, et ses exceptions. Rien n'est noté à part : tout se lit chez les agents.
+  // Un accord : le dernier reçu de chaque membre. Repris alors que l'équipe suit la règle : exception. Sans reçu : à régler.
+  const ACCORDS = {
+    practices: { state: 'pilotPractices', title: 'Bonnes pratiques', desc: 'Adoptées à la réunion d’équipe, après le contrôle du Responsable qualité. Chaque membre les suit si tu l’as accepté.', src: 'meeting' },
+    maintenance: { state: 'pilotMaintenance', title: 'Maintenance', desc: 'Confiée au pilote, si tu l’acceptes : il tranche ce qui reste de la maintenance de ses membres. Il archive, il ne supprime jamais.', src: 'you' },
+    update: { state: 'pilotUpdate', title: 'Mises à jour', desc: 'Confiées au pilote, si tu l’acceptes : à chaque nouvelle version du gabarit, il demande à ses membres de se mettre à jour, et ils le font seuls.', src: 'you' }
+  };
+  function teamAccord(snapshot, pilot, kind) {
+    const group = (snapshot.coordination?.groups || []).find(g => key(g.coordinatorPath) === key(pilot.path)), members = (group?.members || []).filter(m => m.status === 'resolved' && m.targetPath).map(m => (snapshot.agents || []).find(a => key(a.path) === key(m.targetPath))).filter(Boolean);
+    const receipt = a => { const r = a[ACCORDS[kind].state]?.asMember; return r && key(r.pilotPath) === key(pilot.path) ? r.status : ''; };
+    const granted = members.filter(a => receipt(a) === 'granted'), refused = members.filter(a => receipt(a) === 'withdrawn'), pending = members.filter(a => !receipt(a)), on = granted.length > 0 && granted.length >= refused.length;
+    return { members, on, granted, pending, exceptions: on ? refused : [], value: !granted.length ? kind === 'practices' ? 'non' : 'par toi' : `${granted.length} sur ${members.length}` };
+  }
+  // Une délégation : la règle est la valeur que suit plus de la moitié de ceux qui l'ont. Sans majorité, pas de règle.
+  function teamDelegations(agents) {
+    const names = [...new Set(agents.flatMap(a => (a.delegations || []).map(d => d.name)))];
+    return names.map(name => {
+      const rows = agents.map(agent => ({ agent, d: (agent.delegations || []).filter(d => d.name === name) })).filter(r => r.d.length === 1).map(r => ({ agent: r.agent, d: r.d[0] }));
+      const sign = ({ d }) => d.state !== 'active' ? d.state : d.value === null ? `active ${flat(d.threshold)}` : `active ${d.value} ${d.unit}`, counts = new Map();
+      for (const r of rows) counts.set(sign(r), (counts.get(sign(r)) || 0) + 1);
+      const [best, n] = [...counts].sort((a, b) => b[1] - a[1])[0] || ['', 0], common = n * 2 > rows.length ? rows.find(r => sign(r) === best) : null;
+      const exceptions = common ? rows.filter(r => sign(r) !== best) : [];
+      const label = !common ? 'valeurs différentes' : common.d.state !== 'active' ? common.d.state === 'retirée' ? 'retirée' : 'état non reconnu' : common.d.value === null ? 'active' : `${common.d.value}${common.d.unit ? ` ${common.d.unit}` : ''}`;
+      return { name, rows, rule: common?.d || null, exceptions, value: label, does: rows.find(r => r.d.does)?.d.does || '' };
+    }).filter(t => t.rows.length > 1);
+  }
+  const withExceptions = (value, n) => n ? `${value} · ${plural(n, 'exception', 'exceptions')}` : value;
+
   function relations(snapshot) {
     const pilotOf = new Map(), agents = snapshot.agents || [], byKey = new Map(agents.map(a => [key(a.path), a]));
     // equipe.md d'abord : c'est la relation que les réglages du pilote utilisent. paire.md complète.
@@ -136,10 +164,20 @@
       item('roots', 'Dossiers parcourus', plural((snapshot.roots || []).length, 'dossier', 'dossiers'), 'you', 'Où AIOS cherche tes agents.', { set: true, control: { kind: 'roots' }, where: CONFIG }),
       item('doctor', 'Docteur', 'toujours actif', 'aios', 'Il contrôle les dossiers à chaque lecture. Rien à régler.', { control: { kind: 'doctor' }, where: 'Contrôle intégré à AIOS' })
     ] };
+    // Les réglages qui valent pour toute l'équipe : la règle, puis ceux qui font exception.
+    const accordItem = (c, accord, list, more) => { const a = ACCORDS[accord], t = teamAccord(snapshot, c, accord); return item(`${accord}:${c.path}`, coordinators.filter(x => list.includes(x)).length > 1 ? `${a.title} · ${c.name}` : a.title, withExceptions(t.value, t.exceptions.length), a.src, a.desc, { set: true, control: { kind: 'teamAccord', accord, agent: c }, where: accord === 'practices' ? 'bonnes-pratiques.md, chez le pilote' : 'Accord déposé chez chaque membre et chez le pilote', ...more }); };
+    const teamFor = (list, dept) => {
+      const own = list.filter(a => a.tool).length;
+      return { id: 'team', kind: 'theme', title: dept ? 'Réglages du département entier' : 'Réglages pour tous', icon: '∴', desc: 'Une règle pour tous, et les agents qui font exception.', empty: 'Rien à régler en commun pour le moment.', items: [
+        ...!dept && api.agentTool ? [item('ai', 'IA de l’équipe', withExceptions(tools.find(t => t.id === snapshot.preferredTool)?.name || 'à choisir', own), 'you', 'Tous les agents l’utilisent, sauf ceux à qui tu en as donné une autre.', { set: true, control: { kind: 'teamTool', agents: list }, where: CONFIG })] : [],
+        ...coordinators.filter(c => list.includes(c)).flatMap(c => [accordItem(c, 'maintenance', list), accordItem(c, 'update', list), accordItem(c, 'practices', list, { twin: true })]),
+        ...teamDelegations(list).map(t => item(`delegation:${t.name}`, t.name, withExceptions(t.value, t.exceptions.length), 'base', t.does || 'Décision que l’agent prend seul, puis annonce.', { own: true, ownDesc: !!t.does, set: true, control: { kind: 'teamDelegation', name: t.name, agents: list, scope: dept?.path || '' }, where: 'capabilities.md, chez chaque agent' }))
+      ] };
+    };
     const baseCount = (list, i) => list.filter(a => parsePrinciples(a.texts?.['principles.md']).some(p => baseIndex(p.title) === i)).length;
     const commonFor = list => ({ id: 'common', kind: 'theme', title: 'Socle commun', icon: '=', desc: 'Ce que tous les agents partagent, livré avec compagnon.', items: [
       item('template', 'Le modèle compagnon', snapshot.release?.version ? `version ${snapshot.release.version}` : 'version à vérifier', 'base', 'Le mode d’emploi commun : la mémoire, les interdits de départ, la façon d’apprendre. Chaque agent en suit une version, qui se met à jour chez lui.', { where: 'github.com/webdigit/compagnon' }),
-      ...coordinators.filter(c => list.includes(c)).map(c => item(`practices:${c.path}`, coordinators.filter(x => list.includes(x)).length > 1 ? `Bonnes pratiques de ${c.name}` : 'Bonnes pratiques', 'adoptées en réunion', 'meeting', 'Adoptées à la réunion d’équipe, après le contrôle du Responsable qualité. Chaque membre les suit si tu l’as accepté.', { set: true, control: { kind: 'practices', agent: c }, where: 'bonnes-pratiques.md, chez le pilote' })),
+      ...coordinators.filter(c => list.includes(c)).map(c => accordItem(c, 'practices', list)),
       ...BASE_PRINCIPLES.map((p, i) => [p, baseCount(list, i), i]).filter(([, n]) => n).map(([p, n, i]) => item(`base${i}`, p, `chez ${plural(n, 'agent', 'agents')}`, 'base', 'Interdit de départ, livré avec compagnon. Aucun grade ne le lève.', { where: 'principles.md, chez chaque agent' }))
     ] });
     // ---------- Départements : un par dossier parcouru, affichés à partir de deux dossiers habités.
@@ -162,6 +200,7 @@
     const top = (id, dept) => {
       const list = dept ? dept.members : agents;
       if (id === 'common') return commonFor(list);
+      if (id === 'team') return teamFor(list, dept);
       if (!dept && id === 'app') return app;
       if (id.startsWith('agent:')) { const a = agents.find(x => agentId(x) === id); return a && { id, kind: 'agent', title: a.name, own: true, agent: a, items: [...relationItems(a), ...themesOf(a)] }; }
       if (id.startsWith('tool:')) { const t = tools.find(x => `tool:${x.id}` === id); return t && { id, kind: 'tool', title: t.name, tool: t }; }
@@ -185,8 +224,8 @@
       return chain;
     };
     const leaves = () => {
-      const out = [], walk = (n, path, where) => { for (const x of n.items || []) { const p = [...path, x.id]; if (x.kind === 'item') out.push({ item: x, path: p, where }); else walk(x, p, [...where, { t: x.title }]); } };
-      walk(app, ['app'], [{ t: app.title }]); walk(common, ['common'], [{ t: common.title }]);
+      const out = [], walk = (n, path, where) => { for (const x of n.items || []) { const p = [...path, x.id]; if (x.twin) continue; if (x.kind === 'item') out.push({ item: x, path: p, where }); else walk(x, p, [...where, { t: x.title }]); } };
+      walk(app, ['app'], [{ t: app.title }]); walk(common, ['common'], [{ t: common.title }]); const shared = teamFor(agents); walk(shared, ['team'], [{ t: shared.title }]);
       for (const d of departments) walk(deptNode(d), [d.id], [{ t: d.name, own: true }]);
       for (const a of agents) walk({ items: [...relationItems(a), ...themesOf(a)] }, pathOf(a), [...(deptOf(a) ? [{ t: deptOf(a).name, own: true }] : []), { t: a.name, own: true }]);
       return out;
@@ -286,7 +325,7 @@
     draw.head(0, side, 'Les IA', 'font réfléchir'); draw.head(midX, midW, ...view.head); draw.head(rightX, side, 'Règles et procédures', 'guident chaque agent');
     draw.label((side + midX) / 2, 26, 'font tourner →'); draw.label((midX + midW + rightX) / 2, 26, '← guident');
     if (!nodes.length) { const p = mk('p', 'map-empty', view.empty); draw.stage.append(p); Object.assign(p.style, { top: `${y0}px`, left: `${midX}px`, width: `${midW}px` }); }
-    const H = Math.max(560, y0 + nodes.length * step + 10), you = draw.node(midX + midW / 2 - 70, 62, 140, 42, { t: 'Toi', icon: '●', c: 'you' }), placed = new Map();
+    const H = Math.max(560, y0 + nodes.length * step + 10), you = draw.node(midX + midW / 2 - 105, 58, 210, 48, { t: 'Toi', s: 'tes réglages pour tous', icon: '●', c: 'you', key: 'team', go: nodes.length ? () => go([...base, 'team']) : null }), placed = new Map();
     nodes.forEach((o, i) => { const x = midX + Math.min(o.depth || 0, 3) * 26, n = draw.node(x, y0 + i * step, midX + midW - x, rowH, { ...o, own: true, key: o.id }); n.dataset.who = o.id; placed.set(o.id, n); });
     // Le tronc : toi, puis chaque responsable, puis ses membres.
     const roots = nodes.filter(o => !o.up).map(o => placed.get(o.id));
@@ -331,6 +370,7 @@
     const H = Math.max(480, nodes.length * 64 + 100), cy = H / 2 + 20, ry = draw.column(nodes.length, 52, 12, H);
     draw.head(midX, midW, 'Le thème'); draw.head(rightX, side, company ? 'Par département' : 'Chez chaque agent');
     draw.node(midX, cy - 52, midW, 104, { t: THEMES[id][0], s: THEMES[id][2], icon: THEMES[id][1], c: 'own', cls: 'is-center' });
+    if (id === 'autonomy') draw.node(midX, cy + 72, midW, 48, { t: 'Régler pour tous', icon: '⚙', c: 'own', key: 'team', go: () => go([...dept ? [dept.id] : [], 'team']) });
     nodes.forEach((o, i) => { const n = draw.node(rightX, ry(i), side, 52, { ...o, own: true }); draw.link(midX + midW, cy, rightX, n.my, 'own'); });
   }
   function drawAgent(draw, model, chain, go) {
@@ -347,7 +387,7 @@
     return draw.node(x, y, w, 62, { t: self ? agent.name : t, own: !!self, s, icon: self ? initials(agent.name) : icon, c: src, key: `src:${src}`, go: src === 'base' && agent ? () => go([...model.pathOf(agent).slice(0, -1), 'common']) : null });
   }
   function drawTheme(draw, model, chain, go) {
-    const { side, midX, midW, rightX } = draw, t = chain[chain.length - 1], agent = chain.find(n => n.agent)?.agent, dept = t.id === 'config' ? chain[1].dept : null, srcs = [...new Set(t.items.map(i => i.src))], items = srcs.flatMap(s => t.items.filter(i => i.src === s)), H = Math.max(480, items.length * 70 + 90), long = items.length > 8, cy = long ? 260 : H / 2 + 20;
+    const { side, midX, midW, rightX } = draw, t = chain[chain.length - 1], agent = chain.find(n => n.agent)?.agent, dept = ['config', 'team'].includes(t.id) ? chain[1].dept || null : null, srcs = [...new Set(t.items.map(i => i.src))], items = srcs.flatMap(s => t.items.filter(i => i.src === s)), H = Math.max(480, items.length * 70 + 90), long = items.length > 8, cy = long ? 260 : H / 2 + 20;
     draw.heads('D’où ça vient', agent ? 'Chez l’agent' : dept ? 'Le département' : t.id === 'app' ? 'AIOS' : 'Pour toute l’équipe', 'Ce que ça contient');
     const sy = draw.column(srcs.length, 62, 36, long ? 480 : H), ry = draw.column(items.length, 58, 12, H), at = s => cy + (srcs.indexOf(s) - (srcs.length - 1) / 2) * 20;
     srcs.forEach((s, i) => { const n = sourceNode(draw, s, agent, 0, sy(i), side, go, model); draw.link(side, n.my, midX, at(s), s); });
@@ -379,5 +419,5 @@
 
   // Relecture des dossiers : ne pas effacer une valeur en cours de saisie dans la fiche ouverte.
   const typing = host => [...host.querySelectorAll('.map-card input')].some(i => ['text', 'number'].includes(i.type) && i.value !== i.defaultValue);
-  window.aiosMap = Object.freeze({ typing, render, buildModel, search, parseRules, parsePrinciples, parseProcedures, open: path => { state.path = path; state.query = ''; }, openAgent: path => { state.path = [`agent:${path}`]; state.query = ''; } });
+  window.aiosMap = Object.freeze({ typing, render, buildModel, search, parseRules, parsePrinciples, parseProcedures, teamAccord, teamDelegations, open: path => { state.path = path; state.query = ''; }, openAgent: path => { state.path = [`agent:${path}`]; state.query = ''; } });
 })();
