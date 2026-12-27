@@ -498,7 +498,7 @@ async function savePilotRound(pilot, patch) {
     if (!result.ok) throw Error(result.error);
     pilot.pilotRound = { ...pilot.pilotRound, ...patch };
   } catch (e) { pilotMessages.set(pilot.path, { error: true, text: e.message }); }
-  renderCompanionPilot();
+  renderCompanionPilot(); renderMap();
 }
 function pilotRoundControl(pilot) {
   const r = pilot.pilotRound || { enabled: true, hours: 24, last: null };
@@ -585,7 +585,7 @@ async function saveMeeting(pilot, patch) {
     if (!result.ok) throw Error(result.error);
     pilot.meeting = { ...pilot.meeting, ...patch };
   } catch (e) { pilotMessages.set(pilot.path, { error: true, text: e.message }); }
-  renderCompanionPilot();
+  renderCompanionPilot(); renderMap();
 }
 function meetingControl(pilot) {
   const m = pilot.meeting || { enabled: true, days: 7, last: null, stage: 'idle' };
@@ -861,6 +861,7 @@ function renderAgentActions(agent) {
 }
 const modules = [
   { id: 'office', icon: '◈', name: 'Plateau', description: 'Vos compagnons à leur poste quand une session tourne, au salon quand ils se reposent. Le pilote désigné dans paire.md, ou toi, au bureau du pilote.' },
+  { id: 'map', icon: '⁂', name: 'Carte', description: 'Tout ce qui fait tourner tes agents, et tous les réglages. Clique sur un élément pour y entrer.' },
   { id: 'desktop', icon: '▦', name: 'Bureau' },
   { id: 'interventions', icon: '◷', name: 'Interventions' },
   { id: 'files', icon: '▤', name: 'Dossiers' },
@@ -1560,14 +1561,16 @@ function render() {
   companionCog.hidden = !selected || !visible[0] || !window.aios?.renameAgent; companionCog.disabled = renamingCompanion;
   $('subtitle').textContent = module.description || ({ desktop: 'Vos compagnons et les points à suivre, réunis dans un même espace.', interventions: 'Examiner les points déclarés, retrouver le contexte et les preuves.', files: 'Consulter les fichiers originaux, sans les modifier.', settings: 'Le périmètre et les limites de la lecture actuelle.' })[view];
   if (selected && visible[0]?.folderName) $('subtitle').textContent = `Dossier : ${visible[0].folderName}`;
-  $('pageBadge').textContent = module.future ? 'À venir · non disponible' : ['desktop', 'interventions', 'office'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
-  for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings', 'office']) $(id).hidden = true;
+  $('pageBadge').textContent = module.future ? 'À venir · non disponible' : ['desktop', 'interventions', 'office', 'map'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
+  for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings', 'office', 'map']) $(id).hidden = true;
   renderInspector(selected ? visible[0] : null);
   renderAgentActions(selected ? visible[0] : null);
   renderSchedules(selected ? visible[0] : null);
   renderSkills(selected ? visible[0] : null);
   $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
   document.body.classList.toggle('view-office', view === 'office' && !selected);
+  document.body.classList.toggle('view-map', view === 'map');
+  if (view === 'map') { renderMap(false); return; }
   if (view === 'office' && !selected) { renderOffice(); return; }
   if (view === 'coordination') { renderCoordination(); return; }
   if (view === 'missions') { renderCoordination(true); return; }
@@ -1681,7 +1684,7 @@ async function load(forceRelease = false) {
     else { const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status); next = await response.json(); }
     next = withoutDeparted(next);
     const progressChanged = reconcileUpdateProgress(next.agents);
-    const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
+    const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.departments, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.departments, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
     window.aiosTerminal?.setDecisions?.(snapshot.agents);
     if (window.aiosTerminal?.renameAgent) for (const agent of snapshot.agents) window.aiosTerminal.renameAgent(agent.path, agent.name);
     if (changed) {

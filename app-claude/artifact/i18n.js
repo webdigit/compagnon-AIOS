@@ -68,7 +68,9 @@
         else if (!skip(m.target)) attrs(m.target);
       }
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
-    document.addEventListener('DOMContentLoaded', () => { walk(document.body); document.title = t(document.title); });
+    // Dans l'app Claude, ce fichier arrive après la page : le menu et la barre sont déjà là, à traduire tout de suite.
+    const first = () => { walk(document.body); document.title = t(document.title); };
+    if (document.readyState && document.readyState !== 'loading') first(); else document.addEventListener('DOMContentLoaded', first);
   }
   window.aiosI18n = Object.freeze({
     lang, t, locale: lang === 'en' ? 'en-GB' : 'fr-FR',

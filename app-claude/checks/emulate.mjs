@@ -41,6 +41,7 @@ const handlers = {
   'cp.spawn': async (id, command, args, o = {}) => {
     const child = spawn(command, args, { cwd: o.cwd, env: o.env || process.env });
     const emit = (type, ...a) => page.evaluate(([id, type, a]) => window.__child(id, type, a), [id, type, a]).catch(() => {});
+    child.stdin.on('error', () => {}); // un CLI déjà fermé ne doit pas arrêter l'essai
     child.stdout.on('data', d => emit('stdout', d.toString())); child.stderr.on('data', d => emit('stderr', d.toString()));
     child.on('error', e => emit('error', e.message)); child.on('close', (c, s) => emit('close', c, s));
     ptys.set(id, child);
@@ -49,6 +50,7 @@ const handlers = {
   'pty.spawn': async (id, file, args, o = {}) => {
     const child = spawn(file || process.env.SHELL || '/bin/bash', args || [], { cwd: o.cwd, env: o.env || process.env });
     const emit = (type, a) => page.evaluate(([id, type, a]) => window.__pty(id, type, a), [id, type, a]).catch(() => {});
+    child.stdin.on('error', () => {});
     child.stdout.on('data', d => emit('data', d.toString())); child.stderr.on('data', d => emit('data', d.toString()));
     child.on('error', e => emit('error', e.message)); child.on('close', c => emit('exit', c ?? 0));
     ptys.set(id, child);

@@ -31,6 +31,18 @@ opens its panel: the pending decision, the agent's recommendation, and the butto
 pass it on to the agent's terminal. The light in the windows follows the time of day and the
 season.
 
+### The Map (*Carte*)
+
+Everything that makes the agents work, on one drawing you can go into: the AIs on the left, you, the
+pilot and its members in the middle, the common base, rules and procedures on the right. Click an
+agent, a topic, then an item to reach the setting or the exact line of the file. The settings already
+in AIOS (names, default AI, delegations, pilot approvals, round, meeting, theme, language, folders)
+can be changed there, with the same approvals as elsewhere.
+
+The Map follows the scanned folders. As soon as two of them contain agents, each folder becomes a
+**department** of a company, with its head (the pilot of its agents) and a name you can change. With
+a single folder, nothing changes.
+
 ### Interventions and decisions
 
 AIOS gathers what is waiting for the operator across all agents: decision points, capability
