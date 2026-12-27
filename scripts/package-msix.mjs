@@ -2,6 +2,7 @@
 // puis le paquet .msix lui-même si MakeAppx (Windows SDK) est présent.
 // Le Store signe le paquet après soumission : aucun certificat n'est utilisé ici.
 import { packager } from '@electron/packager';
+import { flipFuses, FuseVersion, FuseV1Options } from '@electron/fuses';
 import { readFile, writeFile, rm, cp, mkdir } from 'node:fs/promises';
 import { existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -39,10 +40,19 @@ const [built] = await packager({
   dir: root, out: path.join(outRoot, 'build'), name: 'Compagnon-AIOS', platform: 'win32', arch: 'x64',
   overwrite: true, prune: true,
   asar: { unpack: '**/node_modules/node-pty/**' },
-  ignore: [/^\/(?:\.git|\.local|dist|docs|scripts|app-claude|assets|build)(?:\/|$)/, /^\/config\.local\.json$/, /^\/.*\.log$/, /^\/.*\.test\.mjs$/],
+  ignore: [/^\/(?:\.git|\.local|dist|docs|scripts|app-claude|assets|build|responsable-qualite)(?:\/|$)/, /^\/config\.local\.json$/, /^\/.*\.log$/, /^\/.*\.test\.mjs$/],
   executableName: 'Compagnon-AIOS', appVersion: version,
   ...(existsSync(path.join(root, 'assets', 'compagnon-aios.ico')) ? { icon: path.join(root, 'assets', 'compagnon-aios.ico') } : {}),
   win32metadata: { ProductName: 'Compagnon AIOS', FileDescription: 'Supervision locale en lecture seule' }
+});
+// Verrouille les options de développeur d'Electron dans l'exe livré : pas de mode Node (ELECTRON_RUN_AS_NODE),
+// pas de NODE_OPTIONS, pas d'inspecteur --inspect, et chargement de l'application depuis app.asar seulement.
+await flipFuses(path.join(built, exeName), {
+  version: FuseVersion.V1,
+  [FuseV1Options.RunAsNode]: false,
+  [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+  [FuseV1Options.EnableNodeCliInspectArguments]: false,
+  [FuseV1Options.OnlyLoadAppFromAsar]: true
 });
 await cp(built, layout, { recursive: true });
 await rm(path.join(outRoot, 'build'), { recursive: true, force: true });
