@@ -3,7 +3,7 @@
 // - le pointeur : quelques lignes stables qui disent à l'agent de lire sa mémoire dans le dossier ;
 // - les Instructions complètes : NOYAU rempli puis noyau-local.md, marqueurs contrôlés.
 // AIOS ne colle rien lui-même : il copie, sur un clic explicite, et l'opérateur colle.
-import { readFile } from 'node:fs/promises';
+import { readMemoryFile } from './directory-entries.mjs';
 import path from 'node:path';
 
 const NOYAU = 'NOYAU-instructions-projet.md', LOCAL = 'noyau-local.md';
@@ -41,7 +41,7 @@ la trace scellée de ce qui a été fait : on la lit, on ne la modifie jamais.
 `;
 
 async function readMemory(agentDir, file) {
-  try { return await readFile(path.join(agentDir, 'ai-memory', file), 'utf8'); }
+  try { return await readMemoryFile(agentDir, file); }
   catch (e) { if (e.code === 'ENOENT') throw Error(`ai-memory/${file} est introuvable.`); throw e; }
 }
 

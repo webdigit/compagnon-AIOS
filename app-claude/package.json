@@ -6,7 +6,8 @@
   "description": "Habillage « app Claude installable » de Compagnon AIOS : bundle navigateur des modules au-dessus de l'API desktop des artifacts.",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test checks/shims.check.mjs", "smoke": "node checks/smoke.mjs"
+    "test": "node --test checks/shims.check.mjs",
+    "smoke": "node checks/smoke.mjs"
   },
   "devDependencies": {
     "@noble/hashes": "^1.6.1",
@@ -14,6 +15,6 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "buffer": "^6.0.3",
-    "esbuild": "^0.24.2"
+    "esbuild": "^0.28.2"
   }
 }

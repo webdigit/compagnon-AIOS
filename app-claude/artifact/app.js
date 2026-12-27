@@ -413,10 +413,42 @@ function renderCompanionPilot() {
 }
 // La tournée du pilote : AIOS lance son passage de coordination, à l'ouverture, une fois par intervalle.
 // Seulement pour un pilote qui a reçu au moins un accord, sans terminal ouvert chez lui.
+// Accords présents chez les agents mais pas donnés sur cet ordinateur : une seule confirmation pour tous.
+const unrecordedBox = el('section', undefined, 'unrecorded-agreements'); unrecordedBox.id = 'unrecordedAgreements'; unrecordedBox.hidden = true;
+document.querySelector('.pagehead').before(unrecordedBox);
+let settlingAgreements = false, agreementsMessage = null;
+function renderUnrecorded() {
+  const list = window.aios?.confirmAgreements ? snapshot?.unrecordedAgreements || [] : [];
+  unrecordedBox.hidden = !list.length && !agreementsMessage; unrecordedBox.replaceChildren();
+  if (list.length) {
+    unrecordedBox.append(el('h2', `${list.length} accord${list.length > 1 ? 's' : ''} à confirmer`),
+      el('p', 'Ces accords sont dans les dossiers de tes agents, mais AIOS n’a pas gardé la trace que tu les as donnés sur cet ordinateur. C’est normal après une mise à jour d’AIOS ou sur un nouvel ordinateur. AIOS ne lance rien seul sur leur base tant que tu ne les as pas confirmés.'));
+    const items = el('ul');
+    for (const a of list) {
+      const li = el('li'); li.append(el('strong', a.member), el('span', ' · '), el('span', PILOT_ACCORDS[a.kind].toggle(a.pilot)), el('span', ` · ${new Date(a.at).toLocaleDateString(window.aiosI18n?.locale || 'fr-FR')}`)); items.append(li);
+    }
+    const actions = el('div', undefined, 'delegation-actions');
+    const yes = button('Je les ai donnés, confirmer', () => settleAgreements(list, true)), no = button('Retirer ces accords', () => settleAgreements(list, false));
+    yes.type = no.type = 'button'; yes.id = 'agreementsConfirm'; no.id = 'agreementsWithdraw'; yes.disabled = no.disabled = settlingAgreements;
+    actions.append(yes, no); unrecordedBox.append(items, actions);
+  }
+  if (agreementsMessage) { const note = el('p', agreementsMessage.text, agreementsMessage.error ? 'warning' : 'update-message'); note.setAttribute('role', agreementsMessage.error ? 'alert' : 'status'); unrecordedBox.append(note); }
+}
+async function settleAgreements(list, confirmed) {
+  if (settlingAgreements) return;
+  settlingAgreements = true; agreementsMessage = null; renderUnrecorded();
+  try {
+    if (confirmed) { const result = await window.aios.confirmAgreements(list); if (!result.ok) throw Error(result.error); }
+    else for (const a of list) { const result = await window.aios.setPilotMaintenance(a.pilotPath, [a.memberPath], 'withdrawn', a.kind); if (!result.ok) throw Error(`${a.member} : ${result.error}`); }
+    agreementsMessage = { error: false, text: confirmed ? 'Accords confirmés sur cet ordinateur.' : 'Accords retirés. Chaque agent le lira à sa prochaine session.' };
+  } catch (e) { agreementsMessage = { error: true, text: e.message }; }
+  finally { settlingAgreements = false; await load(); render(); if (agreementsMessage && !agreementsMessage.error) setTimeout(() => { agreementsMessage = null; renderUnrecorded(); }, 8000); }
+}
 let roundsChecked = false, startingRound = false;
 const ROUND_CHOICES = [[6, 'toutes les 6 h'], [12, 'toutes les 12 h'], [24, '1 fois par jour'], [48, 'tous les 2 jours'], [72, 'tous les 3 jours'], [168, '1 fois par semaine']];
 const teamMembers = pilot => ((snapshot?.coordination?.groups || []).find(g => samePath(g.coordinatorPath, pilot.path))?.members || []).filter(m => m.status === 'resolved' && m.targetPath).map(m => snapshot.agents.find(a => samePath(a.path, m.targetPath))).filter(Boolean);
-const pilotHasAccord = pilot => teamMembers(pilot).some(m => Object.keys(PILOT_ACCORDS).some(kind => pilotGranted(m, pilot.path, kind)));
+// Un accord qu'AIOS n'a pas enregistré sur cet ordinateur ne lance rien seul (voir agreement-journal.mjs).
+const pilotHasAccord = pilot => teamMembers(pilot).some(m => Object.keys(PILOT_ACCORDS).some(kind => pilotGranted(m, pilot.path, kind) && m[PILOT_ACCORDS[kind].state].asMember.recorded !== false));
 const roundDue = (r, now = Date.now()) => !!r?.enabled && (!r.last || now - Date.parse(r.last) >= r.hours * 3600000);
 async function autoPilotRounds() {
   if (!window.aios?.startPilotRound || !activeTool()) return;
@@ -691,6 +723,7 @@ async function prepareDecisionResponse(item) {
     replyFeedback.delete(item.decisionKey);
   } catch (e) { replyFeedback.set(item.decisionKey, e.message); render(); }
 }
+const UNRECORDED_DECISION = 'Un accord existe déjà dans son dossier, mais il n’a pas été enregistré par AIOS sur cet ordinateur. Vérifie la recommandation, puis accepte-la à nouveau si elle te convient.';
 async function reviewRecommendation(item) {
   const request = ++decisionReviewId;
   const modal = $('decisionReview'), content = $('decisionContent'), confirm = $('decisionConfirm'), feedback = $('decisionFeedback');
@@ -709,6 +742,7 @@ async function reviewRecommendation(item) {
     content.append(el('p', 'Votre accord concerne la recommandation affichée. La transmission demande à l’agent de le prendre en compte, sans attester de son exécution.', 'muted'));
     if (!d.integrationReady) content.append(el('p', 'Cet agent n’a pas encore le module de lecture des accords AIOS. L’accord sera conservé, mais sa prise en compte nécessitera une mise à jour de l’agent ou la lecture explicite du reçu dans sa session.', 'notice'));
     if (d.message) { message.value = d.message; $('decisionMessagePreview').hidden = false; }
+    if (d.unrecorded) content.append(el('p', UNRECORDED_DECISION, 'notice'));
     if (d.existing) feedback.textContent = 'Cet accord est déjà enregistré. Vous pouvez le transmettre au terminal.';
     confirm.disabled = !!d.existing;
     transmit.textContent = d.existing ? 'Transmettre l’accord au terminal' : 'Accepter et transmettre au terminal';
@@ -1458,6 +1492,7 @@ function itemActions(item) {
     recommendation.append(el('strong', 'Recommandation : '), el('span', item.recommendation || 'Non renseignée dans le fichier.'));
     actions.append(recommendation, button(`Source : ${item.file} · point ${item.sourceId || 'non renseigné'} · ligne ${item.line}`, () => source(item.agent, item.file, item.line), 'skills-source recommendation-source'));
     if (item.agreementScope) actions.append(el('p', `Précision complémentaire : ${item.agreementScope}`, 'muted'));
+    if (item.unrecordedAcceptance) actions.append(el('p', UNRECORDED_DECISION, 'notice'));
     if (item.acceptance) {
       actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
       actions.append(button('Voir l’accord enregistré', () => {
@@ -1485,6 +1520,7 @@ function itemActions(item) {
 function render() {
   if (companionSettings.open) renderCompanionUpdate();
   if (!snapshot) return;
+  renderUnrecorded();
   const agents = snapshot.agents, module = modules.find(m => m.id === view);
   const visible = agents.filter(a => !selected || a.path === selected);
   const entries = visible.flatMap(a => a.items.map(item => ({ agent: a, ...item })));

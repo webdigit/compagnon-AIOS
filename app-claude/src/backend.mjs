@@ -3,7 +3,7 @@
 // Les modules d'AIOS (lib, config, transmissions...) sont importés tels quels ; seuls Node et
 // Electron sont remplacés (voir src/shims et build.mjs).
 import path from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { readMemoryFile } from '../../directory-entries.mjs';
 import { discover, parseVersion } from '../../lib.mjs';
 import { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting } from '../../config.mjs';
 import { meetingLaunch, readMeeting } from '../../team-meeting.mjs';
@@ -15,6 +15,7 @@ import { withSchedules, loadScheduleSources, scheduleLocations } from '../../sch
 import { createReleaseChecker, updateStatus } from '../../releases.mjs';
 import { createDoctorCare } from '../../doctor-care.mjs';
 import { previewDecision, acceptDecision } from '../../decision-receipts.mjs';
+import { createAgreementJournal, confirmPilotAgreements } from '../../agreement-journal.mjs';
 import { setPilotMaintenance } from '../../pilot-maintenance.mjs';
 import { decisionMessage } from '../../decision-delivery.mjs';
 import { createTransmissions, createTerminalEngine, bracketedPaste } from '../../transmissions.mjs';
@@ -46,6 +47,7 @@ export async function createBackend({ copyText }) {
   // Même emplacement que l'exe Electron installé : les deux habillages partagent réglages et dossier de soins.
   const configFile = path.join(base, 'config.local.json');
   const doctor = createDoctorCare(path.join(base, 'doctor-state.json'));
+  const journal = createAgreementJournal(path.join(base, 'accords-aios.json'));
   const detectTools = win ? createToolDetector(host.env) : posixToolDetector();
   // Un CLI pris en charge mais absent porte la commande de son installeur officiel (bouton « Installer »).
   const checkTools = async force => (await detectTools(force)).map(t => t.supported && !t.detected && installDisplay(t.id, host.platform) ? { ...t, install: installDisplay(t.id, host.platform) } : t);
@@ -67,7 +69,7 @@ export async function createBackend({ copyText }) {
     return agent;
   };
   const deletion = createAgentDeletion({ trash: moveToTrash, findRunning: directory => terminals.findRunning(directory) });
-  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor });
+  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor, journal });
   const schedules = () => loadScheduleSources(scheduleLocations(host.env, host.homedir), { openThreads: codexThreadCwds });
 
   const proposal = (kind, prepare, refName, previewFirst) => async (action, directory, reference, revision) => {
@@ -118,7 +120,7 @@ export async function createBackend({ copyText }) {
         let delegationText = '';
         if (mode === 'delegation') {
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
-          delegationText = delegationPrompt(parseDelegations(await readFile(path.join(agent.path, 'ai-memory', 'capabilities.md'), 'utf8')), createdVersion);
+          delegationText = delegationPrompt(parseDelegations(await readMemoryFile(agent.path, 'capabilities.md')), createdVersion);
         }
         if (mode === 'pilot-round') {
           if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
@@ -148,10 +150,10 @@ export async function createBackend({ copyText }) {
         if (mode === 'team-channel') {
           if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
-          delegationText = teamChannelPrompt(await readFile(path.join(agent.path, 'ai-memory', 'equipe.md'), 'utf8'), agent, (knownCoordination?.groups || []).find(g => path.resolve(g.coordinatorPath).toLowerCase() === path.resolve(agent.path).toLowerCase()), createdVersion?.members);
+          delegationText = teamChannelPrompt(await readMemoryFile(agent.path, 'equipe.md'), agent, (knownCoordination?.groups || []).find(g => path.resolve(g.coordinatorPath).toLowerCase() === path.resolve(agent.path).toLowerCase()), createdVersion?.members);
         }
         if (mode === 'update') {
-          const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
+          const installed = parseVersion(await readMemoryFile(agent.path, 'VERSION.md'));
           const release = await checkRelease();
           if (updateStatus(installed, release) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
@@ -169,7 +171,7 @@ export async function createBackend({ copyText }) {
   function snapshot(forceRelease = false) {
     if (!pending) {
       const scannedRoots = roots;
-      const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
+      const scan = Promise.all([discover([...roots], { journal }), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
         applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds);
         await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, qualityDir, teamMeetings[meetingKey(a.path)]); } catch (e) { a.meeting = { stage: 'idle', error: e.message }; } }));
         const scanned = new Map(data.agents.map(a => [meetingKey(a.path), a]));
@@ -262,11 +264,12 @@ export async function createBackend({ copyText }) {
         });
       } finally { creatingCompanion = false; }
     },
-    setPilotMaintenance: (pilot, members, status, kind) => result(async () => setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, agentFor(pilot).path, (members || []).map(d => agentFor(d).path), status, kind)),
-    previewDecision: (directory, key, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key, revision) })),
-    acceptDecision: (directory, key, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key, revision) })),
+    setPilotMaintenance: (pilot, members, status, kind) => result(async () => { pending = null; return setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, agentFor(pilot).path, (members || []).map(d => agentFor(d).path), status, kind, { journal }).finally(() => { pending = null; }); }),
+    confirmAgreements: shown => result(() => confirmPilotAgreements({ coordination: knownCoordination, agents: [...knownAgents.values()] }, journal, shown).finally(() => { pending = null; })),
+    previewDecision: (directory, key, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key, revision, { journal }) })),
+    acceptDecision: (directory, key, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key, revision, { journal }) })),
     previewDecisionTransmission: (directory, key, revision) => result(async () => {
-      const agent = agentFor(directory), decision = await previewDecision(agent.path, key, revision);
+      const agent = agentFor(directory), decision = await previewDecision(agent.path, key, revision, { journal });
       return { decision: { ...decision, message: decisionMessage(decision.existing, decision), terminalSession: terminals.findRunning(agent.path) } };
     }),
     transmitDecisions: (directory, items) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: 'decisions', ref: { items } }) })),

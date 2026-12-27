@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   prepareAgentDeletion: directory => ipcRenderer.invoke('aios:delete-agent', 'prepare', directory),
   deleteAgent: (directory, token, folder, code) => ipcRenderer.invoke('aios:delete-agent', 'confirm', directory, token, folder, code),
   setPilotMaintenance: (pilot, members, status, kind) => ipcRenderer.invoke('aios:pilot-maintenance', pilot, members, status, kind),
+  confirmAgreements: shown => ipcRenderer.invoke('aios:confirm-agreements', shown),
   previewDecision: (directory, key, revision) => ipcRenderer.invoke('aios:preview-decision', directory, key, revision),
   acceptDecision: (directory, key, revision) => ipcRenderer.invoke('aios:accept-decision', directory, key, revision),
   previewDecisionTransmission: (directory, key, revision) => ipcRenderer.invoke('aios:preview-decision-transmission', directory, key, revision),

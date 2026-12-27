@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { normalizeMeeting, meetingDue, meetingStage, readMeeting, parsePractices, pilotSlug, meetingLaunch, permissionPath, qualitySettings, meetingVersionOk } from './team-meeting.mjs';
+import { normalizeMeeting, meetingDue, meetingStage, readMeeting, parsePractices, pilotSlug, meetingLaunch, permissionPath, qualitySettings, qualityArguments, meetingVersionOk } from './team-meeting.mjs';
 
 test('réglage de réunion : défauts sûrs et valeurs bornées', () => {
   assert.deepEqual(normalizeMeeting(), { enabled: true, days: 7, last: null, date: null });
@@ -92,5 +92,7 @@ test('chemins de permission de Claude Code', () => {
   if (process.platform === 'win32') assert.equal(permissionPath('C:\\Users\\JC\\Mon Drive (a@b.c)\\Claude'), '//c/Users/JC/Mon Drive ?a@b.c?/Claude');
   else assert.equal(permissionPath('/home/jc/Mon Drive (a@b.c)/Claude'), '//home/jc/Mon Drive ?a@b.c?/Claude');
   assert.ok(!qualitySettings(['/x/Mon Drive (a)/V']).permissions.allow[0].slice(5, -1).includes(')'));
-  assert.ok(qualitySettings(['/a']).permissions.deny.includes('Bash'));
+  for (const tool of ['Bash', 'PowerShell', 'Monitor', 'mcp__*']) assert.ok(qualitySettings(['/a']).permissions.deny.includes(tool));
+  assert.deepEqual(qualityArguments('quality', 'codex').slice(0, 2), ['--sandbox', 'workspace-write']);
+  assert.deepEqual([...qualityArguments('session', 'codex'), ...qualityArguments('quality', 'claude')], []);
 });

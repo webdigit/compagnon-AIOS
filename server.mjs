@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { discover } from './lib.mjs';
 import { loadConfig, applyAgentDisplayNames } from './config.mjs';
+import { createAgreementJournal } from './agreement-journal.mjs';
 import { readMeeting } from './team-meeting.mjs';
 import { createReleaseChecker, updateStatus } from './releases.mjs';
 import { withSchedules } from './schedules.mjs';
@@ -17,6 +18,7 @@ catch (e) { if (e.code !== 'ENOENT') throw e; }
 const roots = config?.roots || [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')];
 const port = Number(process.env.AIOS_PORT || 4317);
 const host = `127.0.0.1:${port}`;
+const journal = createAgreementJournal(path.join(base, '.local', 'accords-aios.json'));
 let pending;
 const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -26,7 +28,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET') { res.writeHead(405).end(); return; }
   try {
     if (req.url === '/api/snapshot') {
-      pending ||= Promise.all([discover(roots), checkRelease(), loadConfig(path.join(base, 'config.local.json'), roots)]).then(async ([data, release, currentConfig]) => { applyAgentDisplayNames(data, currentConfig.agentDisplayNames); await withSchedules(data); await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, path.join(base, 'responsable-qualite'), currentConfig.teamMeetings[path.resolve(a.path).toLowerCase()]); } catch { a.meeting = null; } })); return { ...data, release, agents: data.agents.map(agent => ({ ...agent, updateStatus: updateStatus(agent.version, release) })) }; }).finally(() => { pending = null; });
+      pending ||= Promise.all([discover(roots, { journal }), checkRelease(), loadConfig(path.join(base, 'config.local.json'), roots)]).then(async ([data, release, currentConfig]) => { applyAgentDisplayNames(data, currentConfig.agentDisplayNames); await withSchedules(data); await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, path.join(base, 'responsable-qualite'), currentConfig.teamMeetings[path.resolve(a.path).toLowerCase()]); } catch { a.meeting = null; } })); return { ...data, release, agents: data.agents.map(agent => ({ ...agent, updateStatus: updateStatus(agent.version, release) })) }; }).finally(() => { pending = null; });
       const data = await pending;
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
       return;

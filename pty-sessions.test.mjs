@@ -58,7 +58,7 @@ test('ouverture réelle : process.env reste lisible avant le lancement', async (
   const profile = path.join(root, 'profile');
   await mkdir(bin);
   await mkdir(profile);
-  await writeFile(path.join(bin, 'claude.cmd'), '@echo off\r\n');
+  await writeFile(path.join(bin, 'claude.exe'), '');
   const savedPath = process.env.PATH;
   const savedProfile = process.env.USERPROFILE;
   process.env.PATH = bin;
