@@ -1,0 +1,95 @@
+// Essai de la Carte dans Chromium, avec des compagnons fictifs : une équipe, puis deux départements.
+// node app-claude/checks/carte.mjs [dossier-de-captures]
+import { mkdtemp, mkdir, writeFile, chmod, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+const home = await mkdtemp(path.join(os.tmpdir(), 'aios-carte-')), bin = path.join(home, 'bin'), studio = path.join(home, 'Claude'), client = path.join(home, 'Client Dupont'), config = path.join(home, '.config', 'Compagnon-AIOS', 'config.local.json');
+await mkdir(bin, { recursive: true });
+for (const [name, version] of [['claude', '2.1.0 (Claude Code)'], ['codex', 'codex-cli 0.90.0']]) { await writeFile(path.join(bin, name), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "${version}"; exit 0; fi\necho "FAUX-${name} pret"\nwhile read line; do echo "recu: $line"; done\n`); await chmod(path.join(bin, name), 0o755); }
+async function companion(root, name, skill, { rules = [], procedures = [], team = null } = {}) {
+  const dir = path.join(root, name), memory = path.join(dir, 'ai-memory'); await mkdir(memory, { recursive: true });
+  const put = (file, text) => writeFile(path.join(memory, file), `${text}\n\n[fin de ${file}]\n`);
+  await put('VERSION.md', '# Version\n\n| Champ | Valeur |\n|---|---|\n| Version courante | 0.55.0 |'); await put('operational-state.md', '# État'); await put('mistakes.md', '# Erreurs'); await put('objectives.md', '# Objectifs');
+  await put('capabilities.md', `# Capacités\n\n### Grades actuels\n\nCompétence : C01 : ${skill} · Grade : junior · Depuis le : 01/12/2026 · Accordé par : JC\n\n## Délégations\n\n| Délégation | Seuil | Ce que l'agent fait seul | État | Où en est |\n|---|---|---|---|---|\n| Intégration | 5 dépôts consécutifs intégrés sans correction | Range seul les notes qu'on lui dépose | active | 3 sur 5 |\n| Tri de volume | Un fichier à +100 % de son plafond | Allège un fichier trop lourd | retirée | |`);
+  await put('learned-rules.md', `# Règles\n\n${rules.map((r, i) => `## R00${i + 1} : ${r}\nOrigine : correction\nStatut : ${i ? 'provisoire' : 'actif'}\n`).join('\n')}\n## R### : \`<titre>\`\nStatut : hypothèse`);
+  await put('principles.md', '# Principes\n\n**P001 : Ne jamais envoyer.** Aucun message ne part seul.\n\n**P002 : Ne jamais engager.** Pas de prix.\n\n**P003 : Ne jamais citer un client sans accord.** Règle maison.');
+  if (procedures.length) await put('procedures.md', `# Procédures\n\n| ID | Procédure | Déclencheur |\n|---|---|---|\n${procedures.map((p, i) => `| PR00${i + 1} | ${p} | demande de JC |`).join('\n')}`);
+  if (team) await put('equipe.md', `# Équipe\n\n## Les membres\n| Membre | Projet | Rapport | Décisions |\n|---|---|---|---|\n${team.map(m => `| ${m} | ${m}, ${path.join(root, m)} | report.md | oui |`).join('\n')}`);
+  return dir;
+}
+const members = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Farid'];
+for (const [i, name] of members.entries()) await companion(studio, name, ['Rédaction', 'Compta', 'Support client', 'Veille', 'Site web', 'Agenda'][i], { rules: ['Toujours proposer deux versions', 'Écrire court'], procedures: i ? [] : ['Publier un article'] });
+await companion(studio, 'Hector', 'Coordination', { rules: ['Relancer après deux jours'], team: members });
+await companion(client, 'Zoé', 'Devis', { rules: ['Arrondir à la dizaine'] }); await companion(client, 'Yann', 'Planning');
+Object.assign(process.env, { PATH: `${bin}:${process.env.PATH}`, AIOS_TEST_HOME: home, SHELL: '/bin/sh' });
+
+const { page, browser, server, errors } = await import('./emulate.mjs');
+const shots = process.argv[2]; if (shots) await mkdir(shots, { recursive: true });
+const shot = async name => { if (shots) { await page.waitForTimeout(350); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
+const step = async (label, fn) => { try { await fn(); console.log('ok   ', label); } catch (e) { console.log('ÉCHEC', label, '-', e.message.split('\n')[0]); process.exitCode = 1; } };
+const need = (value, what) => { if (!value) throw Error(what); }, body = () => page.textContent('#map'), saved = async () => JSON.parse(await readFile(config, 'utf8'));
+const node = text => page.locator('#map button.map-node').filter({ has: page.locator('strong', { hasText: new RegExp(`(^|· )${text}`) }) }).first(), here = () => page.textContent('.map-crumb.is-here');
+const open = async () => { await page.locator('#navigation button', { hasText: /Carte|Map/ }).click(); await page.waitForSelector('#map .map-node'); }, top = async () => { while (await page.locator('.map-crumbs button').count()) await page.locator('.map-crumbs button').first().click(); };
+page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1440, height: 940 });
+await page.waitForSelector('#office .office-root', { timeout: 20000 });
+
+await step('une équipe : IA, agents, règles, et pas un mot de département', async () => {
+  await open(); const t = await body(); need(await page.locator('.map-node.is-agent').count() === 7, 'sept agents attendus');
+  for (const w of ['Claude', 'Codex', 'Toi', 'Hector', 'Socle commun', 'Procédures', 'Mon équipe']) need(t.includes(w), `${w} absent`); need(!/département/i.test(t), 'département affiché avec un seul dossier'); await shot('1-equipe');
+  await node('Chloé').hover(); need(await page.locator('.map-link.is-lit').count() === 3, 'liens de l’agent non allumés'); need((await node('Règles').textContent()).includes('2 règles · 3 interdits'), 'résumé de l’agent absent');
+});
+await step('plongée : agent, thème, règle et sa ligne de fichier, puis remontée', async () => {
+  await node('Alice').click(); need(await here() === 'Alice', 'agent'); await shot('2-agent'); await node('Procédures').click(); need((await body()).includes('Publier un article'), 'procédure absente');
+  await page.locator('[data-key="up"]').click(); await node('Règles').click(); need((await body()).includes('Socle commun'), 'origine absente'); need(await page.locator('.map-node', { hasText: 'R###' }).count() === 0, 'ligne de gabarit lue comme une règle'); await shot('3-regles');
+  await node('Écrire court').click(); need((await page.textContent('.map-file')).includes('learned-rules.md'), 'fichier absent'); need((await body()).includes('provisoire'), 'statut absent');
+  await page.locator('[data-key="file"]').click(); need(await page.evaluate(() => document.querySelector('#source').open), 'fichier non ouvert'); await page.evaluate(() => document.querySelector('#source').close()); await top(); need(await here() === 'Mon équipe', 'remontée');
+});
+await step('recherche : un réglage en trois mots', async () => { await page.fill('.map-search input', 'nom affiché bruno'); await page.locator('.map-hit').first().click(); need(await here() === 'Nom affiché', await here()); });
+await step('nom de l’agent : enregistré par la carte, saisie gardée pendant la relecture', async () => {
+  await page.fill('.map-card input', 'Basile'); await page.evaluate(() => load()); need(await page.inputValue('.map-card input') === 'Basile', 'saisie perdue'); await page.locator('.map-card button.primary').click();
+  await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Nom enregistré.')); need(Object.values((await saved()).agentDisplayNames).includes('Basile'), 'non enregistré'); need((await page.textContent('#agents')).includes('Basile'), 'liste non suivie'); await shot('4-reglage');
+});
+await step('IA par défaut et tournée du pilote : les mêmes réglages que dans Réglages', async () => {
+  await top(); await page.locator('[data-key="app"]').click(); await node('IA par défaut').click(); await page.selectOption('.map-card select', 'codex'); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Outil enregistré')); need((await saved()).preferredTool === 'codex', 'IA non enregistrée');
+  await top(); await node('Hector').click(); await node('Son équipe').click(); await node('Tournée').click(); await page.selectOption('.map-card select', '48'); await page.waitForTimeout(400); need(Object.values((await saved()).pilotRounds)[0].hours === 48, 'tournée non enregistrée'); need(await page.locator('#map [id]').count() === 0, 'identifiants en double');
+});
+if (await page.evaluate(() => !!window.aios.saveAgentTool)) await step('IA propre à un agent', async () => { await top(); await node('Emma').click(); await page.locator('[data-key="left2"]').click(); await page.selectOption('.map-card select', 'claude'); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('garde son IA')); await top(); await node('Claude').click(); need((await body()).includes('Emma'), 'l’agent n’a pas changé d’IA'); });
+await step('bonnes pratiques pour toute l’équipe', async () => { await top(); await node('Socle commun').click(); await shot('5-socle'); await node('Bonnes pratiques').click(); await page.locator('[data-key="practices-all"]').click(); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('6 membres sur 6')); });
+await step('délégation : la demande part dans le terminal, rien n’est écrit', async () => {
+  const file = path.join(studio, 'David', 'ai-memory', 'capabilities.md'), before = await readFile(file, 'utf8'); await top(); await node('David').click(); await node('Autonomie').click(); await node('Intégration').click(); await shot('6-delegation'); await page.fill('.map-card input[type=number]', '8'); await page.locator('[data-key="delegation-change"]').click();
+  await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Demande envoyée dans le terminal')); need(await readFile(file, 'utf8') === before, 'fichier modifié');
+  for (const s of await page.evaluate(() => window.aiosTerminal.runningSessions())) await page.evaluate(id => window.aios.terminalStop(id), s.id); await page.waitForFunction(() => !window.aiosTerminal.runningSessions().length);
+});
+const roots = list => page.evaluate(async list => { const r = await window.aios.saveRoots(list); if (!r.ok) throw Error(r.error); await load(); }, list);
+await step('un second dossier d’agents : la carte devient une entreprise, sans rien configurer d’autre', async () => {
+  await roots([studio, client]); await page.waitForTimeout(200); need(await page.locator('.map-crumb').count() === 5, 'le lieu ouvert n’a pas gagné son département'); await top(); const t = await body(); need(await here() === 'Mon entreprise', await here());
+  need(t.includes('7 agents · responsable Hector'), 'responsable absent'); need(t.includes('2 agents · sans responsable'), 'département sans responsable'); await shot('7-entreprise');
+});
+await step('département : ses agents seulement, son nom se change', async () => {
+  await node('Client Dupont').click(); need(await page.locator('.map-node.is-agent').count() === 2, 'agents'); need((await body()).includes('Sans responsable'), 'note absente'); await shot('8-departement');
+  await page.locator('[data-key="config"]').click(); await shot('9-reglages-departement'); await node('Nom affiché').click(); await page.fill('.map-card input', 'Dupont SA'); await page.locator('.map-card button.primary').click(); await page.waitForFunction(() => document.querySelector('.map-crumbs')?.textContent.includes('Dupont SA')); need(Object.values((await saved()).departmentNames).includes('Dupont SA'), 'non enregistré');
+  await page.locator('.map-crumbs button', { hasText: 'Dupont SA' }).click(); await node('Zoé').click(); await node('Règles').click(); need((await body()).includes('Arrondir'), 'plongée');
+});
+await step('règles par département, puis chez chaque agent', async () => { await top(); await node('Règles').click(); await node('Dupont SA').click(); need((await body()).includes('Yann'), 'agents absents'); need(!(await body()).includes('Hector'), 'autre département mêlé'); });
+await step('dossier retiré du disque : signalé, et la carte tient', async () => { const lost = path.join(home, 'Clé USB'); await mkdir(lost); await roots([studio, client, lost]); await rm(lost, { recursive: true }); await page.evaluate(() => load()); await top(); need((await body()).includes('dossier introuvable'), 'non signalé'); await node('Clé USB').click(); need((await body()).includes('Dossier introuvable pour le moment'), 'vide'); await roots([studio, client]); need(await here() === 'Mon entreprise', 'retour'); });
+await step('clavier : entrer et remonter sans souris', async () => { await top(); await page.locator('.map-node.is-agent').first().focus(); need(await page.locator('.map-stage.is-tracing').count(), 'liens au clavier'); await page.keyboard.press('Enter'); need(await page.locator('.map-crumb').count() === 2, 'entrée'); });
+await step('thème clair', async () => { await page.locator('#headerTheme').click(); await top(); await shot('10-clair-entreprise'); await node('Claude').click(); await shot('11-clair-departement'); });
+await step('en anglais : aucun texte de la carte ne reste en français', async () => {
+  await Promise.all([page.waitForEvent('load'), page.locator('#headerLanguage-en').click()]); await page.waitForSelector('#office .office-root', { timeout: 20000 }); await page.waitForFunction(() => typeof snapshot !== 'undefined' && snapshot); await open();
+  // Chaque texte affiché par la carte, à chaque niveau, doit avoir changé ou figurer parmi les mots identiques.
+  const left = await page.evaluate(async () => {
+    const same = /^(Claude|Codex|Gemini|Claude Code|Codex CLI|Autonomy|junior|English|Français|FR|EN|[\d\s.:%+·›←→–—✎●◈◎↺=§≡▸✓▤◷⌘▣∴?/-]+)$/, french = new Set(), seen = new Set();
+    const words = / (de|du|des|le|la|les|un|une|et|est|pour|dans|qui|que|ton|tes|son|ses|chez|par|au|aux|sur|pas|ce|cette|aucun|aucune) |[éèêàçùœ’«»]/i;
+    const read = () => { const w = document.createTreeWalker(document.querySelector('#map'), NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.nodeValue.trim(); if (t && !same.test(t) && !n.parentElement.closest('[data-no-i18n],.path,option') && words.test(` ${t.replace(/\d+ sur \d+/, '')} `)) french.add(t); } };
+    const model = window.aiosMap.buildModel(snapshot, {}), paths = [[], ['app'], ['common'], ...model.tools.map(t => [`tool:${t.id}`]), ...['rules', 'procs', 'autonomy', 'skills', 'memory'].map(t => [`all:${t}`]), ...model.departments.flatMap(d => [[d.id], [d.id, 'config'], [d.id, 'common'], [d.id, 'all:rules']]), ...model.leaves().map(l => l.path)];
+    for (const l of model.leaves()) paths.push(l.path.slice(0, -1), l.path.slice(0, -2));
+    for (const p of paths) { const k = p.join('|'); if (seen.has(k)) continue; seen.add(k); window.aiosMap.open(p); renderMap(); await new Promise(r => setTimeout(r)); read(); }
+    window.aiosMap.open([]); renderMap(); return { french: [...french], pages: seen.size };
+  });
+  console.log(`      ${left.pages} écrans lus`); if (left.french.length) { console.log(left.french.map(t => `      ${t}`).join('\n')); throw Error(`${left.french.length} textes à traduire`); }
+  await shot('12-anglais');
+});
+await step('fenêtre étroite : rien ne sort de l’écran', async () => { await page.setViewportSize({ width: 900, height: 700 }); await page.waitForTimeout(300); need(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'débordement'); await shot('13-etroit'); });
+if (errors.length) { console.log('Erreurs de page :', errors); process.exitCode = 1; }
+await browser.close(); server.close(); process.exit();

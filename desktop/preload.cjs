@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   chooseDirectory: () => ipcRenderer.invoke('aios:choose-directory'),
   saveRoots: roots => ipcRenderer.invoke('aios:save-roots', roots),
   renameAgent: (directory, name) => ipcRenderer.invoke('aios:rename-agent', directory, name),
+  renameDepartment: (root, name) => ipcRenderer.invoke('aios:rename-department', root, name),
   openClaude: directory => ipcRenderer.invoke('aios:open-claude', directory),
   createCompanion: (root, folderName, displayName) => ipcRenderer.invoke('aios:create-companion', root, folderName, displayName),
   startNewCompanion: (directory, version) => ipcRenderer.invoke('aios:open-claude', directory, 'create', version),

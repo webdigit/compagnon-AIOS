@@ -27,6 +27,18 @@ Le pilote de l'équipe (désigné dans `paire.md`), ou vous, occupe le bureau du
 agent ouvre son volet : la décision attendue, la recommandation de l'agent, le bouton pour
 l'accepter et la transmettre à son terminal. La lumière des fenêtres suit l'heure et la saison.
 
+### La Carte
+
+Tout ce qui fait tourner les agents, sur un seul dessin où l'on entre : les IA à gauche, vous, le
+pilote et ses membres au centre, le socle commun, les règles et les procédures à droite. Un clic sur
+un agent, un thème, puis un élément mène au réglage ou à la ligne exacte du fichier. Les réglages déjà
+présents dans AIOS (noms, IA par défaut, délégations, accords du pilote, tournée, réunion, thème,
+langue, dossiers) s'y changent, avec les mêmes accords qu'ailleurs.
+
+La Carte suit les dossiers parcourus. Dès que deux d'entre eux contiennent des agents, chaque dossier
+devient un **département** d'une entreprise, avec son responsable (le pilote de ses agents) et un nom
+que vous pouvez changer. Avec un seul dossier, rien ne change.
+
 ### Les interventions et les décisions
 
 AIOS rassemble ce qui attend l'opérateur dans tous les agents : points de décision, demandes de
