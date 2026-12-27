@@ -65,6 +65,11 @@ await step('réglages pour tous : un accord, une exception, et elle tient', asyn
   await page.locator('[data-key="maintenance-all"]').click(); await says('6 membres sur 6'); await row('Basile').locator('input').click(); await says('5 membres sur 6'); need((await row('Basile').textContent()).includes('exception'), 'exception non dite'); await shot('15-exception');
   await page.locator('.map-crumbs button', { hasText: 'Réglages pour tous' }).click(); need((await node('Maintenance').textContent()).includes('5 sur 6 · 1 exception'), 'résumé');
 });
+if (await page.evaluate(() => !!window.aios.saveAgentTool)) await step('réglages pour tous : l’IA de l’équipe et ses exceptions', async () => {
+  await top(); await node('Toi').click(); await node('IA de l’équipe').click(); await shot('17-ia-pour-tous'); const row = page.locator('.map-team li', { hasText: 'Alice' });
+  if (!(await row.textContent()).includes('exception')) { await row.locator('button').click(); need(await here() === 'Son IA', 'fiche de l’agent'); await page.locator('.map-card select').selectOption('claude'); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Enregistré')); await top(); await node('Toi').click(); need((await node('IA de l’équipe').textContent()).includes('1 exception'), 'exception absente'); await node('IA de l’équipe').click(); }
+  await row.locator('button').click(); await page.waitForFunction(() => !document.querySelector('.map-team .map-exception')); await top(); await node('Toi').click();
+});
 await step('réglages pour tous : une délégation part chez les agents cochés seulement', async () => {
   await node('Intégration').click(); need(!await page.locator('[data-key$="Farid"] ').isChecked(), 'exception cochée d’avance'); await page.locator('[data-key$="Alice"]').uncheck(); await shot('16-delegation-pour-tous');
   await page.fill('[data-key="team-value"]', '6'); await page.locator('[data-key="team-threshold"]').click(); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Demande envoyée à'));
