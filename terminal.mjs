@@ -1,29 +1,37 @@
 import { access, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { cliLaunch } from './cli-tools.mjs';
 
 export async function findClaude(env = process.env) {
   const dirs = [...(env.PATH || env.Path || '').split(path.delimiter), env.USERPROFILE && path.join(env.USERPROFILE, '.local', 'bin')].filter(Boolean);
   for (const name of ['claude.exe', 'claude.cmd']) {
-    for (const dir of dirs) {
-      const candidate = path.join(dir.replace(/^"|"$/g, ''), name);
+    for (const dir of dirs.map(d => d.replace(/^"|"$/g, '')).filter(d => path.isAbsolute(d))) {
+      const candidate = path.join(dir, name);
       try { if ((await stat(candidate)).isFile()) return candidate; } catch { /* try next PATH entry */ }
     }
   }
   throw Error('Claude CLI est introuvable. Installez Claude Code, puis relancez AIOS pour actualiser son environnement.');
 }
 
-export function terminalCommand(directory, executable, env = process.env, prompt = '') {
+// executable : un programme (.exe), jamais un lanceur .cmd (voir cliLaunch). cliArgs : arguments fixes, avant la demande.
+export function terminalCommand(directory, executable, env = process.env, prompt = '', cliArgs = []) {
   if (!path.isAbsolute(directory) || !path.isAbsolute(executable)) throw Error('Chemins absolus requis.');
+  if (/\.(?:cmd|bat)$/i.test(executable)) throw Error('Un lanceur .cmd ne s’exécute pas directement.');
   const shell = path.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   // Paths and the prompt are data. Windows PowerShell 5.1 splits a native argument on spaces
   // once it contains quotes, so a JSON path such as "Mon Drive (…)" never reaches the CLI whole.
   if (typeof prompt !== 'string' || prompt.length > 8000) throw Error('Demande de lancement invalide.');
+  if (cliArgs.some(a => typeof a !== 'string' || /[\r\n\0]/.test(a))) throw Error('Arguments de lancement invalides.');
+  // Un programme laissé dans le dossier d'un agent ne passe jamais avant un outil appelé par son nom.
+  const safeEnv = Object.fromEntries(Object.entries(env).filter(([key]) => key.toLowerCase() !== 'nodefaultcurrentdirectoryinexepath'));
   const script = `
 $agentDirectory = $env:AIOS_AGENT_DIRECTORY
 $claudeExecutable = $env:AIOS_CLAUDE_EXECUTABLE
-$claudePrompt = if ($env:AIOS_CLAUDE_PROMPT) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:AIOS_CLAUDE_PROMPT)) } else { '' }
-Remove-Item Env:AIOS_AGENT_DIRECTORY, Env:AIOS_CLAUDE_EXECUTABLE, Env:AIOS_TERMINAL_SHELL, Env:AIOS_TERMINAL_SCRIPT, Env:AIOS_CLAUDE_PROMPT -ErrorAction SilentlyContinue
+$cliArguments = @()
+if ($env:AIOS_CLI_ARGUMENTS) { $cliArguments += [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:AIOS_CLI_ARGUMENTS)).Split([char]10) }
+if ($env:AIOS_CLAUDE_PROMPT) { $cliArguments += [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:AIOS_CLAUDE_PROMPT)) }
+Remove-Item Env:AIOS_AGENT_DIRECTORY, Env:AIOS_CLAUDE_EXECUTABLE, Env:AIOS_TERMINAL_SHELL, Env:AIOS_TERMINAL_SCRIPT, Env:AIOS_CLAUDE_PROMPT, Env:AIOS_CLI_ARGUMENTS -ErrorAction SilentlyContinue
 Set-Location -LiteralPath $agentDirectory -ErrorAction Stop
 function Quote-WindowsArgument([string]$value) {
   $builder = New-Object System.Text.StringBuilder
@@ -47,18 +55,8 @@ function Quote-WindowsArgument([string]$value) {
 $start = New-Object System.Diagnostics.ProcessStartInfo
 $start.WorkingDirectory = $agentDirectory
 $start.UseShellExecute = $false
-$extension = [IO.Path]::GetExtension($claudeExecutable)
-if ($extension -in '.cmd', '.bat') {
-  $start.FileName = if ($env:ComSpec) { $env:ComSpec } else { Join-Path $env:SystemRoot 'System32\\cmd.exe' }
-  $flat = if ([string]::IsNullOrEmpty($claudePrompt)) { '' } else { $claudePrompt -replace "[\\r\\n]+", ' ' }
-  $quote = { param($value) [char]34 + $value.Replace([string][char]34, ([string][char]34 + [string][char]34)) + [char]34 }
-  $command = & $quote $claudeExecutable
-  if ($flat) { $command += ' ' + (& $quote $flat) }
-  $start.Arguments = '/d /s /c "' + $command + '"'
-} else {
-  $start.FileName = $claudeExecutable
-  if ($claudePrompt) { $start.Arguments = Quote-WindowsArgument $claudePrompt }
-}
+$start.FileName = $claudeExecutable
+$start.Arguments = (@($cliArguments | ForEach-Object { Quote-WindowsArgument $_ }) -join ' ')
 $process = [System.Diagnostics.Process]::Start($start)
 $process.WaitForExit()
 $global:LASTEXITCODE = $process.ExitCode
@@ -66,15 +64,15 @@ $global:LASTEXITCODE = $process.ExitCode
   return {
     executable: shell,
     args: ['-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
-    options: { cwd: directory, env: { ...env, AIOS_AGENT_DIRECTORY: directory, AIOS_CLAUDE_EXECUTABLE: executable, AIOS_CLAUDE_PROMPT: Buffer.from(prompt, 'utf8').toString('base64') }, detached: true, stdio: 'ignore', windowsHide: false, shell: false }
+    options: { cwd: directory, env: { ...safeEnv, NoDefaultCurrentDirectoryInExePath: '1', AIOS_CLI_ARGUMENTS: Buffer.from(cliArgs.join('\n'), 'utf8').toString('base64'), AIOS_AGENT_DIRECTORY: directory, AIOS_CLAUDE_EXECUTABLE: executable, AIOS_CLAUDE_PROMPT: Buffer.from(prompt, 'utf8').toString('base64') }, detached: true, stdio: 'ignore', windowsHide: false, shell: false }
   };
 }
 
 export async function openClaude(directory, { launch = spawn, env = process.env, prompt = '' } = {}) {
   if (process.platform !== 'win32') throw Error('L’ouverture du terminal est disponible sur Windows dans ce prototype.');
   if (!(await stat(directory)).isDirectory()) throw Error('Le dossier de cet agent n’est plus accessible.');
-  const executable = await findClaude(env);
-  const command = terminalCommand(directory, executable, env, prompt);
+  const cli = await cliLaunch(await findClaude(env), env);
+  const command = terminalCommand(directory, cli.executable, env, prompt, cli.args);
   await access(command.executable);
   const launcher = terminalLauncher(command);
   await new Promise((resolve, reject) => {

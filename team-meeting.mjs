@@ -139,10 +139,13 @@ export function qualitySettings(readDirs) {
       defaultMode: 'acceptEdits',
       additionalDirectories: dirs,
       allow: dirs.map(d => `Read(${permissionPath(d)}/**)`),
-      deny: dirs.flatMap(d => [`Edit(${permissionPath(d)}/**)`, `Write(${permissionPath(d)}/**)`]).concat(['Bash', 'WebFetch', 'WebSearch'])
+      deny: dirs.flatMap(d => [`Edit(${permissionPath(d)}/**)`, `Write(${permissionPath(d)}/**)`]).concat(['Bash', 'PowerShell', 'Monitor', 'WebFetch', 'WebSearch', 'mcp__*'])
     }
   };
 }
+// Codex ne lit pas ces réglages : sa session reçoit son propre bac à sable, qui n'écrit que dans son
+// dossier, et demande avant d'en sortir.
+export const qualityArguments = (mode, provider) => mode === 'quality' && provider === 'codex' ? ['--sandbox', 'workspace-write', '--ask-for-approval', 'on-request'] : [];
 async function writeAtomic(file, content) {
   const temp = `${file}.${randomUUID()}.tmp`;
   try { await writeFile(temp, content, { encoding: 'utf8', flag: 'wx' }); await rename(temp, file); }

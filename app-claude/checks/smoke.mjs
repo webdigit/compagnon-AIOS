@@ -177,6 +177,17 @@ await step('tournée du pilote : réglage enregistré, « Tournée maintenant »
   await page.evaluate(id => window.aios.terminalStop(id), session.id);
   for (let i = 0; i < 50 && (await page.evaluate(() => window.aiosTerminal.runningSessions().length)); i++) await page.waitForTimeout(100);
 });
+await step('accord inconnu du journal : bandeau, puis une seule confirmation', async () => {
+  const dir = path.join(memory, 'decisions-operateur-aios'), at = new Date(Date.now() + 5000).toISOString();
+  const receipt = { schema: 'compagnon-aios.pilot-maintenance.v1', status: 'granted', id: 'essai', pilot: 'Vincent', pilotPath: vincent, member: 'Alice', memberPath: agent, at, operator: 'autre', recordedBy: 'AIOS' };
+  await writeFile(path.join(dir, `maintenance-pilote-${at.slice(0, 19).replace(/:/g, '')}-abcdef12.json`), JSON.stringify(receipt));
+  await page.locator('#refresh').click();
+  await page.waitForSelector('#agreementsConfirm', { timeout: 20000 });
+  if (process.env.ACCORDS_SHOT) await page.screenshot({ path: process.env.ACCORDS_SHOT });
+  if (await page.locator('#unrecordedAgreements li').count() !== 1) throw Error('un seul accord attendu');
+  await page.locator('#agreementsConfirm').click();
+  await page.waitForFunction(() => !document.querySelector('#agreementsConfirm') && document.querySelector('#unrecordedAgreements').textContent.includes('confirmés'), null, { timeout: 20000 });
+});
 await step('sélecteur de dossier', async () => {
   const p = page.evaluate(() => window.aios.chooseDirectory());
   await page.waitForSelector('.aios-picker-list button');

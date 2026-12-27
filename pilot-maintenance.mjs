@@ -77,7 +77,7 @@ async function publish(agent, receipt, name) {
 
 // Confie (granted) ou reprend (withdrawn) la maintenance, ou la mise à jour, de chaque membre. Le pilote et les membres
 // doivent former une équipe résolue du dernier parcours (equipe.md) ; jamais le pilote lui-même.
-export async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kind = 'maintenance') {
+export async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kind = 'maintenance', { journal } = {}) {
   if (!['granted', 'withdrawn'].includes(status)) throw Error('Choix de maintenance inconnu.');
   if (!PILOT_KINDS[kind]) throw Error('Accord inconnu.');
   if (!Array.isArray(memberPaths) || !memberPaths.length || memberPaths.length > 50) throw Error('Aucun compagnon choisi.');
@@ -96,6 +96,7 @@ export async function setPilotMaintenance(snapshot, pilotPath, memberPaths, stat
       const id = randomUUID(), stamp = at.toISOString().slice(0, 19).replace(/:/g, '');
       const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os.userInfo().username, recordedBy: 'AIOS', module: PILOT_KINDS[kind].module };
       const name = `${PILOT_KINDS[kind].prefix}-${stamp}-${id.slice(0, 8)}.json`;
+      await journal?.recordPilot([{ memberPath: member.targetPath, kind, receipt }]);
       await publish(member.targetPath, receipt, name);
       await publish(group.coordinatorPath, receipt, name);
       done.push({ memberPath: member.targetPath, receiptFile: `${folder}/${name}` });

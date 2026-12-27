@@ -32,6 +32,10 @@ async function createWindow() {
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
   const { createDoctorCare } = await import('../doctor-care.mjs');
   const doctor = createDoctorCare(smoke ? `${configFile}.doctor.json` : app.isPackaged ? path.join(app.getPath('userData'), 'doctor-state.json') : path.join(base, '.local', 'doctor-state.json'));
+  // Les accords donnés ici, à côté de la configuration (voir agreement-journal.mjs).
+  const { createAgreementJournal, confirmPilotAgreements } = await import('../agreement-journal.mjs');
+  const { readMemoryFile } = await import('../directory-entries.mjs');
+  const journal = createAgreementJournal(smoke ? `${configFile}.accords.json` : app.isPackaged ? path.join(app.getPath('userData'), 'accords-aios.json') : path.join(base, '.local', 'accords-aios.json'));
   let lastDecisionPrompt = null, lastHealthPrompt = null, lastMistakePrompt = null, lastCreatePrompt = null;
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
@@ -96,7 +100,7 @@ async function createWindow() {
         if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Agent hors du périmètre parcouru.');
         const agent = knownAgents.get(path.resolve(directory).toLowerCase());
         if (!agent) throw Error('Agent hors du périmètre parcouru.');
-        return { ok: true, decision: await operation(agent.path, key, revision) };
+        return { ok: true, decision: await operation(agent.path, key, revision, { journal }) };
       } catch (e) { return { ok: false, error: e.message }; }
     });
   }
@@ -104,7 +108,7 @@ async function createWindow() {
   const { createTransmissions, createTerminalEngine, bracketedPaste } = await import('../transmissions.mjs');
   // Single entry point for every message handed to an agent (see transmissions.mjs). The engine choice,
   // the "session already open" check and the opening lock live there.
-  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor });
+  const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getRoots: () => roots, doctor, journal });
   const decisionAgent = directory => {
     if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Agent hors du périmètre parcouru.');
     const agent = knownAgents.get(path.resolve(directory).toLowerCase());
@@ -155,8 +159,16 @@ async function createWindow() {
   // Interrupteur « <pilote> peut décider de sa maintenance » : AIOS pose un reçu chez le membre et chez le pilote.
   ipcMain.handle('aios:pilot-maintenance', async (event, pilotDirectory, memberDirectories, status, kind) => {
     checkSender(event);
-    try { return { ok: true, ...(await setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, decisionAgent(pilotDirectory).path, (memberDirectories || []).map(d => decisionAgent(d).path), status, kind)) }; }
+    try { return { ok: true, ...(await setPilotMaintenance({ coordination: knownCoordination, agents: [...knownAgents.values()] }, decisionAgent(pilotDirectory).path, (memberDirectories || []).map(d => decisionAgent(d).path), status, kind, { journal })) }; }
     catch (e) { return { ok: false, error: e.message }; }
+    finally { pending = null; }
+  });
+  // Accords trouvés chez les agents mais pas donnés sur cet ordinateur : l'opérateur les confirme une fois.
+  ipcMain.handle('aios:confirm-agreements', async (event, shown) => {
+    checkSender(event);
+    try { return { ok: true, ...(await confirmPilotAgreements({ coordination: knownCoordination, agents: [...knownAgents.values()] }, journal, shown)) }; }
+    catch (e) { return { ok: false, error: e.message }; }
+    finally { pending = null; }
   });
   ipcMain.handle('aios:doctor-agreement', async (event, directory, text) => {
     checkSender(event);
@@ -171,7 +183,7 @@ async function createWindow() {
   ipcMain.handle('aios:preview-decision-transmission', async (event, directory, key, revision) => {
     checkSender(event);
     try {
-      const agent = decisionAgent(directory), decision = await previewDecision(agent.path, key, revision);
+      const agent = decisionAgent(directory), decision = await previewDecision(agent.path, key, revision, { journal });
       return { ok: true, decision: { ...decision, message: decisionMessage(decision.existing, decision), terminalSession: terminals.findRunning(agent.path) } };
     } catch (e) { return { ok: false, error: e.message }; }
   });
@@ -208,7 +220,7 @@ async function createWindow() {
       let delegationText = '';
       if (mode === 'delegation') {
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
-        delegationText = delegationPrompt(parseDelegations(await readFile(path.join(agent.path, 'ai-memory', 'capabilities.md'), 'utf8')), createdVersion);
+        delegationText = delegationPrompt(parseDelegations(await readMemoryFile(agent.path, 'capabilities.md')), createdVersion);
       }
       if (mode === 'pilot-round') {
         if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
@@ -238,10 +250,10 @@ async function createWindow() {
       if (mode === 'team-channel') {
         if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
-        delegationText = teamChannelPrompt(await readFile(path.join(agent.path, 'ai-memory', 'equipe.md'), 'utf8'), agent, (knownCoordination?.groups || []).find(g => path.resolve(g.coordinatorPath).toLowerCase() === path.resolve(agent.path).toLowerCase()), createdVersion?.members);
+        delegationText = teamChannelPrompt(await readMemoryFile(agent.path, 'equipe.md'), agent, (knownCoordination?.groups || []).find(g => path.resolve(g.coordinatorPath).toLowerCase() === path.resolve(agent.path).toLowerCase()), createdVersion?.members);
       }
       if (mode === 'update') {
-        const installed = parseVersion(await readFile(path.join(agent.path, 'ai-memory', 'VERSION.md'), 'utf8'));
+        const installed = parseVersion(await readMemoryFile(agent.path, 'VERSION.md'));
         const release = await checkRelease();
         if (updateStatus(installed, release) !== 'available') throw Error('Aucune version plus récente confirmée pour cet agent. Actualisez la vue.');
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
@@ -342,7 +354,7 @@ async function createWindow() {
     checkSender(event);
     if (!pending) {
       const scannedRoots = roots;
-      const scan = Promise.all([discover([...roots]), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
+      const scan = Promise.all([discover([...roots], { journal }), checkRelease(forceRelease === true), checkTools(forceRelease === true)]).then(async ([data, release, tools]) => {
         applyAgentDisplayNames(data, agentDisplayNames); applyPilotRounds(data, pilotRounds);
         await Promise.all(data.agents.filter(a => a.team).map(async a => { try { a.meeting = await readMeeting(a, qualityDir, teamMeetings[meetingKey(a.path)]); } catch (e) { a.meeting = { stage: 'idle', error: e.message }; } }));
         const scanned = new Map(data.agents.map(a => [meetingKey(a.path), a]));
@@ -388,12 +400,15 @@ async function createWindow() {
       try {
         const report = await window.webContents.executeJavaScript(`(async () => {
           const data = await window.aios.snapshot();
+          // L'application s'ouvre sur le Plateau : les cartes sont au Bureau.
+          while (!document.querySelector('#navigation button') || !snapshot) await new Promise(r => setTimeout(r, 50));
+          go('desktop');
           while (document.querySelectorAll('.agent-card').length !== data.agents.length || !document.querySelector('#navigation button')) await new Promise(r => setTimeout(r, 50));
           return { agents: data.agents.length, cards: document.querySelectorAll('.agent-card').length, modules: document.querySelectorAll('#navigation button').length, bridge: typeof window.aios.snapshot, nodeInRenderer: typeof require, title: document.title };
         })()`);
         console.log('AIOS_SMOKE ' + JSON.stringify(report));
         if (report.nodeInRenderer !== 'undefined' || report.bridge !== 'function') throw Error('Isolation invalide');
-        if (report.cards !== report.agents || report.modules !== 10) throw Error('Interface incomplète');
+        if (report.cards !== report.agents || report.modules !== 11) throw Error('Interface incomplète');
         const pendingReport = await window.webContents.executeJavaScript(`(() => {
           const original = snapshot, oldKind = kind, oldQuery = query;
           try {
@@ -468,7 +483,7 @@ async function createWindow() {
           await window.aios.terminalInput(s.id, "Write-Output ('AIOS_' + 'PTY_ROUNDTRIP')\\r");
           let state;
           for (let i = 0; i < 150; i++) { state = await window.aios.terminalState(s.id); if (state.output.includes('AIOS_PTY_ROUNDTRIP')) break; await new Promise(r => setTimeout(r, 50)); }
-          if (!state.output.includes('AIOS_PTY_ROUNDTRIP')) throw Error('Pas de retour PTY');
+          if (!state.output.includes('AIOS_PTY_ROUNDTRIP')) throw Error('Pas de retour PTY : ' + JSON.stringify(state.output.slice(-300)));
           return { inputOutput: true, hideAndRestore: true, running: state.running };
         })()`);
         console.log('AIOS_PTY ' + JSON.stringify(ptyReport));
@@ -532,7 +547,7 @@ async function createWindow() {
           if (document.querySelector('#heading').textContent !== 'Bureau des compagnons') throw Error('Retour au bureau incorrect');
           [...document.querySelectorAll('#navigation button')].find(b => b.textContent.includes('Réglages')).click();
           document.querySelector('#breadcrumb button').click();
-          if (document.querySelector('#heading').textContent !== 'Bureau des compagnons') throw Error('Retour à l’espace personnel incorrect');
+          if (document.querySelector('#heading').textContent !== 'Plateau') throw Error('Retour à l’espace personnel incorrect');
           return { parent: true, root: true };
         })()`);
         console.log('AIOS_BREADCRUMB ' + JSON.stringify(breadcrumbReport));
@@ -675,7 +690,7 @@ async function createWindow() {
           if (!replySent) throw Error('Réponse non écrite dans le terminal');
           await waitFor(() => document.querySelector('#decisionComposer').hidden, 'Réponse envoyée retirée du panneau');
           picker.value = replyKey; picker.dispatchEvent(new Event('change'));
-          await waitFor(() => !document.querySelector('#decisionReplyOption').hidden, 'Nouvelle préparation de réponse');
+          await waitFor(() => !document.querySelector('#decisionComposer').hidden && !document.querySelector('#decisionReplyOption').hidden, 'Nouvelle préparation de réponse');
           const answerChoice = document.querySelector('#decisionReplyOption');
           if (!answerChoice.querySelector('option[value="option:C"]')) throw Error('Troisième choix explicite absent');
           answerChoice.value = 'option:B'; answerChoice.dispatchEvent(new Event('change'));
