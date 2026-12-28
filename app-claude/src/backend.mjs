@@ -17,6 +17,7 @@ import { withSchedules, loadScheduleSources, scheduleLocations } from '../../sch
 import { createReleaseChecker, updateStatus } from '../../releases.mjs';
 import { createDoctorCare } from '../../doctor-care.mjs';
 import { attachPilotCare } from '../../pilot-care.mjs';
+import { attachPilotRecos } from '../../pilot-recos.mjs';
 import { previewDecision, acceptDecision } from '../../decision-receipts.mjs';
 import { createAgreementJournal, confirmPilotAgreements } from '../../agreement-journal.mjs';
 import { setPilotMaintenance } from '../../pilot-maintenance.mjs';
@@ -184,7 +185,7 @@ export async function createBackend({ copyText }) {
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
-        attachPilotCare(data);
+        attachPilotCare(data); attachPilotRecos(data);
         await withSchedules(data, schedules);
         applyDepartments(data, namedDepartments);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }
@@ -247,10 +248,11 @@ export async function createBackend({ copyText }) {
     startPilotRound: directory => openClaude(directory, 'pilot-round'),
     startMemberUpdate: (directory, pilot) => openClaude(directory, 'pilot-update', { pilot }),
     startPilotCare: directory => result(() => transmissions.deliver({ agent: agentFor(directory), kind: 'care' })),
+    startPilotRecos: directory => result(() => transmissions.deliver({ agent: agentFor(directory), kind: 'recos' })),
     savePilotRound: (directory, patch) => result(async () => {
       const agent = typeof directory === 'string' && knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent?.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
-      const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'hours' in patch) clean.hours = Number(patch.hours); if (typeof patch?.care === 'boolean') clean.care = patch.care; if (typeof patch?.repair === 'boolean') clean.repair = patch.repair;
+      const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'hours' in patch) clean.hours = Number(patch.hours); if (typeof patch?.care === 'boolean') clean.care = patch.care; if (typeof patch?.repair === 'boolean') clean.repair = patch.repair; if (typeof patch?.recos === 'boolean') clean.recos = patch.recos;
       pilotRounds = await savePilotRound(configFile, agent.path, clean, roots); pending = null;
     }),
     teamMeeting: (directory, step) => teamMeeting(directory, step),

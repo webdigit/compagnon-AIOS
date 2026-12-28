@@ -5,9 +5,10 @@ import { prepareDecisionReply as defaultPrepareReply, validateReplyText } from '
 import { prepareHealthRepair as defaultPrepareHealth, preparePilotCare as defaultPrepareCare } from './health-repair.mjs';
 import { prepareMistakeProposal as defaultPrepareMistake } from './mistake-proposal.mjs';
 import { careArguments } from './pilot-care.mjs';
+import { preparePilotRecos as defaultPrepareRecos, recosArguments, recosBackupFiles, publishRecosReceipt } from './pilot-recos.mjs';
 import { previewDecision } from './decision-receipts.mjs';
 
-export const KINDS = Object.freeze(['decision', 'decisions', 'reply', 'health', 'care', 'mistake', 'closure']);
+export const KINDS = Object.freeze(['decision', 'decisions', 'reply', 'health', 'care', 'recos', 'mistake', 'closure']);
 export const CLOSURE_PROMPT = 'Clôture cette session selon les consignes de ce compagnon : sauvegarde les informations utiles et l’état du travail dans les fichiers prévus, signale les tâches en suspens et les éventuels échecs de sauvegarde, puis confirme explicitement que la clôture est terminée. N’entreprends aucune nouvelle tâche et attends ma confirmation avant de quitter.';
 const QUALITY_TOOLS = ['claude', 'codex']; // voir qualitySettings et qualityArguments (team-meeting.mjs)
 const REVISION = /^[a-f0-9]{64}$/;
@@ -34,7 +35,7 @@ export function singleLine(text) {
 
 export function createTransmissions({
   engines, chooseEngine = () => 'terminal', checkTools, getPreferredTool = () => null, getAgentTool = () => '', getRoots = () => [], doctor = null, journal = null,
-  prepare: { decision = (agent, key, revision) => previewDecision(agent, key, revision, { journal }), reply = (agent, key, revision) => defaultPrepareReply(agent, key, revision, { journal }), health = defaultPrepareHealth, care = defaultPrepareCare, mistake = defaultPrepareMistake } = {}
+  prepare: { decision = (agent, key, revision) => previewDecision(agent, key, revision, { journal }), reply = (agent, key, revision) => defaultPrepareReply(agent, key, revision, { journal }), health = defaultPrepareHealth, care = defaultPrepareCare, recos = defaultPrepareRecos, mistake = defaultPrepareMistake } = {}
 }) {
   const engineFor = (agent, kind) => {
     const id = chooseEngine(agent, kind), engine = engines[id];
@@ -129,6 +130,20 @@ export function createTransmissions({
           await doctor.careRequested(agent.path, agent.pilotCare.pilot, proposal);
           try { return { proposal, session: await engine.start(agent, 'health', proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir), unattended: !proposal.waiting }), status: 'started' }; }
           catch (e) { await doctor.careFailed(agent.path, proposal.keys).catch(() => {}); throw e; }
+        });
+      case 'recos':
+        // Les recommandations d'entretien, au nom du pilote : l'agent va au bout, seul, dans un terminal aux droits réduits.
+        return exclusive('Une ouverture de terminal est en cours.', async () => {
+          if (!agent.pilotRecos?.keys?.length) throw Error('Aucune recommandation à transmettre pour ce compagnon. Actualisez la vue.');
+          if (engine.findActive(agent)) throw Error('Un terminal est déjà ouvert pour ce compagnon : ses recommandations attendront.');
+          if (agent.background) throw Error('Ce compagnon travaille : ses recommandations attendront qu’il soit au repos.');
+          const chosen = await provider(agent);
+          if (chosen !== 'claude') throw Error('Seul Claude CLI sait travailler ici sans poser de question : ces recommandations attendent l’opérateur.');
+          const proposal = await recos([...getRoots()], agent.path, agent.pilotRecos.keys, agent.pilotRecos.pilot, { journal });
+          const { backup } = await doctor.secureRepair(agent.path, (await recosBackupFiles(agent.path)).map(file => ({ file })), '');
+          await doctor.recosRequested(agent.path, agent.pilotRecos.pilot, proposal, backup);
+          try { await publishRecosReceipt(agent.path, proposal); return { proposal, session: await engine.start(agent, 'recos', proposal.message, chosen, { args: recosArguments(), unattended: true }), status: 'started' }; }
+          catch (e) { await doctor.recosFailed(agent.path, proposal.keys).catch(() => {}); throw e; }
         });
       case 'closure':
         throw Error('La demande de clôture s’envoie dans une session ouverte.');

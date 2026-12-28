@@ -7,8 +7,8 @@ import { normalizeRound, roundDue, pilotRoundPrompt } from './pilot-round.mjs';
 import { loadConfig, savePilotRound, applyPilotRounds } from './config.mjs';
 
 test('tournée : réglage par défaut 1 fois par jour, valeurs inconnues ramenées au défaut', () => {
-  assert.deepEqual(normalizeRound(), { enabled: true, hours: 24, last: null, care: true, repair: true });
-  assert.deepEqual(normalizeRound({ enabled: 'oui', hours: 5, last: 'hier' }), { enabled: true, hours: 24, last: null, care: true, repair: true });
+  assert.deepEqual(normalizeRound(), { enabled: true, hours: 24, last: null, care: true, repair: true, recos: false });
+  assert.deepEqual(normalizeRound({ enabled: 'oui', hours: 5, last: 'hier' }), { enabled: true, hours: 24, last: null, care: true, repair: true, recos: false });
   assert.equal(normalizeRound({ hours: 48 }).hours, 48);
 });
 
@@ -28,7 +28,7 @@ test('tournée : le réglage et la dernière heure vivent dans la configuration 
   await savePilotRound(file, vincent, { last: '2026-12-19T15:00:00.000Z' }, [root]);
   const config = await loadConfig(file, [root]);
   const snapshot = applyPilotRounds({ agents: [{ path: vincent, team: { members: [] } }, { path: path.join(root, 'Alice') }] }, config.pilotRounds);
-  assert.deepEqual(snapshot.agents[0].pilotRound, { enabled: true, hours: 48, last: '2026-12-19T15:00:00.000Z', care: true, repair: true });
+  assert.deepEqual(snapshot.agents[0].pilotRound, { enabled: true, hours: 48, last: '2026-12-19T15:00:00.000Z', care: true, repair: true, recos: false });
   assert.equal(snapshot.agents[1].pilotRound, undefined);
 });
 
