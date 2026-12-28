@@ -4919,9 +4919,18 @@ function formFindings(records, parseTables) {
   if (capabilities !== void 0) {
     const section = sectionLines(capabilities).filter((l) => /Grades actuels/i.test(l.section));
     if (!/^#{1,6} .*Grades actuels/im.test(capabilities)) push("capabilities.md", 1, "Section « Grades actuels » introuvable.");
+    let note = false;
     for (const [i, l] of section.entries()) {
       const t = l.text.trim();
-      if (!t || t.startsWith(">") || t.startsWith("<!--") || t.startsWith("_")) continue;
+      if (!t) {
+        note = false;
+        continue;
+      }
+      if (t.startsWith(">") || t.startsWith("<!--") || t.startsWith("_")) {
+        note = true;
+        continue;
+      }
+      if (note) continue;
       if (t.startsWith("|")) {
         if (!section[i - 1]?.text.trim().startsWith("|")) push("capabilities.md", l.line, "Ligne de tableau dans « Grades actuels ». Depuis la 0.54.0, un grade s’écrit sur une ligne « Compétence : … · Grade : … · Depuis le : … · Accordé par : … ».", l.text);
         continue;
@@ -4933,11 +4942,10 @@ function formFindings(records, parseTables) {
       }
       if (Object.values(values).some(placeholder)) continue;
       const missing = GRADE_KEYS.filter((k) => !Object.hasOwn(values, k));
-      const grade = plain2(values.Grade).toLowerCase();
+      const grade = firstWord(values.Grade);
       if (missing.length) push("capabilities.md", l.line, `Clé absente ou mal écrite : ${missing.join(", ")}.`, l.text);
       else if (!GRADES.includes(grade)) push("capabilities.md", l.line, `Grade « ${values.Grade} » hors du vocabulaire : ${GRADES.filter((g) => g !== "médior").join(", ")}.`, l.text);
       else if (!date(values["Depuis le"])) push("capabilities.md", l.line, `« Depuis le » doit être une date jj/mm/aaaa (lu : « ${values["Depuis le"]} »).`, l.text);
-      else if (/[*`]/.test(values.Grade)) push("capabilities.md", l.line, "Le grade s’écrit en clair, sans gras ni accent grave.", l.text);
     }
   }
   const modele = text2("modele.md");
@@ -4983,7 +4991,7 @@ function formFindings(records, parseTables) {
   }
   for (const row of rows("equipe.md", /^Les membres$/i)) for (const key2 of ["Relançable", "Décisions", "Consignes"]) {
     if (!row.values.Membre || !Object.hasOwn(row.values, key2)) continue;
-    if (!["oui", "non"].includes(row.values[key2])) push("equipe.md", row.line, `« ${key2} » de ${row.values.Membre} vaut « ${row.values[key2]} » : seuls « oui » et « non » sont lus.`, raw("equipe.md", row.line));
+    if (!["oui", "non"].includes(plain2(row.values[key2]).toLowerCase())) push("equipe.md", row.line, `« ${key2} » de ${row.values.Membre} vaut « ${row.values[key2]} » : seuls « oui » et « non » sont lus.`, raw("equipe.md", row.line));
   }
   for (const row of rows("paire.md", /^Mes paires$/i)) {
     if (!row.values["Collègue"] || !Object.hasOwn(row.values, "Mon rôle")) continue;
@@ -4996,11 +5004,11 @@ function formFindings(records, parseTables) {
     const statuses = [...match[2].matchAll(/^Statut\s*:\s*(.*)$/gim)].map((m) => m[1]);
     const id = match[1].match(/^M\d+/)[0];
     if (statuses.length !== 1) push("mistakes.md", line, `${id} porte ${statuses.length} ligne${statuses.length > 1 ? "s" : ""} « Statut : » en début de ligne ; il en faut une, et une seule.`, `## ${match[1]}`);
-    else if (!/^(?:ouverte|corrigée|résolue)(?:\s|$)/.test(plain2(statuses[0]))) push("mistakes.md", line, `Statut de ${id} : « ${statuses[0].trim()} ». Le premier mot doit être « ouverte », « corrigée » ou « résolue ».`, `## ${match[1]}`);
+    else if (!["ouverte", "corrigée", "résolue"].includes(firstWord(statuses[0]))) push("mistakes.md", line, `Statut de ${id} : « ${statuses[0].trim()} ». Le premier mot doit être « ouverte », « corrigée » ou « résolue ».`, `## ${match[1]}`);
   }
   return out;
 }
-var plain2, GRADE_KEYS, GRADES, FROZEN_TABLES, escape, MODEL_KEYS, RESET_KEYS, validModel, placeholder, date;
+var plain2, GRADE_KEYS, GRADES, FROZEN_TABLES, escape, MODEL_KEYS, RESET_KEYS, validModel, placeholder, firstWord, date;
 var init_fields = __esm({
   "../fields.mjs"() {
     init_globals();
@@ -5020,6 +5028,7 @@ var init_fields = __esm({
     RESET_KEYS = ["Remis en automatique", "Modèle", "Le"];
     validModel = (value) => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,79}$/.test(value) && value.toLowerCase() !== "automatique";
     placeholder = (v) => /^<[^>]*>$/.test(plain2(v)) || /^_?ex\./i.test(plain2(v));
+    firstWord = (v) => plain2(v).toLowerCase().match(/^non évaluée(?![\p{L}])|^[\p{L}-]+/u)?.[0] || "";
     date = (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(plain2(v));
   }
 });
