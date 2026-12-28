@@ -1437,7 +1437,7 @@ function renderQualitySide(side) {
   side.replaceChildren();
   const host = meetingHost();
   const head = el('div', undefined, 'office-side-head');
-  head.append(el('h2', 'Responsable qualité'), el('span', host && meetingBusy(host) ? 'En réunion' : 'À sa place', 'office-side-state meet'));
+  head.append(el('h2', 'Responsable qualité'), el('span', host && meetingBusy(host) ? 'En réunion' : 'Disponible', 'office-side-state meet'));
   side.append(head, el('p', 'Il challenge chaque leçon que le pilote propose à la réunion d’équipe : un cas réel, utile à plusieurs, vérifiable, sans doublon, et pas plus de vingt pratiques. Tu n’as rien à décider.', 'muted'));
   if (!host) { side.append(el('p', 'Aucun pilote d’équipe au gabarit 0.53.0 pour l’instant.', 'muted')); return; }
   const m = host.meeting, box = el('section', undefined, 'office-side-meeting');
