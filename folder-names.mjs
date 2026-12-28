@@ -10,8 +10,9 @@ const plainSpaces = value => value.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u30
 const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
 export async function folderNames(directory, resolve = realpath) {
   let real; try { real = await resolve(directory); } catch { return []; }
-  const names = [], seen = new Set([key(path.resolve(directory))]);
-  for (const name of [real, plainSpaces(path.resolve(directory)), plainSpaces(real)]) {
+  // Claude ramène toujours son dossier de travail au vrai nom : c'est le seul à ne pas déclarer.
+  const names = [], seen = new Set([key(real)]);
+  for (const name of [path.resolve(directory), plainSpaces(path.resolve(directory)), plainSpaces(real)]) {
     if (seen.has(key(name))) continue; seen.add(key(name));
     try { if (key(await resolve(name)) === key(real)) names.push(name); } catch { /* ce nom n'existe pas */ }
   }

@@ -69,7 +69,7 @@ test('dossier à deux noms : les deux déclarés s’ils mènent au même endroi
   assert.deepEqual(await folderNames(path.join(real, 'Alice')), []); // un autre dossier au nom voisin
   await rm(plain, { recursive: true }); await symlink(real, plain, 'junction');
   const names = await folderNames(path.join(real, 'Alice')); assert.deepEqual(names, [path.join(plain, 'Alice')]);
-  assert.deepEqual(await folderNames(path.join(plain, 'Alice')), [path.join(real, 'Alice')]);
+  assert.deepEqual(await folderNames(path.join(plain, 'Alice')), names); // parti de la jonction : même liste
   const { allow, deny, additionalDirectories } = JSON.parse(recosArguments(names)[3]).permissions;
   assert.deepEqual(additionalDirectories, names); assert.ok(allow.includes('Edit(ai-memory/report.md)')); assert.ok(allow.some(r => r.startsWith('Edit(//') && r.endsWith('/Mon Drive ?x?/Alice/ai-memory/report.md)')));
   assert.ok(!allow.some(r => r.startsWith('Read') || r.includes('capabilities'))); assert.ok(deny.includes('Edit(ai-memory/capabilities.md)'));

@@ -6072,8 +6072,8 @@ async function folderNames(directory, resolve4 = realpath) {
   } catch {
     return [];
   }
-  const names = [], seen = /* @__PURE__ */ new Set([key(path_default.resolve(directory))]);
-  for (const name of [real, plainSpaces(path_default.resolve(directory)), plainSpaces(real)]) {
+  const names = [], seen = /* @__PURE__ */ new Set([key(real)]);
+  for (const name of [path_default.resolve(directory), plainSpaces(path_default.resolve(directory)), plainSpaces(real)]) {
     if (seen.has(key(name))) continue;
     seen.add(key(name));
     try {
