@@ -306,7 +306,7 @@
     show(); box.append(input, hits); return box;
   }
 
-  const FLOW_MS = 3200; // la durée de map-flow dans style.css
+  const FLOW_MS = 3200; // la durée de map-flow, map-push et map-beat dans style.css
   function canvas(stage, svg, W) {
     const draw = { W, height: 0, stage, working: () => false };
     draw.side = Math.round(Math.min(280, W * .235)); draw.rightX = W - draw.side; draw.midW = Math.round(Math.min(330, W * .28)); draw.midX = Math.round((W - draw.midW) / 2);
@@ -320,13 +320,18 @@
     };
     draw.path = (d, c, cls = '', who) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', `map-link ${cls}`); p.style.stroke = `var(--map-${c})`; if (who) p.dataset.who = who; svg.append(p); return p; };
     draw.link = (x1, y1, x2, y2, c, cls, who) => { const m = (x1 + x2) / 2; return draw.path(`M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`, c, cls, who); };
-    // Une bille parcourt le lien d'un agent au travail, du premier point au second : elle suit le tracé de draw.link,
-    // dans un sens ou dans l'autre. Son départ se cale sur l'horloge : redessiner la carte ne la ramène pas au début.
-    draw.flow = (x1, y1, x2, y2, c, who, small) => {
-      const m = (x1 + x2) / 2, b = mk('span', `map-flow${small ? ' is-small' : ''}`), shift = (draw.flows = (draw.flows || 0) + 1) * 1130; b.setAttribute('aria-hidden', 'true');
-      b.style.offsetPath = `path("M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}")`; b.style.setProperty('--c', `var(--map-${c})`); b.style.animationDelay = `-${(Date.now() + shift) % FLOW_MS}ms`; if (who) b.dataset.who = who;
-      svg.after(b); return b;
+    // Une bille parcourt le lien d'un agent au travail : `from` se resserre quand elle sort, `to` se gonfle quand elle le touche.
+    // Tout ce qui va vers un même élément y arrive ensemble : un seul battement par tour. Quatre
+    // départs possibles par tour, pas plus : une IA qui sert dix agents pousse quatre fois et se repose entre deux. L'horloge
+    // et la place de l'élément fixent le départ : redessiner la carte ne ramène rien au début.
+    draw.flow = (from, to, x1, y1, x2, y2, c, who, small) => {
+      const m = (x1 + x2) / 2, b = mk('span', `map-flow${small ? ' is-small' : ''}`), phase = Math.round(to.my / 58) % 4 * FLOW_MS / 4; b.setAttribute('aria-hidden', 'true'); draw.flows = true;
+      b.style.offsetPath = `path("M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}")`; b.style.setProperty('--c', `var(--map-${c})`); b.style.animationDelay = delay(phase); if (who) b.dataset.who = who;
+      [from].flat().forEach(n => beat(n, 'map-push', phase)); beat(to, 'map-beat', phase); svg.after(b); return b;
     };
+    const now = Date.now(), delay = phase => `-${(now + phase) % FLOW_MS}ms`;
+    // Un élément qui envoie à plusieurs agents porte un mouvement par départ ; style.css les compose.
+    const beat = (n, name, phase) => { const all = n.beats ||= new Map(); all.set(phase, name); n.style.animationName = [...all.values()].join(','); n.style.animationDelay = [...all.keys()].map(delay).join(','); };
     draw.head = (x, w, t, s) => { const h = mk('div', 'map-head'); h.style.left = `${x}px`; h.style.width = `${w}px`; h.append(mk('h2', '', t)); if (s) h.append(mk('small', '', s)); stage.append(h); };
     draw.label = (x, y, t, c) => { const l = mk('span', 'map-label', t); l.style.left = `${x}px`; l.style.top = `${y}px`; if (c) l.style.color = `var(--map-${c})`; stage.append(l); };
     draw.heads = (a, b, c) => { draw.head(0, draw.side, a); draw.head(draw.midX, draw.midW, b); draw.head(draw.rightX, draw.side, c); };
@@ -368,7 +373,7 @@
     model.tools.forEach((t, i) => {
       const count = view.agents.filter(a => model.toolOf(a) === t.id).length, mine = nodes.filter(o => o.tools.includes(t.id)), n = draw.node(0, ty(i), side, 66, { t: t.name, s: !t.available ? 'pas installée ici' : count ? plural(count, 'agent', 'agents') : 'aucun agent', icon: t.name[0], c: toolColor(t.id), tag: t.name === preferred ? 'par défaut' : '', key: `tool:${t.id}`, go: () => go([...base, `tool:${t.id}`]), cls: 'is-tool' });
       n.dataset.tools = JSON.stringify(mine.map(o => o.id));
-      for (const o of mine) { const m = placed.get(o.id); draw.link(side, n.my, m.x, m.my, toolColor(t.id), '', o.id); if (o.busy.includes(t.id)) draw.flow(side, n.my, m.x, m.my, toolColor(t.id), o.id); }
+      for (const o of mine) { const m = placed.get(o.id); draw.link(side, n.my, m.x, m.my, toolColor(t.id), '', o.id); if (o.busy.includes(t.id)) draw.flow(n, m, side, n.my, m.x, m.my, toolColor(t.id), o.id); }
     });
     if (!model.tools.length) draw.node(0, H / 2 - 33, side, 66, { t: 'Choisir une IA', s: 'aucune IA trouvée ici', icon: '?', c: 'plain', key: 'notool', go: () => go(['app', 'tool']) });
     const top = Math.max(84, (H - 40 - 470) / 2 + 40), c = draw.node(rightX, top, side, 60, { t: 'Socle commun', s: 'règles de base, bonnes pratiques', icon: '=', c: 'base', key: 'common', go: () => go([...base, 'common']) });
@@ -377,7 +382,7 @@
     const bx = rightX - 14, oy = own[2].my; draw.path(`M${bx} ${own[0].my}V${own[4].my}`, 'own', 'is-trunk'); own.forEach(n => draw.path(`M${bx} ${n.my}H${rightX}`, 'own', 'is-trunk'));
     for (const [id, n] of placed) { draw.link(n.x + n.w, n.my - 5, rightX, c.my, 'base', 'is-thin', id); draw.link(n.x + n.w, n.my + 5, bx, oy, 'own', 'is-thin', id); }
     // Ce qui guide va vers l'agent : ces billes-là partent de la droite.
-    for (const o of nodes) if (o.busy.length) { const n = placed.get(o.id); draw.flow(rightX, c.my, n.x + n.w, n.my - 5, 'base', o.id, true); draw.flow(bx, oy, n.x + n.w, n.my + 5, 'own', o.id, true); }
+    for (const o of nodes) if (o.busy.length) { const n = placed.get(o.id); draw.flow(c, n, rightX, c.my, n.x + n.w, n.my - 5, 'base', o.id, true); draw.flow(own, n, bx, oy, n.x + n.w, n.my + 5, 'own', o.id, true); }
     // Survol ou clavier : seuls les liens de l'élément restent allumés. Sur un agent, la colonne de droite parle de lui.
     const light = o => {
       const { stage } = draw; stage.classList.toggle('is-tracing', !!o);
@@ -392,9 +397,9 @@
     const { side, midX, midW, rightX } = draw, t = chain[chain.length - 1].tool, dept = chain[1].dept, c = toolColor(t.id), mine = (dept ? model.rowsOf(dept.members) : model.rows).map(r => r.agent).filter(a => model.toolOf(a) === t.id), H = Math.max(480, mine.length * 64 + 100), cy = H / 2 + 20, ry = draw.column(Math.max(1, mine.length), 52, 12, H);
     draw.heads('D’où elle vient', 'L’IA', 'Qui elle fait tourner');
     draw.node(0, cy - 34, side, 68, { t: 'Ton abonnement', s: 'celui que tu paies déjà', icon: '●', c: 'you' }); draw.link(side, cy, midX, cy, 'you'); draw.label((side + midX) / 2, cy, 'donne accès à');
-    draw.node(midX, cy - 52, midW, 104, { t: t.name, s: t.available ? t.version || 'détecté' : t.reason || 'non installé', ownS: !!(t.available && t.version), icon: t.name[0], c, cls: 'is-center' });
+    const ia = draw.node(midX, cy - 52, midW, 104, { t: t.name, s: t.available ? t.version || 'détecté' : t.reason || 'non installé', ownS: !!(t.available && t.version), icon: t.name[0], c, cls: 'is-center' });
     draw.node(midX, cy + 72, midW, 48, { t: 'Changer l’IA par défaut', icon: '⚙', c: 'own', key: 'default', go: () => go(['app', 'tool']) });
-    mine.forEach((a, i) => { const n = draw.node(rightX, ry(i), side, 52, { t: a.name, own: true, s: dept ? '' : model.deptOf(a)?.name, ownS: true, icon: initials(a.name), c, key: model.agentId(a), go: () => go(model.pathOf(a)) }); draw.link(midX + midW, cy, rightX, n.my, c); if (draw.working(a)) draw.flow(midX + midW, cy, rightX, n.my, c); });
+    mine.forEach((a, i) => { const n = draw.node(rightX, ry(i), side, 52, { t: a.name, own: true, s: dept ? '' : model.deptOf(a)?.name, ownS: true, icon: initials(a.name), c, key: model.agentId(a), go: () => go(model.pathOf(a)) }); draw.link(midX + midW, cy, rightX, n.my, c); if (draw.working(a)) draw.flow(ia, n, midX + midW, cy, rightX, n.my, c); });
     if (!mine.length) draw.node(rightX, cy - 26, side, 52, { t: 'Aucun agent', s: 'pour le moment', icon: '–', c: 'plain' });
   }
   function drawAll(draw, model, chain, go) {
@@ -412,10 +417,12 @@
     draw.heads('Ce qui le fait travailler', 'L’agent', 'Ce qu’il suit et ce qu’il sait');
     const modelItem = node.items.find(i => i.id === 'model');
     const left = [['Toi', pilot ? 'tu décides et tu corriges' : 'il te rend compte directement', '●', 'you', null, 'décide'], pilot && [pilot.name, 'son pilote', initials(pilot.name), 'trunk', () => go([...node.path, 'pilot']), 'pilote', true], [tool?.name || 'Choisir une IA', a.tool ? 'choisie pour lui' : 'l’IA par défaut', (tool?.name || '?')[0], toolColor(tool?.id), () => go([...node.path, 'tool']), 'fait tourner'], modelItem && [modelItem.ownValue ? modelItem.value : 'Automatique', modelItem.extra ? 'son modèle, revenu en automatique' : 'son modèle', '◇', toolColor(tool?.id), () => go([...node.path, 'model']), 'avec ce modèle', modelItem.ownValue], ['Socle commun', 'le même pour tous', '=', 'base', () => go([...node.path.slice(0, -1), 'common']), 'donne les bases']].filter(Boolean), ly = draw.column(left.length, 62, 48, H);
-    left.forEach(([t, s, icon, c, act, verb, own], i) => { const n = draw.node(0, ly(i), side, 62, { t, s, icon, c, own, key: `left${i}`, go: act }), ty = cy + (i - (left.length - 1) / 2) * 18; draw.link(side, n.my, midX, ty, c); if (working && !['you', 'trunk'].includes(c)) draw.flow(side, n.my, midX, ty, c); draw.label(side + (midX - side) * .42, n.my + (ty - n.my) * .4, verb, c); });
-    draw.node(midX, cy - 60, midW, 120, { t: a.name, own: true, s: skill(a), ownS: true, icon: initials(a.name), c: toolColor(tool?.id), cls: 'is-center' });
+    const sends = [];
+    left.forEach(([t, s, icon, c, act, verb, own], i) => { const n = draw.node(0, ly(i), side, 62, { t, s, icon, c, own, key: `left${i}`, go: act }), ty = cy + (i - (left.length - 1) / 2) * 18; draw.link(side, n.my, midX, ty, c); if (working && !['you', 'trunk'].includes(c)) sends.push([n, ty, c]); draw.label(side + (midX - side) * .42, n.my + (ty - n.my) * .4, verb, c); });
+    const me = draw.node(midX, cy - 60, midW, 120, { t: a.name, own: true, s: skill(a), ownS: true, icon: initials(a.name), c: toolColor(tool?.id), cls: 'is-center' });
+    sends.forEach(([n, ty, c]) => draw.flow(n, me, side, n.my, midX, ty, c));
     const ry = draw.column(themes.length, 58, 14, H), both = t => t.items.some(i => i.src === 'base');
-    themes.forEach((t, i) => { const n = draw.node(rightX, ry(i), side, 58, { t: t.title, s: t.summary, icon: t.icon, c: 'own', key: t.id, go: () => go([...node.path, t.id]) }), ty = cy + (i - (themes.length - 1) / 2) * 13; if (both(t)) draw.link(midX + midW, ty - 3, rightX, n.my - 5, 'base'); draw.link(midX + midW, ty + 2, rightX, n.my + (both(t) ? 4 : 0), 'own'); if (working) draw.flow(rightX, n.my + (both(t) ? 4 : 0), midX + midW, ty + 2, 'own', '', true); });
+    themes.forEach((t, i) => { const n = draw.node(rightX, ry(i), side, 58, { t: t.title, s: t.summary, icon: t.icon, c: 'own', key: t.id, go: () => go([...node.path, t.id]) }), ty = cy + (i - (themes.length - 1) / 2) * 13; if (both(t)) draw.link(midX + midW, ty - 3, rightX, n.my - 5, 'base'); draw.link(midX + midW, ty + 2, rightX, n.my + (both(t) ? 4 : 0), 'own'); if (working) draw.flow(n, me, rightX, n.my + (both(t) ? 4 : 0), midX + midW, ty + 2, 'own', '', true); });
   }
   function sourceNode(draw, src, agent, x, y, w, go, model) {
     const [t, s, icon] = SOURCES[src], self = src === 'self' && agent;
