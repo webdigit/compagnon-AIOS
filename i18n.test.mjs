@@ -36,7 +36,7 @@ test('i18n : en français rien ne change, en anglais textes exacts, gabarits et 
 test('i18n : les répliques du Docteur et du Responsable qualité ont leur version anglaise', async () => {
   const { AIOS_EN } = await load('en');
   const src = await readFile(new URL('public/office-view.js', import.meta.url), 'utf8');
-  for (const name of ['DOCTOR_QUIPS', 'DOCTOR_ROUNDS', 'QUALITY_QUIPS']) {
+  for (const name of ['DOCTOR_QUIPS', 'DOCTOR_ROUNDS', 'QUALITY_QUIPS', 'QUALITY_ROUNDS']) {
     const list = JSON.parse(src.match(new RegExp(`const ${name} = (\\[[^\\]]*\\])`))[1].replace(/'/g, '"'));
     for (const q of list) assert.ok(AIOS_EN[q], q);
   }
