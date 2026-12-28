@@ -39,6 +39,10 @@ agent, a topic, then an item to reach the setting or the exact line of the file.
 in AIOS (names, AI and model of each agent, delegations, pilot approvals, round, meeting, theme, language, folders)
 can be changed there, with the same approvals as elsewhere.
 
+**Scheduled tasks**, under the memory, shows the Claude and Codex tasks created on this computer, agent by
+agent: their schedule, and whether they are on, off or moved to the cloud. AIOS reads them, it does not
+change them.
+
 Clicking “You” (*Toi*) opens the **settings for everyone**: one rule for the whole team or a whole
 department (model, maintenance, updates, best practices, delegations), and the agents that are exceptions.
 An exception stays in place when you change the rule.

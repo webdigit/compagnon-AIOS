@@ -20,7 +20,23 @@ test('horaires Claude et Codex lus en français', () => {
   assert.equal(describeCron('0 9 * * 1-5'), 'Du lundi au vendredi à 9 h');
   assert.equal(describeCron('0 8,14 * * *'), 'Tous les jours à 8 h et à 14 h');
   assert.equal(describeCron('30 8 * * 1'), 'Chaque lundi à 8 h 30');
-  assert.equal(describeCron('0 0 1 * *'), 'Horaire 0 0 1 * *');
+  assert.equal(describeCron('0 8 1 * *'), 'Le 1er de chaque mois à 8 h');
+  assert.equal(describeCron('0 8 1,15 * *'), 'Le 1er et le 15 de chaque mois à 8 h');
+  assert.equal(describeCron('0 9 * * 1,3,5'), 'Chaque lundi, mercredi et vendredi à 9 h');
+  assert.equal(describeCron('0 9 * * 7'), 'Chaque dimanche à 9 h');
+  assert.equal(describeCron('0 9 * * 0,6'), 'Le week-end à 9 h');
+  assert.equal(describeCron('0 8,12,18 * * *'), 'Tous les jours à 8 h, à 12 h et à 18 h');
+  assert.equal(describeCron('*/15 * * * *'), 'Toutes les 15 minutes');
+  assert.equal(describeCron('0 */2 * * 1-5'), 'Du lundi au vendredi, toutes les 2 heures');
+  assert.equal(describeCron('0 8-18 * * 1-5'), 'Du lundi au vendredi, toutes les heures de 8 h à 18 h');
+  assert.equal(describeCron('0 * * * *'), 'Toutes les heures');
+  // Ce qu'on ne sait pas dire juste reste brut : pas régulier, un seul mois, deux conditions de jour.
+  for (const raw of ['*/7 * * * *', '0 8 1 6 *', '0 8 1 * 1', '0 25 * * *', '0 8 * *']) assert.equal(describeCron(raw), `Horaire ${raw}`);
+  assert.equal(describeRRule('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=30'), 'Du lundi au vendredi à 9 h 30');
+  assert.equal(describeRRule('RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;BYHOUR=9'), 'Toutes les 2 semaines, chaque lundi à 9 h');
+  assert.equal(describeRRule('FREQ=MONTHLY;BYMONTHDAY=1;BYHOUR=8'), 'Le 1er de chaque mois à 8 h');
+  assert.equal(describeRRule('FREQ=DAILY;BYHOUR=8,14'), 'Tous les jours à 8 h et à 14 h');
+  assert.equal(describeRRule('FREQ=MONTHLY;BYDAY=2TU'), 'Horaire FREQ=MONTHLY;BYDAY=2TU');
   assert.equal(describeRRule('FREQ=MINUTELY;INTERVAL=5'), 'Toutes les 5 minutes');
   assert.equal(describeRRule('FREQ=MINUTELY;INTERVAL=15;COUNT=2'), 'Toutes les 15 minutes, 2 passages');
   assert.equal(describeRRule('FREQ=DAILY'), 'Tous les jours');

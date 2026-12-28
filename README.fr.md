@@ -35,6 +35,10 @@ un agent, un thème, puis un élément mène au réglage ou à la ligne exacte d
 présents dans AIOS (noms, IA et modèle de chaque agent, délégations, accords du pilote, tournée, réunion, thème,
 langue, dossiers) s'y changent, avec les mêmes accords qu'ailleurs.
 
+**Tâches planifiées**, sous la mémoire, montre les tâches de Claude et de Codex créées sur cet ordinateur, agent par
+agent : leur horaire, et si elles sont activées, désactivées ou parties dans le cloud. AIOS les lit, il ne
+les modifie pas.
+
 Un clic sur « Toi » ouvre les **réglages pour tous** : une règle pour toute l'équipe ou tout un
 département (modèle, maintenance, mises à jour, bonnes pratiques, délégations), et les agents qui font
 exception. Une exception reste en place quand vous changez la règle.
