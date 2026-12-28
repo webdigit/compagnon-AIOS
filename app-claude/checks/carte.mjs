@@ -120,7 +120,15 @@ await step('billes : seulement sur les liens des agents au travail, sans reparti
   await page.evaluate(() => renderMap()); await page.waitForTimeout(60); need(await at() >= a, 'la bille repart du début'); await shot('25-billes');
   const ends = await page.evaluate(() => { const n = document.querySelector('.map-flow:not(.is-small)'), s = document.querySelector('.map-stage').getBoundingClientRect(), box = q => q.getBoundingClientRect(), to = [...document.querySelectorAll('.map-node.is-agent')].find(x => x.dataset.who === n.dataset.who); n.style.animation = 'none'; n.style.offsetDistance = '100%'; const b = box(n), t = box(to); return Math.hypot(b.x + b.width / 2 - t.x, b.y + b.height / 2 - (t.y + t.height / 2)); });
   need(ends < 2, `la bille finit à ${ends} px de l’agent`);
-  await page.emulateMedia({ reducedMotion: 'reduce' }); need(await page.locator('.map-flow').first().evaluate(n => getComputedStyle(n).animationName) === 'none', 'animation malgré le réglage du système'); await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => renderMap());
+  // Le mouvement suit la bille : IA resserrée au départ, agent gonflé à l'arrivée, immobiles entre les deux.
+  const sizes = await page.evaluate(() => {
+    const ball = document.querySelector('.map-flow:not(.is-small)'), to = [...document.querySelectorAll('.map-node.is-agent')].find(x => x.dataset.who === ball.dataset.who), from = [...document.querySelectorAll('.map-node.is-tool')].find(x => JSON.parse(x.dataset.tools).includes(ball.dataset.who)), all = document.getAnimations(), start = all.find(a => a.effect.target === ball).effect.getComputedTiming().progress, grow = n => n.getBoundingClientRect().width / n.offsetWidth;
+    return [0, .4, .79].map(part => { const by = (part - start) * 3200; for (const a of all) { a.pause(); a.t ??= a.currentTime; a.currentTime = a.t + by + 3200; } return [grow(from), grow(to)]; });
+  });
+  need(sizes[0][0] < .975 && Math.abs(sizes[0][1] - 1) < .002, `départ ${sizes[0]}`); need(Math.abs(sizes[1][1] - 1) < .002, `trajet ${sizes[1]}`); need(sizes[2][1] > 1.03, `arrivée ${sizes[2]}`); need(await page.locator('.map-node.is-agent', { hasText: 'Farid' }).evaluate(n => getComputedStyle(n).animationName) === 'none', 'un agent sans travail bouge');
+  await page.evaluate(() => renderMap());
+  await page.emulateMedia({ reducedMotion: 'reduce' }); need(await page.locator('.map-node.is-agent', { hasText: 'Alice' }).evaluate(n => getComputedStyle(n).animationName) === 'none', 'battement malgré le réglage du système'); need(await page.locator('.map-flow').first().evaluate(n => getComputedStyle(n).animationName) === 'none', 'animation malgré le réglage du système'); await page.emulateMedia({ reducedMotion: 'no-preference' });
   await node('Alice').click(); await quiet(); need(await flows() > 5, 'fiche de l’agent sans billes'); await shot('26-billes-agent'); await top(); await stopAll(); await quiet(); need(await flows() === 0, 'billes après la fermeture');
 });
 await step('délégation : la demande part dans le terminal, rien n’est écrit', async () => {

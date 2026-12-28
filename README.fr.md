@@ -40,7 +40,7 @@ département (modèle, maintenance, mises à jour, bonnes pratiques, délégatio
 exception. Une exception reste en place quand vous changez la règle.
 
 Quand un agent est au travail (au même sens que sur le Plateau), des billes parcourent ses liens, de son
-IA et de ses règles vers lui.
+IA et de ses règles vers lui : ce qui envoie se resserre un peu, l'agent bat quand les billes le touchent.
 
 La Carte suit les dossiers parcourus. Dès que deux d'entre eux contiennent des agents, chaque dossier
 devient un **département** d'une entreprise, avec son responsable (le pilote de ses agents) et un nom
