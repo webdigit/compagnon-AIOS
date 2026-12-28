@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fingerprint } from './decision-format.mjs';
 import { trackCare, CARE_RETRY_MS, CARE_TRIES } from './pilot-care.mjs';
+import { trackRecos, RECOS_RETRY_MS } from './pilot-recos.mjs';
 
 const personalFiles = ['ai-memory/noyau-local.md', 'CLAUDE.md', 'AGENTS.md', 'GEMINI.md'];
 async function personalState(directory) {
@@ -109,6 +110,19 @@ export function createDoctorCare(file, fetcher = globalThis.fetch) {
       }
       append(care, 'pilot-care-failed', 'Le terminal du soin ne s’est pas ouvert, rien n’a été demandé');
     }),
+    // Les recommandations d'entretien demandées au nom du pilote (pilot-recos.mjs) : notées avant l'ouverture, une seule fois.
+    recosRequested: (directory, pilot, proposal, backup) => transact(data => {
+      const care = entry(data, directory), tracked = care.autoRecos || {};
+      if (!proposal.keys.length || proposal.keys.some(key => !tracked[key] || tracked[key].askedAt)) throw Error('Ces recommandations ont déjà été demandées.');
+      for (const key of proposal.keys) tracked[key].askedAt = new Date().toISOString();
+      append(care, 'pilot-recos', `Recommandations d’entretien acceptées au nom de ${pilot}, copie des fichiers gardée`, { pilot, backup, asked: proposal.items, message: proposal.message, revision: proposal.revision });
+    }),
+    recosFailed: (directory, keys) => transact(data => {
+      const care = entry(data, directory);
+      for (const key of keys) if (care.autoRecos?.[key]) delete care.autoRecos[key].askedAt;
+      care.recosRetryAt = new Date(Date.now() + RECOS_RETRY_MS).toISOString();
+      append(care, 'pilot-recos-failed', 'Le terminal ne s’est pas ouvert, aucune recommandation n’a été transmise');
+    }),
     noteAgreement: (directory, text) => transact(data => {
       if (typeof text !== 'string' || !text.trim() || text.length > 4000 || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) throw Error('Décrivez le correctif validé (4 000 caractères maximum).');
       const care = entry(data, directory);
@@ -125,6 +139,8 @@ export function createDoctorCare(file, fetcher = globalThis.fetch) {
           care.lastCheck = signature;
         }
         care.autoCare = trackCare(care.autoCare, audit.findings);
+        const recos = trackRecos(care.autoRecos, agent); care.autoRecos = recos.tracked;
+        for (const title of recos.settled) append(care, 'pilot-recos-settled', `Ne t’attend plus : ${title}`);
         const update = care.pendingUpdate;
         if (update && reached(agent.version, update.target)) {
           const after = await personalState(agent.path);

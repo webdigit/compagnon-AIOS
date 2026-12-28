@@ -35,6 +35,7 @@ async function createWindow() {
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
   const { createDoctorCare } = await import('../doctor-care.mjs');
   const { attachPilotCare } = await import('../pilot-care.mjs');
+  const { attachPilotRecos } = await import('../pilot-recos.mjs');
   const doctor = createDoctorCare(smoke ? `${configFile}.doctor.json` : app.isPackaged ? path.join(app.getPath('userData'), 'doctor-state.json') : path.join(base, '.local', 'doctor-state.json'));
   // Les accords donnés ici, à côté de la configuration (voir agreement-journal.mjs).
   const { createAgreementJournal, confirmPilotAgreements } = await import('../agreement-journal.mjs');
@@ -383,12 +384,17 @@ async function createWindow() {
     try { return { ok: true, ...(await transmissions.deliver({ agent: decisionAgent(directory), kind: 'care' })) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
+  ipcMain.handle('aios:pilot-recos', async (event, directory) => {
+    checkSender(event);
+    try { return { ok: true, ...(await transmissions.deliver({ agent: decisionAgent(directory), kind: 'recos' })) }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('aios:pilot-round-settings', async (event, directory, patch) => {
     checkSender(event);
     try {
       const agent = typeof directory === 'string' && knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent?.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
-      const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'hours' in patch) clean.hours = Number(patch.hours); if (typeof patch?.care === 'boolean') clean.care = patch.care; if (typeof patch?.repair === 'boolean') clean.repair = patch.repair;
+      const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'hours' in patch) clean.hours = Number(patch.hours); if (typeof patch?.care === 'boolean') clean.care = patch.care; if (typeof patch?.repair === 'boolean') clean.repair = patch.repair; if (typeof patch?.recos === 'boolean') clean.recos = patch.recos;
       pilotRounds = await savePilotRound(configFile, agent.path, clean, roots); pending = null;
       return { ok: true };
     } catch (e) { return { ok: false, error: e.message }; }
@@ -416,7 +422,7 @@ async function createWindow() {
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
-        attachPilotCare(data);
+        attachPilotCare(data); attachPilotRecos(data);
         await withSchedules(data);
         applyDepartments(data, namedDepartments);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }

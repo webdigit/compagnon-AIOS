@@ -557,6 +557,37 @@ async function closeFinishedCare() {
     try { if (!(await window.aios.terminalState(s.id)).typed) await window.aios.terminalStop(s.id); } catch { /* déjà fermée */ }
   }
 }
+// Les recommandations d'entretien, au nom du pilote (pilot-recos.mjs) : l'agent les mène au bout seul. Deux à la fois.
+const RECOS_MAX = 2, RECOS_CLOSE_MS = 12 * 60000;
+const recosSeen = new Map();
+let startingRecos = false;
+async function autoPilotRecos() {
+  if (!window.aios?.startPilotRecos || startingRecos || startingCare) return;
+  const running = window.aiosTerminal?.runningSessions?.() || [];
+  if (running.filter(s => s.mode === 'recos').length >= RECOS_MAX) return;
+  const agent = (snapshot?.agents || []).find(a => a.pilotRecos && !a.background && activeTool(a)?.id === 'claude' && !running.some(s => samePath(s.directory, a.path)));
+  if (!agent) return;
+  const { pilot, pilotPath } = agent.pilotRecos;
+  startingRecos = true;
+  try {
+    const result = await window.aios.startPilotRecos(agent.path);
+    if (!result.ok) throw Error(result.error);
+    await window.aiosTerminal.open(result.session, { background: true });
+    pilotMessages.set(pilotPath, { error: false, text: `${pilot} a accepté les recommandations d’entretien de ${agent.name}. Rien à faire de ton côté.` });
+  } catch (e) { pilotMessages.set(pilotPath, { error: true, text: `${agent.name} : ${e.message}` }); }
+  finally { agent.pilotRecos = null; startingRecos = false; if (companionSettings.open) renderCompanionPilot(); }
+}
+// Sa session se ferme quand l'agent n'a plus rien écrit ni dit depuis dix minutes, sauf si quelqu'un y a tapé.
+async function closeFinishedRecos() {
+  const open = (window.aiosTerminal?.runningSessions?.() || []).filter(s => s.mode === 'recos');
+  for (const id of recosSeen.keys()) if (!open.some(s => s.id === id)) recosSeen.delete(id);
+  for (const s of open) {
+    if (!recosSeen.has(s.id)) recosSeen.set(s.id, Date.now());
+    const agent = snapshot?.agents.find(a => samePath(a.path, s.directory));
+    if (!agent || agent.background || Date.now() - recosSeen.get(s.id) < RECOS_CLOSE_MS) continue;
+    try { if (!(await window.aios.terminalState(s.id)).typed) await window.aios.terminalStop(s.id); } catch { /* déjà fermée */ }
+  }
+}
 async function savePilotRound(pilot, patch) {
   try {
     const result = await window.aios.savePilotRound(pilot.path, patch);
@@ -588,6 +619,11 @@ function pilotRoundControl(pilot) {
   repairInput.addEventListener('change', () => savePilotRound(pilot, { repair: repairInput.checked }));
   repair.append(repairInput, el('span', 'Réparer les cas simples sans attendre mon accord'));
   box.append(care, repair, el('p', 'Seulement pour les membres dont il décide de la maintenance, et une seule fois par problème. Cas simples : un module du gabarit absent, une dernière ligne, un champ mal formé. AIOS garde une copie des fichiers avant. Pour tout le reste, l’agent propose et rien n’est écrit sans ton accord.', 'muted'));
+  const recos = el('label', undefined, 'pilot-toggle'), recosInput = el('input'); recosInput.type = 'checkbox'; recosInput.checked = r.recos === true; recosInput.id = 'pilotRecosEnabled';
+  recosInput.disabled = !window.aios?.savePilotRound;
+  recosInput.addEventListener('change', () => savePilotRound(pilot, { recos: recosInput.checked }));
+  recos.append(recosInput, el('span', 'Accepter à ma place les recommandations d’entretien, et les mener au bout'));
+  box.append(recos, el('p', 'Entretien : ranger, archiver, alléger la mémoire, corriger un renvoi, sortir un point déjà tranché. L’agent applique sans te poser de question, une fois par jour au plus, après une copie de ses fichiers. Les clients, l’argent, les envois, les outils extérieurs, les grades et les permissions restent à toi, tels quels. Avec Claude seulement.', 'muted'));
   if (pilot.memberUpdates?.length) box.append(el('p', `Mises à jour qui attendent une session sur le poste : ${pilot.memberUpdates.map(u => `${u.name} (${u.mission})`).join(', ')}. AIOS les ouvre dans le terminal de chacun.`, 'muted'));
   const now = button('Tournée maintenant', () => startPilotRound(pilot)); now.type = 'button'; now.id = 'pilotRoundNow';
   now.disabled = startingRound || !window.aios?.startPilotRound || !activeTool(pilot);
@@ -1574,6 +1610,7 @@ function itemActions(item) {
     actions.append(recommendation, button(`Source : ${item.file} · point ${item.sourceId || 'non renseigné'} · ligne ${item.line}`, () => source(item.agent, item.file, item.line), 'skills-source recommendation-source'));
     if (item.agreementScope) actions.append(el('p', `Précision complémentaire : ${item.agreementScope}`, 'muted'));
     if (item.unrecordedAcceptance) actions.append(el('p', UNRECORDED_DECISION, 'notice'));
+    if (item.pilotAskedAt) actions.append(el('p', `Déjà vu au nom du pilote le ${new Date(item.pilotAskedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}. S’il reste ici, ce n’est pas de l’entretien : à toi de trancher.`, 'muted'));
     if (item.acceptance) {
       actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
       actions.append(button('Voir l’accord enregistré', () => {
@@ -1776,7 +1813,9 @@ async function load(forceRelease = false) {
     setTimeout(autoMeetings, 3000);
     setTimeout(autoMemberUpdates, 6000);
     setTimeout(autoPilotCare, 9000);
+    setTimeout(autoPilotRecos, 12000);
     setTimeout(closeFinishedCare, 1000);
+    setTimeout(closeFinishedRecos, 1000);
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }
 }
