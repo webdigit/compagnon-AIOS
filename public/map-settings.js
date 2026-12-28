@@ -10,7 +10,7 @@ function renderMap(force = true) {
   if (view !== 'map' || !snapshot) return;
   const host = $('map'); host.hidden = false;
   if (!force && window.aiosMap.typing(host)) return;
-  window.aiosMap.render(host, snapshot, { theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, agentModel: !!window.aios?.saveAgentModel, control: mapControl, openFile: source });
+  window.aiosMap.render(host, snapshot, { theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, agentModel: !!window.aios?.saveAgentModel, createAgent: !!window.aios?.createCompanion, agentNews: mapAgentNews, control: mapControl, openFile: source });
 }
 window.addEventListener('aios-theme-changed', () => renderMap());
 window.addEventListener('aios-terminal-sessions-changed', () => renderMap(false));
@@ -105,6 +105,79 @@ function mapTeamModel({ agents, provider }) {
     b.disabled = mapBusy; list.append(mapTeamRow(a, own || 'automatique', out ? 'exception' : '', b, !!own));
   }
   box.append(list); mapNote(key, box); return box;
+}
+// ---------- Créer un agent : sa fiche, puis sa première session, où il l'inscrit lui-même dans sa mémoire.
+// Le brouillon reste ici : la carte peut se redessiner (relecture, choix d'une IA) sans rien effacer.
+const freshDraft = () => ({ name: '', role: '', mission: '', limits: '', habits: '', root: '', tool: '', model: '', more: false });
+let mapDraft = freshDraft();
+// Le nom affiché garde tout ; celui du dossier perd les signes que Windows refuse.
+const draftFolder = name => name.replace(/[<>:"/\\|?*\u0000-\u001f]/gu, '-').replace(/[. ]+$/, '').trim();
+function mapNewAgent({ root: fixed }) {
+  const box = el('div', undefined, 'map-control map-new'), places = (snapshot.departments || []).filter(d => !d.missing), draft = mapDraft, key = 'newAgent';
+  if (!places.length) { box.append(el('p', 'Choisis d’abord le dossier où ranger tes agents.', 'warning'), mapButton('new-roots', 'Choisir un dossier', () => { window.aiosMap.open(['app', 'roots']); renderMap(); }, 'primary')); return box; }
+  const root = fixed || (places.length === 1 ? places[0].path : places.some(d => d.path === draft.root) ? draft.root : ''), version = snapshot.release?.version;
+  const create = mapButton('new-create', mapBusy ? 'Création…' : 'Créer l’agent', () => createFromDraft(root), 'primary'), ready = () => { create.disabled = mapBusy || !version || !root || !draftFolder(draft.name.trim()) || !draft.role.trim(); };
+  let into = box;
+  const field = (name, text, control, hint) => { const label = el('label', undefined, 'map-field'); label.append(el('span', text), control); if (hint) label.append(el('small', hint, 'muted')); control.dataset.key = `new-${name}`; control.disabled = mapBusy; into.append(label); return control; };
+  const write = (name, text, max, { rows = 0, hint = '', example = '' } = {}) => {
+    const input = el(rows ? 'textarea' : 'input'); if (rows) input.rows = rows; else { input.type = 'text'; input.autocomplete = 'off'; }
+    input.maxLength = max; input.placeholder = mapSay(example); input.value = draft[name]; input.oninput = () => { draft[name] = input.value; ready(); }; return field(name, text, input, hint);
+  };
+  write('name', 'Son nom', 80, { example: 'Camille' });
+  write('role', 'Son rôle', 160, { example: 'Rédiger les publications LinkedIn', hint: 'Une seule compétence pour commencer : fréquente, et facile à corriger.' });
+  write('mission', 'Sa mission, facultatif', 1500, { rows: 3, example: 'Pour qui il travaille, ce qu’il prépare, à quoi ressemble un travail bien fait.' });
+  if (!fixed && places.length > 1) {
+    const select = el('select'); select.setAttribute('data-no-i18n', ''); const first = new Option(mapSay('Choisir'), ''); first.disabled = true; select.append(first, ...places.map(d => new Option(d.name, d.path))); select.value = root;
+    select.onchange = () => { draft.root = select.value; renderMap(); }; field('root', 'Son département', select);
+  }
+  const tools = (snapshot.tools || []).filter(t => t.supported), standard = tools.find(t => t.id === snapshot.preferredTool), provider = draft.tool || standard?.id;
+  const pair = into = el('div', undefined, 'map-pair'); box.append(pair);
+  if (window.aios.saveAgentTool) {
+    const select = el('select'); select.append(new Option(standard ? `Par défaut (${standard.name})` : 'Par défaut', ''));
+    for (const t of tools) { const o = new Option(`${t.name}${t.available ? '' : ' · indisponible'}`, t.id); o.disabled = !t.available; select.append(o); }
+    select.value = draft.tool; select.onchange = () => { draft.tool = select.value; draft.model = ''; modelTyping.delete('new-model'); renderMap(); }; field('tool', 'Son IA', select);
+  }
+  if (window.aios.saveAgentModel && provider) {
+    const label = el('div', undefined, 'map-field'); label.append(el('span', 'Son modèle'), ...modelSelect('new-model', provider, draft.model, mapBusy, async next => { draft.model = next; renderMap(); return true; }, () => renderMap())); pair.append(label);
+  }
+  // Le reste est replié : un nom et un rôle suffisent pour commencer.
+  const more = into = el('details', undefined, 'map-more'), summary = el('summary', 'Ses interdits et sa façon de travailler, facultatif'); summary.dataset.key = 'new-more'; more.open = draft.more; more.ontoggle = () => { draft.more = more.open; }; more.append(summary); box.append(more);
+  write('limits', 'Ce qu’il ne fait jamais', 1000, { rows: 2, example: 'Citer un client sans mon accord.', hint: 'Il a déjà les interdits du socle commun : ne rien envoyer, ne rien engager sans toi.' });
+  write('habits', 'Sa façon de travailler', 1000, { rows: 2, example: 'Il me tutoie, il fait court, il propose deux versions.' });
+  ready();
+  if (!version) box.append(el('p', snapshot.release?.error || 'La version publiée du gabarit n’est pas confirmée. Actualisez, puis réessayez.', 'warning'));
+  box.append(create, el('p', 'AIOS crée son dossier et ouvre sa première session. Ce clic est ton accord pour que l’agent inscrive cette fiche dans sa mémoire. Pour tout le reste, il te demandera.', 'muted'));
+  mapNote(key, box); return box;
+}
+async function createFromDraft(root) {
+  if (mapBusy) return;
+  const draft = mapDraft, name = draft.name.trim(), folder = draftFolder(name), profile = Object.fromEntries(['name', 'role', 'mission', 'limits', 'habits'].map(k => [k, draft[k].trim()]));
+  mapBusy = true; mapMessages.clear(); renderMap();
+  let agent = null; const missed = [];
+  try {
+    const made = mapChecked(await window.aios.createCompanion(root, folder, name === folder ? '' : name));
+    await mapReload(); agent = snapshot.agents.find(a => samePath(a.path, made.path));
+    if (!agent) throw Error('Le compagnon a été créé, mais la relecture ne le trouve pas.');
+    freshCompanions.set(agent.path, { version: made.version, profile }); mapDraft = freshDraft(); modelTyping.delete('new-model');
+    // Un réglage refusé n'arrête pas la création : l'agent existe, le choix se refait sur sa fiche.
+    try { if (draft.tool) agent.tool = mapChecked(await window.aios.saveAgentTool(agent.path, draft.tool)).tool; } catch (e) { missed.push(`IA pas enregistrée : ${e.message}`); }
+    try { if (draft.model && !missed.length) await saveModel([agent], draft.tool || snapshot.preferredTool, draft.model); } catch (e) { missed.push(`Modèle pas enregistré : ${e.message}`); }
+    window.aiosMap.openAgent(agent.path);
+  } catch (e) { mapMessages.set('newAgent', { error: true, text: e.message }); }
+  finally { mapBusy = false; renderMap(); }
+  // Une IA refusée : ne pas ouvrir la session avec une autre que celle demandée.
+  if (agent && freshCompanions.has(agent.path)) {
+    if (!missed.length && !activeTool(agent)) missed.push('Choisissez un CLI disponible dans Réglages.');
+    if (missed.length) launchMessages.set(agent.path, { error: true, text: missed.join(' ') }); else await launchSession(agent, 'create');
+    renderMap();
+  }
+}
+// Sous la fiche d'un agent tout neuf : sa première session, tant qu'elle n'est pas ouverte, et ce qui s'est passé.
+function mapAgentNews(agent) {
+  const waiting = freshCompanions.has(agent.path), message = launchMessages.get(agent.path); if (!waiting && !message) return null;
+  const box = el('div', undefined, 'map-news');
+  if (waiting) { const start = mapButton('new-start', launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Ouvrir sa première session', () => { launchSession(agent, 'create'); renderMap(); }, 'primary'); start.disabled = !!launchingAgent; box.append(start); }
+  mapNote('', box, message); return box;
 }
 // Les blocs repris de la roue ⚙ portent des identifiants : la carte n'en garde pas, ils restent uniques.
 const mapBorrow = box => { const out = el('div', undefined, 'map-control map-borrowed'); if (box) { box.removeAttribute('id'); box.querySelectorAll('[id]').forEach(n => n.removeAttribute('id')); out.append(box); } return out; };
@@ -251,6 +324,7 @@ function mapControl(c) {
       const standard = (snapshot.tools || []).find(t => t.id === snapshot.preferredTool);
       return mapToolSelect(`tool:${agent.path}`, standard ? `Par défaut (${standard.name})` : 'Par défaut', agent.tool, async next => { agent.tool = mapChecked(await window.aios.saveAgentTool(agent.path, next)).tool; return 'Enregistré pour les prochaines ouvertures. Une session déjà ouverte garde son IA.'; });
     }
+    case 'newAgent': return mapNewAgent(c);
     case 'agentModel': return mapAgentModel(c);
     case 'teamModel': return mapTeamModel(c);
     case 'defaultTool': return window.aios?.saveTool ? mapToolSelect('defaultTool', snapshot.preferredTool ? '' : 'Choisir un outil disponible', snapshot.preferredTool, async next => { if (next) snapshot.preferredTool = mapChecked(await window.aios.saveTool(next)).preferredTool; return 'Outil enregistré pour les prochaines ouvertures et mises à jour.'; }) : null;

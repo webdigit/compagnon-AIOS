@@ -189,6 +189,8 @@
         ...teamDelegations(list).map(t => item(`delegation:${t.name}`, t.name, withExceptions(t.value, t.exceptions.length), 'base', t.does || 'Décision que l’agent prend seul, puis annonce.', { own: true, ownDesc: !!t.does, set: true, control: { kind: 'teamDelegation', name: t.name, agents: list, scope: dept?.path || '' }, where: 'capabilities.md, chez chaque agent' }))
       ] };
     };
+    // Un nouvel agent : la même fiche partout, avec le département déjà choisi quand on y est entré.
+    const newAgent = dept => ({ ...item('new', 'Nouvel agent', 'à remplir', 'you', 'Dis qui il est et ce qu’il fait. Il démarre avec le socle commun, au grade de stagiaire : il prépare et propose, tu décides.', { set: true, control: { kind: 'newAgent', root: dept?.path || '' }, where: 'Un nouveau dossier, avec sa mémoire' }) });
     const baseCount = (list, i) => list.filter(a => parsePrinciples(a.texts?.['principles.md']).some(p => baseIndex(p.title) === i)).length;
     const commonFor = list => ({ id: 'common', kind: 'theme', title: 'Socle commun', icon: '=', desc: 'Ce que tous les agents partagent, livré avec compagnon.', items: [
       item('template', 'Le modèle compagnon', snapshot.release?.version ? `version ${snapshot.release.version}` : 'version à vérifier', 'base', 'Le mode d’emploi commun : la mémoire, les interdits de départ, la façon d’apprendre. Chaque agent en suit une version, qui se met à jour chez lui.', { where: 'github.com/webdigit/compagnon' }),
@@ -214,6 +216,7 @@
     ] }] });
     const top = (id, dept) => {
       const list = dept ? dept.members : agents;
+      if (id === 'new') return api.createAgent && !dept?.missing ? newAgent(dept) : null;
       if (id === 'common') return commonFor(list);
       if (id === 'team') return teamFor(list, dept);
       if (!dept && id === 'app') return app;
@@ -241,6 +244,7 @@
     const leaves = () => {
       const out = [], walk = (n, path, where) => { for (const x of n.items || []) { const p = [...path, x.id]; if (x.twin) continue; if (x.kind === 'item') out.push({ item: x, path: p, where }); else walk(x, p, [...where, { t: x.title }]); } };
       walk(app, ['app'], [{ t: app.title }]); walk(common, ['common'], [{ t: common.title }]); const shared = teamFor(agents); walk(shared, ['team'], [{ t: shared.title }]);
+      if (api.createAgent) out.push({ item: newAgent(null), path: ['new'], where: [{ t: departments.length ? 'Mon entreprise' : 'Mon équipe' }] });
       for (const d of departments) walk(deptNode(d), [d.id], [{ t: d.name, own: true }]);
       for (const a of agents) walk({ items: [...relationItems(a), ...themesOf(a)] }, pathOf(a), [...(deptOf(a) ? [{ t: deptOf(a).name, own: true }] : []), { t: a.name, own: true }]);
       return out;
@@ -280,9 +284,11 @@
     const foot = mk('div', 'map-foot');
     if (chain.length > 1) { const up = mk('button', 'map-up'); up.type = 'button'; up.dataset.key = 'up'; up.append(mk('span', '', '← Remonter à'), mk('span', '', chain[chain.length - 2].title, chain[chain.length - 2].own)); up.onclick = () => go(chain[chain.length - 2].path); foot.append(up);
       if (here.kind === 'dept') { const b = mk('button', 'map-up', 'Réglages du département'); b.type = 'button'; b.dataset.key = 'config'; b.onclick = () => go([here.id, 'config']); foot.append(b); if (here.dept.members.length && !here.dept.lead) foot.append(mk('span', 'muted', 'Sans responsable : ces agents te rendent compte directement.')); } }
-    else { const b = mk('button', 'map-up', 'Réglages de l’application'); b.type = 'button'; b.dataset.key = 'app'; b.onclick = () => go(['app']); foot.append(mk('span', 'muted', 'AIOS lui-même :'), b); }
+    else { const b = mk('button', 'map-up', 'Réglages de l’application'); b.type = 'button'; b.dataset.key = 'app'; b.onclick = () => go(['app']); foot.append(mk('span', 'muted', 'AIOS lui-même :'), b);
+      if (api.createAgent && model.departments.length) { const add = mk('button', 'map-up', '+ Nouvel agent'); add.type = 'button'; add.dataset.key = 'new'; add.onclick = () => go(['new']); foot.append(add); } }
+    const news = here.kind === 'agent' && api.agentNews?.(here.agent); if (news) foot.append(news);
     host.replaceChildren(bar, scroll, foot);
-    if (focusKey) { const f = [...host.querySelectorAll('[data-key]')].find(n => n.dataset.key === focusKey), target = f && (f.matches('input,select,button,textarea,[tabindex]') ? f : f.querySelector('input,select,button')); target?.focus({ preventScroll: true }); if (caret !== null && caret !== undefined && target?.type === 'search') target.setSelectionRange(caret, caret); }
+    if (focusKey) { const f = [...host.querySelectorAll('[data-key]')].find(n => n.dataset.key === focusKey), target = f && (f.matches('input,select,button,textarea,[tabindex]') ? f : f.querySelector('input,select,button')); target?.focus({ preventScroll: true }); if (caret !== null && caret !== undefined && ['search', 'text', 'textarea'].includes(target?.type)) target.setSelectionRange(caret, caret); }
   }
 
   function searchBox(model, api, go) {
@@ -325,13 +331,13 @@
   function drawCompany(draw, model, chain, go) {
     drawTree(draw, model, go, { base: [], head: ['Les départements', 'un dossier, une équipe'], agents: model.agents, nodes: model.departments.map(d => ({ id: d.id, t: d.name, s: model.deptState(d), icon: '▣', c: 'dept', tools: [...new Set(d.members.map(model.toolOf))], go: () => go([d.id]), cls: d.members.length ? 'is-agent' : 'is-agent is-void' })) });
   }
-  function drawTeam(draw, model, chain, go) {
+  function drawTeam(draw, model, chain, go, api) {
     const dept = chain[1]?.dept, list = dept ? dept.members : model.agents, rows = model.rowsOf(list), leads = new Set(rows.map(r => r.pilot).filter(Boolean));
     const line = ({ agent: a, pilot }) => {
       const far = !pilot && model.pilotOf.get(a);
       return leads.has(a) ? [dept?.lead === a ? 'responsable du département' : 'pilote de l’équipe'] : far ? [`piloté par ${far.name}`] : [skill(a), true];
     };
-    drawTree(draw, model, go, { base: dept ? [dept.id] : [], head: ['Les agents', 'travaillent pour toi'], agents: list,
+    drawTree(draw, model, go, { base: dept ? [dept.id] : [], head: ['Les agents', 'travaillent pour toi'], agents: list, add: api.createAgent && !dept?.missing && (() => go([...dept ? [dept.id] : [], 'new'])),
       empty: dept ? dept.missing ? 'Dossier introuvable pour le moment : disque débranché, dossier déplacé ou renommé.' : 'Aucun compagnon dans ce dossier pour le moment.' : 'Aucun compagnon trouvé. Choisis les dossiers à parcourir dans les réglages de l’application.',
       nodes: rows.map(r => { const [s, ownS] = line(r); return { id: model.agentId(r.agent), agent: r.agent, up: r.pilot && model.agentId(r.pilot), depth: r.depth, t: r.agent.name, s, ownS, icon: initials(r.agent.name), c: toolColor(model.toolOf(r.agent)), tools: [model.toolOf(r.agent)], go: () => go(model.pathOf(r.agent)), cls: 'is-agent' }; }) });
   }
@@ -340,7 +346,8 @@
     draw.head(0, side, 'Les IA', 'font réfléchir'); draw.head(midX, midW, ...view.head); draw.head(rightX, side, 'Règles et procédures', 'guident chaque agent');
     draw.label((side + midX) / 2, 26, 'font tourner →'); draw.label((midX + midW + rightX) / 2, 26, '← guident');
     if (!nodes.length) { const p = mk('p', 'map-empty', view.empty); draw.stage.append(p); Object.assign(p.style, { top: `${y0}px`, left: `${midX}px`, width: `${midW}px` }); }
-    const H = Math.max(560, y0 + nodes.length * step + 10), you = draw.node(midX + midW / 2 - 105, 58, 210, 48, { t: 'Toi', s: 'tes réglages pour tous', icon: '●', c: 'you', key: 'team', go: nodes.length ? () => go([...base, 'team']) : null }), placed = new Map();
+    if (view.add) draw.node(midX, nodes.length ? y0 + nodes.length * step : y0 + 62, midW, rowH, { t: 'Nouvel agent', s: 'son nom, son rôle, son IA', icon: '+', c: 'you', key: 'new', cls: 'is-new', go: view.add });
+    const H = Math.max(560, y0 + (nodes.length + (view.add ? 1 : 0)) * step + 10), you = draw.node(midX + midW / 2 - 105, 58, 210, 48, { t: 'Toi', s: 'tes réglages pour tous', icon: '●', c: 'you', key: 'team', go: nodes.length ? () => go([...base, 'team']) : null }), placed = new Map();
     nodes.forEach((o, i) => { const x = midX + Math.min(o.depth || 0, 3) * 26, n = draw.node(x, y0 + i * step, midX + midW - x, rowH, { ...o, own: true, key: o.id }); n.dataset.who = o.id; placed.set(o.id, n); });
     // Le tronc : toi, puis chaque responsable, puis ses membres.
     const roots = nodes.filter(o => !o.up).map(o => placed.get(o.id));
@@ -415,7 +422,7 @@
   }
   function drawItem(draw, model, chain, go, api) {
     const { W, side, rightX } = draw, x = chain[chain.length - 1], node = chain.find(n => n.agent), agent = node?.agent || null, dept = chain[1].dept || null, cy = 236, cardW = Math.round(Math.min(480, W - side * 2 - 110)), cardX = Math.round((W - cardW) / 2);
-    draw.head(0, side, 'D’où ça vient'); draw.head(cardX, cardW, x.set ? 'Le réglage' : 'À lire seulement'); draw.head(rightX, side, 'Où ça agit');
+    draw.head(0, side, 'D’où ça vient'); draw.head(cardX, cardW, x.id === 'new' ? 'Sa fiche' : x.set ? 'Le réglage' : 'À lire seulement'); draw.head(rightX, side, 'Où ça agit');
     const s = sourceNode(draw, x.src, agent, 0, cy - 31, side, go, model); draw.link(side, s.my, cardX, cy, x.src);
     const who = agent ? draw.node(rightX, cy - 124, side, 58, { t: agent.name, own: true, s: 'cet agent', icon: initials(agent.name), c: toolColor(model.toolOf(agent)), key: 'who', go: () => go(node.path) }) : dept ? draw.node(rightX, cy - 124, side, 58, { t: dept.name, own: true, s: plural(dept.members.length, 'agent', 'agents'), icon: '▣', c: 'dept', key: 'who', go: () => go([dept.id]) }) : draw.node(rightX, cy - 124, side, 58, { t: 'Toute l’équipe', s: plural(model.agents.length, 'agent', 'agents'), icon: '∴', c: 'own', key: 'who', go: () => go([]) });
     draw.link(cardX + cardW, cy, rightX, who.my, 'own'); draw.link(cardX + cardW, cy, rightX, cy + 26, 'plain');
@@ -430,10 +437,10 @@
     } else box.append(mk('strong', '', x.where || CONFIG));
     draw.stage.append(card, box); draw.height = 520;
     // La fiche prend la hauteur de son contenu : le dessin suit.
-    const fit = () => { const h = Math.max(520, card.offsetTop + card.offsetHeight + 20, box.offsetTop + box.offsetHeight + 20); draw.stage.style.height = `${h}px`; draw.stage.querySelector('svg').setAttribute('height', h); }; requestAnimationFrame(fit);
+    const fit = () => { const h = Math.max(520, card.offsetTop + card.offsetHeight + 20, box.offsetTop + box.offsetHeight + 20); draw.stage.style.height = `${h}px`; draw.stage.querySelector('svg').setAttribute('height', h); }; requestAnimationFrame(fit); card.addEventListener('toggle', fit, true);
   }
 
   // Relecture des dossiers : ne pas effacer une valeur en cours de saisie dans la fiche ouverte.
-  const typing = host => [...host.querySelectorAll('.map-card input')].some(i => ['text', 'number'].includes(i.type) && i.value !== i.defaultValue);
+  const typing = host => [...host.querySelectorAll('.map-card input,.map-card textarea')].some(i => ['text', 'number', 'textarea'].includes(i.type) && i.value !== i.defaultValue);
   window.aiosMap = Object.freeze({ typing, render, buildModel, search, parseRules, parsePrinciples, parseProcedures, teamAccord, teamDelegations, teamModels, open: path => { state.path = path; state.query = ''; }, openAgent: path => { state.path = [`agent:${path}`]; state.query = ''; } });
 })();

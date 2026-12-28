@@ -238,7 +238,7 @@ export async function createBackend({ copyText }) {
       knownAgents.delete(path.resolve(agent.path).toLowerCase()); pending = null; return done;
     }),
     openClaude: directory => openClaude(directory),
-    startNewCompanion: (directory, version) => openClaude(directory, 'create', version),
+    startNewCompanion: (directory, creation) => openClaude(directory, 'create', creation),
     updateCompanion: directory => openClaude(directory, 'update'),
     changeDelegation: (directory, change) => openClaude(directory, 'delegation', change),
     openTeamChannel: (directory, members) => openClaude(directory, 'team-channel', { members }),

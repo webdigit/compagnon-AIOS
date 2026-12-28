@@ -1,6 +1,7 @@
 // Essai de la Carte dans Chromium, avec des compagnons fictifs : une équipe, puis deux départements.
 // node app-claude/checks/carte.mjs [dossier-de-captures]
 import { mkdtemp, mkdir, writeFile, chmod, readFile, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -24,7 +25,13 @@ await companion(studio, 'Hector', 'Coordination', { rules: ['Relancer après deu
 await companion(client, 'Zoé', 'Devis', { rules: ['Arrondir à la dizaine'] }); await companion(client, 'Yann', 'Planning');
 // Un shell qui ne lit pas les profils du poste : ils remettraient le vrai Claude devant le faux.
 await writeFile(path.join(bin, 'sh'), '#!/bin/sh\ncase "$1" in -l|-i) shift;; -lc) shift; set -- -c "$@";; esac\nexec /bin/sh "$@"\n'); await chmod(path.join(bin, 'sh'), 0o755);
-Object.assign(process.env, { PATH: `${bin}:${process.env.PATH}`, AIOS_TEST_HOME: home, SHELL: path.join(bin, 'sh') });
+// Un gabarit publié, réduit à ce que la création contrôle, servi par un faux curl (AIOS_TEST_CURL, emulate.mjs).
+const seed = path.join(home, 'compagnon-0.55.0'); await mkdir(path.join(seed, 'template'), { recursive: true }); await mkdir(path.join(seed, 'entrees'));
+for (const f of ['VERSION.md', 'NOYAU-instructions-projet.md', 'equipe.md', 'principles.md', 'capabilities.md', 'learned-rules.md', 'operational-state.md', 'mistakes.md', 'objectives.md']) await writeFile(path.join(seed, 'template', f), `# ${f}\n\n[fin de ${f}]\n`);
+for (const f of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) await writeFile(path.join(seed, 'entrees', f), '# entrée\n');
+execFileSync('tar', ['-czf', path.join(home, 'gabarit.tgz'), '-C', home, 'compagnon-0.55.0']);
+await writeFile(path.join(bin, 'curl'), `#!/bin/sh\nout=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; http*) url="$1";; esac; shift; done\ncase "$url" in\n*codeload*) cp "${home}/gabarit.tgz" "$out"; printf 200;;\n*compagnon/tags*) printf '[{"name":"v0.55.0"}]\\n__AIOS_HTTP_STATUS__200';;\n*) printf '[]\\n__AIOS_HTTP_STATUS__200';;\nesac\n`); await chmod(path.join(bin, 'curl'), 0o755);
+Object.assign(process.env, { AIOS_TEST_CURL: path.join(bin, 'curl'), PATH: `${bin}:${process.env.PATH}`, AIOS_TEST_HOME: home, SHELL: path.join(bin, 'sh') });
 
 const { page, browser, server, errors } = await import('./emulate.mjs');
 const shots = process.argv[2]; if (shots) await mkdir(shots, { recursive: true });
@@ -111,6 +118,22 @@ await step('département : ses agents seulement, son nom se change', async () =>
   await page.locator('[data-key="config"]').click(); await shot('9-reglages-departement'); await node('Nom affiché').click(); await page.fill('.map-card input', 'Dupont SA'); await page.locator('.map-card button.primary').click(); await page.waitForFunction(() => document.querySelector('.map-crumbs')?.textContent.includes('Dupont SA')); need(Object.values((await saved()).departmentNames).includes('Dupont SA'), 'non enregistré');
   await page.locator('.map-crumbs button', { hasText: 'Dupont SA' }).click(); await node('Zoé').click(); await node('Règles').click(); need((await body()).includes('Arrondir'), 'plongée');
 });
+await step('nouvel agent : sa fiche dans un département vide, puis sa première session avec tout dedans', async () => {
+  const empty = path.join(home, 'Marketing'), text = () => page.textContent('.map-card'), key = k => page.locator(`[data-key="new-${k}"]`); await mkdir(empty); await roots([studio, client, empty]); await top(); await node('Marketing').click(); await shot('21-departement-vide');
+  await page.locator('[data-key="new"]').click(); need(await here() === 'Nouvel agent', await here()); need(await key('create').isDisabled(), 'création possible sans nom ni rôle'); need(await key('root').count() === 0, 'département redemandé'); await shot('22-fiche-vide');
+  await key('name').fill('Léa : posts'); await key('role').fill('Rédiger les publications LinkedIn'); await key('mission').fill('Deux publications par semaine pour l’agence.\nUn bon texte se lit en une minute.'); await key('more').click(); await key('limits').fill('Citer un client sans mon accord.'); await key('habits').fill('Il me tutoie et propose deux versions.');
+  await reload(); need(await key('name').inputValue() === 'Léa : posts', 'fiche perdue à la relecture'); await key('tool').selectOption('codex'); await page.waitForSelector('[data-key="new-model-select"]:not([disabled])'); await key('model-select').selectOption('gpt-b'); need((await key('mission').inputValue()).includes('une minute'), 'fiche perdue au choix de l’IA'); await shot('23-fiche-remplie');
+  await key('create').click(); await page.waitForFunction(() => document.querySelector('.map-crumb.is-here')?.textContent === 'Léa : posts' && window.aiosTerminal.runningSessions().length === 1); await page.waitForFunction(() => document.querySelector('.map-news')?.textContent.includes('Session disponible')); await shot('24-agent-cree');
+  const dir = path.join(empty, 'Léa - posts'), [s] = await page.evaluate(() => window.aiosTerminal.runningSessions()), out = (await page.evaluate(id => window.aios.terminalState(id), s.id)).output;
+  need(/^Codex : gpt-b$/m.test(await readFile(path.join(dir, 'ai-memory', 'modele.md'), 'utf8')), 'modèle non écrit'); need(await readFile(path.join(dir, 'ai-memory', 'principles.md'), 'utf8') === '# principles.md\n\n[fin de principles.md]\n', 'AIOS a écrit la fiche lui-même');
+  for (const w of ['FAUX-codex', '--model gpt-b', 'Nom de l’agent : Léa : posts', 'Rédiger les publications LinkedIn', 'se lit en une minute', 'Citer un client', 'deux versions', '0.55.0']) need(out.includes(w), `${w} absent de la demande`);
+  await stopAll(); await page.locator('.map-crumbs button', { hasText: 'Marketing' }).click(); need(await page.locator('.map-node.is-agent').count() === 1, 'agent absent du département');
+  await page.locator('[data-key="new"]').click(); need(await key('name').inputValue() === '', 'ancienne fiche gardée'); await key('name').fill('Léa - posts'); await key('role').fill('Doublon'); await key('create').click(); await page.waitForFunction(() => document.querySelector('.map-card .warning')?.textContent.includes('déjà ce nom')); need(await key('role').inputValue() === 'Doublon', 'fiche perdue après une erreur'); await key('name').fill(''); await key('role').fill('');
+});
+await step('nouvel agent depuis l’entreprise : le département se choisit', async () => {
+  await top(); await page.locator('.map-foot [data-key="new"]').click(); await page.locator('[data-key="new-name"]').fill('Noé'); await page.locator('[data-key="new-role"]').fill('Veille'); need(await page.locator('[data-key="new-create"]').isDisabled(), 'créé sans département');
+  await page.locator('[data-key="new-root"]').selectOption({ label: 'Marketing' }); need(await page.locator('[data-key="new-create"]').isEnabled(), 'bloqué'); await page.locator('[data-key="new-name"]').fill(''); await page.locator('[data-key="new-role"]').fill(''); await roots([studio, client]); await top();
+});
 await step('règles par département, puis chez chaque agent', async () => { await top(); await node('Règles').click(); await node('Dupont SA').click(); need((await body()).includes('Yann'), 'agents absents'); need(!(await body()).includes('Hector'), 'autre département mêlé'); });
 await step('dossier retiré du disque : signalé, et la carte tient', async () => { const lost = path.join(home, 'Clé USB'); await mkdir(lost); await roots([studio, client, lost]); await rm(lost, { recursive: true }); await reload(); await top(); need((await body()).includes('dossier introuvable'), 'non signalé'); await node('Clé USB').click(); need((await body()).includes('Dossier introuvable pour le moment'), 'vide'); await roots([studio, client]); need(await here() === 'Mon entreprise', 'retour'); });
 await step('clavier : entrer et remonter sans souris', async () => { await top(); await page.locator('.map-node.is-agent').first().focus(); need(await page.locator('.map-stage.is-tracing').count(), 'liens au clavier'); await page.keyboard.press('Enter'); need(await page.locator('.map-crumb').count() === 2, 'entrée'); });
@@ -122,7 +145,7 @@ await step('en anglais : aucun texte de la carte ne reste en français', async (
     const same = /^(Claude|Codex|Gemini|Claude Code|Codex CLI|Autonomy|junior|English|Français|FR|EN|[\d\s.:%+·›←→–—✎●◈◎↺=§≡▸✓▤◷⌘▣∴?/-]+)$/, french = new Set(), seen = new Set();
     const words = / (de|du|des|le|la|les|un|une|et|est|pour|dans|qui|que|ton|tes|son|ses|chez|par|au|aux|sur|pas|ce|cette|aucun|aucune) |[éèêàçùœ’«»]/i;
     const read = () => { const w = document.createTreeWalker(document.querySelector('#map'), NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.nodeValue.trim(); if (t && !same.test(t) && !n.parentElement.closest('[data-no-i18n],.path,option') && words.test(` ${t.replace(/\d+ sur \d+/, '')} `)) french.add(t); } };
-    const model = window.aiosMap.buildModel(snapshot, { agentTool: true, agentModel: true }), paths = [[], ['app'], ['common'], ['team'], ...model.tools.map(t => [`tool:${t.id}`]), ...['rules', 'procs', 'autonomy', 'skills', 'memory'].map(t => [`all:${t}`]), ...model.departments.flatMap(d => [[d.id], [d.id, 'config'], [d.id, 'common'], [d.id, 'team'], [d.id, 'all:rules']]), ...model.leaves().map(l => l.path)];
+    const model = window.aiosMap.buildModel(snapshot, { agentTool: true, agentModel: true, createAgent: true }), paths = [[], ['app'], ['common'], ['team'], ...model.tools.map(t => [`tool:${t.id}`]), ...['rules', 'procs', 'autonomy', 'skills', 'memory'].map(t => [`all:${t}`]), ...model.departments.flatMap(d => [[d.id], [d.id, 'config'], [d.id, 'common'], [d.id, 'team'], [d.id, 'all:rules']]), ...model.leaves().map(l => l.path)];
     for (const l of model.leaves()) paths.push(l.path.slice(0, -1), l.path.slice(0, -2));
     for (const p of paths) { const k = p.join('|'); if (seen.has(k)) continue; seen.add(k); window.aiosMap.open(p); renderMap(); await new Promise(r => setTimeout(r)); read(); }
     window.aiosMap.open([]); renderMap(); return { french: [...french], pages: seen.size };

@@ -175,7 +175,7 @@ async function submitCompanionCreate() {
     window.aiosTerminal?.setDecisions?.(snapshot.agents);
     const agent = snapshot.agents.find(item => item.path.replace(/\\/g, '/').toLowerCase() === result.path.replace(/\\/g, '/').toLowerCase());
     if (!agent) throw Error('Le compagnon a été créé, mais la relecture ne le trouve pas.');
-    freshCompanions.set(agent.path, result.version);
+    freshCompanions.set(agent.path, { version: result.version });
     launchMessages.set(agent.path, { error: false, text: `Compagnon ${result.version} créé. Commencer avec le CLI ouvre la première session : rien n’est écrit avant votre accord.` });
     go('desktop', agent.path);
   } catch (e) { companionCreateFeedback.textContent = e.message; }
@@ -864,6 +864,18 @@ function renderSkills(agent) {
   }
   agentSkills.append(button('Consulter capabilities.md ↗', () => source(agent, 'capabilities.md'), 'skills-source'));
 }
+async function launchSession(agent, mode) {
+  const tool = activeTool(agent);
+  if (!tool) { if (agent.tool) companionCog.click(); else go('settings'); return; }
+  if (launchingAgent) return;
+  launchingAgent = agent.path; if (mode !== 'create') launchMessages.delete(agent.path); renderAgentActions(agent);
+  try {
+    const result = mode === 'create' ? await window.aios.startNewCompanion(agent.path, freshCompanions.get(agent.path)) : await window.aios.openClaude(agent.path);
+    if (result.ok) { await window.aiosTerminal.open(result.session); if (mode === 'create') freshCompanions.delete(agent.path); }
+    launchMessages.set(agent.path, { error: !result.ok, text: result.ok ? 'Session disponible dans le terminal intégré ci-dessous.' : result.error });
+  } catch { launchMessages.set(agent.path, { error: true, text: 'Impossible d’ouvrir le terminal. Relancez AIOS et réessayez.' }); }
+  finally { launchingAgent = ''; renderAgentActions(snapshot?.agents.find(a => a.path === selected)); renderMap(false); }
+}
 function renderAgentActions(agent) {
   agentActions.hidden = !agent;
   agentActions.replaceChildren();
@@ -872,23 +884,12 @@ function renderAgentActions(agent) {
     agentActions.append(el('p', 'L’ouverture d’un CLI est disponible dans l’application de bureau mise à jour.', 'muted')); return;
   }
   const tool = activeTool(agent);
-  const launchSession = async mode => {
-    if (!tool) { if (agent.tool) companionCog.click(); else go('settings'); return; }
-    if (launchingAgent) return;
-    launchingAgent = agent.path; if (mode !== 'create') launchMessages.delete(agent.path); renderAgentActions(agent);
-    try {
-      const result = mode === 'create' ? await window.aios.startNewCompanion(agent.path, freshCompanions.get(agent.path)) : await window.aios.openClaude(agent.path);
-      if (result.ok) { await window.aiosTerminal.open(result.session); if (mode === 'create') freshCompanions.delete(agent.path); }
-      launchMessages.set(agent.path, { error: !result.ok, text: result.ok ? 'Session disponible dans le terminal intégré ci-dessous.' : result.error });
-    } catch { launchMessages.set(agent.path, { error: true, text: 'Impossible d’ouvrir le terminal. Relancez AIOS et réessayez.' }); }
-    finally { launchingAgent = ''; renderAgentActions(snapshot?.agents.find(a => a.path === selected)); }
-  };
   if (freshCompanions.has(agent.path) && window.aios?.startNewCompanion) {
-    const start = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Commencer avec le CLI', () => launchSession('create'), 'launch-claude');
+    const start = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Commencer avec le CLI', () => launchSession(agent, 'create'), 'launch-claude');
     start.id = 'startNewCompanion'; start.disabled = !!launchingAgent;
     agentActions.append(start);
   }
-  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : tool ? `Ouvrir avec ${tool.name} ↗` : agent.tool ? 'Changer l’IA de ce compagnon' : 'Choisir un CLI dans Réglages', () => launchSession('session'), 'launch-claude');
+  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : tool ? `Ouvrir avec ${tool.name} ↗` : agent.tool ? 'Changer l’IA de ce compagnon' : 'Choisir un CLI dans Réglages', () => launchSession(agent, 'session'), 'launch-claude');
   launch.disabled = !!launchingAgent;
   agentActions.append(launch, el('p', 'Lance le CLI choisi dans le terminal intégré de ce dossier. Il conserve ses propres permissions ; AIOS n’écrit pas directement dans l’agent.', 'muted'));
   const message = launchMessages.get(agent.path);

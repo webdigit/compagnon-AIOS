@@ -68,3 +68,10 @@ test('modèle : par agent selon son IA, règle de l’équipe à la majorité, e
   assert.deepEqual(plain(items(['team']).filter(i => i.id.startsWith('model:')).map(i => [i.title, i.value])), [['Modèle avec Claude', 'opus · 1 exception'], ['Modèle avec Codex', 'automatique']]);
   assert.equal(map.buildModel(snapshot, { agentTool: true }).resolve(model.pathOf(a)).at(-1).items.some(i => i.id === 'model'), false);
 });
+test('nouvel agent : proposé dans l’équipe et dans chaque département lisible, seulement si la création est possible', () => {
+  const a = agent('Alice', '/A'), b = agent('Bob', '/B'), snap = shot([a, b], [department('/A', 1), department('/B', 1), department('/C', 0, { missing: true })]);
+  const model = map.buildModel(snap, { createAgent: true }), last = path => { const n = model.resolve(path).at(-1); return [n.title, n.control?.root]; };
+  assert.deepEqual(plain(last(['new'])), ['Nouvel agent', '']); assert.deepEqual(plain(last(['dept:/B', 'new'])), ['Nouvel agent', '/B']);
+  assert.equal(last(['dept:/C', 'new'])[0], 'C'); assert.equal(map.buildModel(snap).resolve(['new']).length, 1);
+  assert.equal(map.search(model, 'nouvel agent').length, 1);
+});

@@ -37,9 +37,10 @@ const handlers = {
   'fs.rename': async (a, b) => { await rename(a, b); }, 'fs.copyFile': async (a, b) => { await copyFile(a, b); }, 'fs.realpath': realpath,
   'os.platform': async () => process.platform, 'os.arch': async () => process.arch,
   'os.info': async () => ({ platform: process.platform, arch: process.arch, release: os.release(), hostname: os.hostname(), homedir: home, tmpdir: os.tmpdir(), username: os.userInfo().username, cpus: 1, totalmem: 1, uptime: 1 }),
-  'cp.exec': (command, o = {}) => new Promise(r => exec(command, { cwd: o.cwd, env: { ...process.env, ...(o.env || {}) }, timeout: o.timeout }, (e, stdout, stderr) => r({ stdout, stderr, code: e ? e.code ?? 1 : 0, signal: null, truncated: false }))),
+  // AIOS_TEST_CURL : un faux curl, pour essayer la création d'un agent sans réseau.
+  'cp.exec': (command, o = {}) => new Promise(r => exec(process.env.AIOS_TEST_CURL ? command.replaceAll('/usr/bin/curl', process.env.AIOS_TEST_CURL) : command, { cwd: o.cwd, env: { ...process.env, ...(o.env || {}) }, timeout: o.timeout }, (e, stdout, stderr) => r({ stdout, stderr, code: e ? e.code ?? 1 : 0, signal: null, truncated: false }))),
   'cp.spawn': async (id, command, args, o = {}) => {
-    const child = spawn(command, args, { cwd: o.cwd, env: o.env || process.env });
+    const child = spawn(command === '/usr/bin/curl' && process.env.AIOS_TEST_CURL || command, args, { cwd: o.cwd, env: o.env || process.env });
     const emit = (type, ...a) => page.evaluate(([id, type, a]) => window.__child(id, type, a), [id, type, a]).catch(() => {});
     child.stdin.on('error', () => {}); // un CLI déjà fermé ne doit pas arrêter l'essai
     child.stdout.on('data', d => emit('stdout', d.toString())); child.stderr.on('data', d => emit('stderr', d.toString()));
