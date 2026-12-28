@@ -200,7 +200,7 @@ async function saveCompanionName(value) {
     if (!result.ok) throw Error(result.error);
     const agent = snapshot.agents.find(a => a.path === directory); if (agent) { agent.name = result.name; agent.folderName = result.folderName; }
     window.aiosTerminal?.renameAgent?.(directory, result.name);
-    companionSettings.close(); render(); await load();
+    companionSettings.close(); render(); await reload();
   } catch (e) { companionFeedback.textContent = e.message; }
   finally { renamingCompanion = false; companionCog.disabled = false; for (const b of [companionSave, companionReset, companionCancel]) b.disabled = false; if (companionSettings.open) renderCompanionUpdate(); }
 }
@@ -235,7 +235,7 @@ function renderCompanionDelete() {
     if (!result.ok) { renderCompanionDelete(); const note = companionDelete.querySelector('[role="status"]'); if (note) { note.textContent = result.error; note.className = 'warning'; } return; }
     companionSettings.close(); if (selected === agent.path) selected = '';
     departed.set(pathKey(agent.path), { key: agent.path, name: agent.name, at: Date.now() }); snapshot = withoutDeparted(snapshot);
-    go('office'); await load(); $('status').textContent = `${result.folder} est dans la corbeille de l’ordinateur.`;
+    go('office'); await reload(); $('status').textContent = `${result.folder} est dans la corbeille de l’ordinateur.`;
   }, 'danger delete-confirm');
   confirm.disabled = true;
   const check = () => { confirm.disabled = folderInput.value.trim() !== plan.folder || codeInput.value.trim() !== plan.code; };
@@ -442,7 +442,7 @@ async function settleAgreements(list, confirmed) {
     else for (const a of list) { const result = await window.aios.setPilotMaintenance(a.pilotPath, [a.memberPath], 'withdrawn', a.kind); if (!result.ok) throw Error(`${a.member} : ${result.error}`); }
     agreementsMessage = { error: false, text: confirmed ? 'Accords confirmés sur cet ordinateur.' : 'Accords retirés. Chaque agent le lira à sa prochaine session.' };
   } catch (e) { agreementsMessage = { error: true, text: e.message }; }
-  finally { settlingAgreements = false; await load(); render(); if (agreementsMessage && !agreementsMessage.error) setTimeout(() => { agreementsMessage = null; renderUnrecorded(); }, 8000); }
+  finally { settlingAgreements = false; await reload(); render(); if (agreementsMessage && !agreementsMessage.error) setTimeout(() => { agreementsMessage = null; renderUnrecorded(); }, 8000); }
 }
 let roundsChecked = false, startingRound = false;
 const ROUND_CHOICES = [[6, 'toutes les 6 h'], [12, 'toutes les 12 h'], [24, '1 fois par jour'], [48, 'tous les 2 jours'], [72, 'tous les 3 jours'], [168, '1 fois par semaine']];
@@ -618,7 +618,7 @@ async function setPilot(pilot, members, status, rerender, kind = 'maintenance', 
     if (!result.ok) throw Error(result.error);
     const who = members.length === 1 ? members[0].name : `${members.length} compagnons`, accord = PILOT_ACCORDS[kind];
     pilotMessages.set(key, { error: false, text: status === 'granted' ? accord.granted(pilot.name, who) : accord.withdrawn(who) });
-    await load();
+    await reload();
   } catch (e) { pilotMessages.set(key, { error: true, text: e.message }); }
   finally { settingPilot = false; rerender(); }
 }
@@ -771,7 +771,7 @@ async function reviewRecommendation(item) {
           decisionTransmissionMessages.set(d.decisionKey, delivery.status === 'prepared' ? 'Message préparé dans le terminal — non envoyé.' : 'CLI ouvert avec le message d’accord au démarrage — prise en compte non confirmée.');
           modal.close();
         }
-        await load(); render();
+        await reload(); render();
       } catch (e) { feedback.textContent = e.message; }
       finally { $('decisionCancel').disabled = false; transmit.disabled = !canTransmit; transmit.textContent = d.existing ? 'Transmettre l’accord au terminal' : 'Accepter et transmettre au terminal'; }
     };
@@ -1030,7 +1030,7 @@ function renderSettings() {
         if (!result.ok) throw Error(result.error);
         draftRoots = null; selected = '';
         while (busy) await new Promise(resolve => setTimeout(resolve, 50));
-        await load();
+        await reload();
         settingsError = false; settingsMessage = 'Répertoires enregistrés. Le périmètre de lecture a été mis à jour.';
       } catch (e) { settingsError = true; settingsMessage = e.message || 'Enregistrement impossible. Vos choix restent à l’écran.'; }
       finally { settingsBusy = false; rerender(); }
@@ -1172,7 +1172,7 @@ function renderDoctorCare(parent, agent) {
     const close = button('Annuler', () => modal.close()); let saving = false;
     const save = button('Enregistrer ma déclaration', async () => {
       if (saving) return; saving = true; save.disabled = close.disabled = true;
-      try { const result = await window.aios.recordDoctorAgreement(agent.path, text.value); if (!result.ok) throw Error(result.error); modal.close(); await load(); }
+      try { const result = await window.aios.recordDoctorAgreement(agent.path, text.value); if (!result.ok) throw Error(result.error); modal.close(); await reload(); }
       catch (e) { feedback.textContent = e.message; }
       finally { saving = false; save.disabled = close.disabled = false; }
     });
@@ -1442,7 +1442,7 @@ async function acceptAll(agent, items) {
     acceptAllMessages.set(agent.path, { error: false, text: `${saved} accord${saved > 1 ? 's' : ''} enregistré${saved > 1 ? 's' : ''} et transmis au terminal en un seul message. Prise en compte non confirmée : regarde la réponse de l’agent.` });
   } catch (e) {
     acceptAllMessages.set(agent.path, { error: true, text: saved ? `${saved} accord${saved > 1 ? 's' : ''} enregistré${saved > 1 ? 's' : ''}. ${e.message}` : e.message });
-  } finally { acceptingAll = false; await load(); render(); }
+  } finally { acceptingAll = false; await reload(); render(); }
 }
 function renderOfficeSide(side, agents, pilot) {
   side.replaceChildren();
@@ -1701,6 +1701,8 @@ async function load(forceRelease = false) {
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }
 }
+// Après une écriture : une relecture déjà en cours a pu lire l'état d'avant. On attend sa fin, puis on relit.
+async function reload(forceRelease = false) { while (busy) await new Promise(resolve => setTimeout(resolve, 50)); await load(forceRelease); }
 $('refresh').onclick = () => load(true); $('close').onclick = () => $('source').close();
 $('decisionReview').addEventListener('close', () => { decisionReviewId++; });
 $('decisionCancel').onclick = () => $('decisionReview').close();
