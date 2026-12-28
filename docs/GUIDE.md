@@ -77,6 +77,9 @@ applique ce qui est de l'entretien, ferme le point et ne pose aucune question. L
 - **Trace** : une copie des fichiers dans `soins-archives/`, un reçu `recos-pilote-….json` chez le membre, distinct de
   vos accords, et l'historique du Docteur, qui dit aussi quels points ne vous attendent plus.
 
+Si le dossier de l'agent existe sous deux noms (Google Drive sous Windows : espace insécable et espace ordinaire), AIOS
+déclare à Claude les deux, seulement s'ils mènent au même dossier. Cela vaut pour toutes les sessions Claude qu'il ouvre.
+
 Une demande par membre et par jour au plus, et une seule fois par point. La session se ferme après dix minutes de calme.
 
 ## Recommandation dans une erreur

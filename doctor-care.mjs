@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fingerprint } from './decision-format.mjs';
 import { trackCare, CARE_RETRY_MS, CARE_TRIES } from './pilot-care.mjs';
-import { trackRecos, RECOS_RETRY_MS } from './pilot-recos.mjs';
+import { trackRecos, RECOS_RETRY_MS, RECOS_REV } from './pilot-recos.mjs';
 
 const personalFiles = ['ai-memory/noyau-local.md', 'CLAUDE.md', 'AGENTS.md', 'GEMINI.md'];
 async function personalState(directory) {
@@ -114,7 +114,7 @@ export function createDoctorCare(file, fetcher = globalThis.fetch) {
     recosRequested: (directory, pilot, proposal, backup) => transact(data => {
       const care = entry(data, directory), tracked = care.autoRecos || {};
       if (!proposal.keys.length || proposal.keys.some(key => !tracked[key] || tracked[key].askedAt)) throw Error('Ces recommandations ont déjà été demandées.');
-      for (const key of proposal.keys) tracked[key].askedAt = new Date().toISOString();
+      for (const key of proposal.keys) Object.assign(tracked[key], { askedAt: new Date().toISOString(), rev: RECOS_REV });
       append(care, 'pilot-recos', `Recommandations d’entretien acceptées au nom de ${pilot}, copie des fichiers gardée`, { pilot, backup, asked: proposal.items, message: proposal.message, revision: proposal.revision });
     }),
     recosFailed: (directory, keys) => transact(data => {

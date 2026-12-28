@@ -45,7 +45,9 @@ await step('la case s’enregistre', async () => {
   await page.locator('#pilotRecosEnabled').scrollIntoViewIfNeeded(); if (await page.isChecked('#pilotRecosEnabled')) throw Error('cochée d’avance');
   await page.click('#pilotRecosEnabled'); await page.waitForFunction(() => document.querySelector('#pilotRecosEnabled').checked);
   if (shots) { await page.waitForTimeout(1500); await page.locator('#pilotRound').screenshot({ path: path.join(shots, 'reglages.png') }); }
-  const saved = JSON.parse(await readFile(path.join(config, 'config.local.json'), 'utf8')); if (Object.values(saved.pilotRounds)[0].recos !== true) throw Error('réglage non enregistré');
+  const saved = async () => Object.values(JSON.parse(await readFile(path.join(config, 'config.local.json'), 'utf8')).pilotRounds)[0].recos === true;
+  for (let i = 0; i < 10 && !(await saved()); i++) await page.waitForTimeout(300);
+  if (!(await saved())) throw Error('réglage non enregistré');
   await page.keyboard.press('Escape');
 });
 await step('Alice : demande partie avec des droits réduits et un reçu distinct', async () => {

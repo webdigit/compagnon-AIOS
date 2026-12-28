@@ -4,6 +4,7 @@
 // Les réparations simples (plus bas) se font sans attendre, après une copie des fichiers dans le dossier d'AIOS.
 // Garde-fous : un constat doit durer, il n'est demandé qu'une fois, et rien ne part sans l'accord
 // « maintenance par le pilote » donné sur cet ordinateur.
+import { editRules } from './folder-names.mjs';
 import path from 'node:path';
 
 export const CARE_WAIT_MS = 10 * 60000;        // le constat doit tenir 10 min : un fichier en cours d'écriture ou de synchro n'est pas une panne
@@ -69,8 +70,9 @@ export function simpleRepairs(findings) {
 // Claude demande d'ordinaire avant chaque écriture : ici personne n'est devant l'écran. La session reçoit donc le
 // droit d'écrire les seuls fichiers à réparer, relatifs au dossier du compagnon, et de lire les modules de
 // référence. Tout le reste continue de demander. Les autres CLI gardent leurs propres demandes.
-export function careArguments(provider, files, referenceDir = '') {
+export function careArguments(provider, files, referenceDir = '', names = []) {
   if (provider !== 'claude' || !files.length) return [];
   if (files.some(f => !SAFE_FILE.test(f))) throw Error('Fichier à réparer inattendu.');
-  return ['--settings', JSON.stringify({ permissions: { allow: files.map(f => `Edit(ai-memory/${f})`), ...(referenceDir ? { additionalDirectories: [referenceDir] } : {}) } })];
+  const directories = [...names, ...(referenceDir ? [referenceDir] : [])];
+  return ['--settings', JSON.stringify({ permissions: { allow: editRules(files, names), ...(directories.length ? { additionalDirectories: directories } : {}) } })];
 }

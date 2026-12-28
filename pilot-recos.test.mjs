@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, symlink, realpath, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { isPilotReco, trackRecos, recosDue, attachPilotRecos, recosArguments, preparePilotRecos, RECOS_WAIT_MS, RECOS_EVERY_MS, RECOS_KEEP_MS } from './pilot-recos.mjs';
+import { isPilotReco, trackRecos, recosDue, attachPilotRecos, recosArguments, preparePilotRecos, RECOS_WAIT_MS, RECOS_EVERY_MS, RECOS_KEEP_MS, RECOS_REV } from './pilot-recos.mjs';
+import { folderNames, folderArguments } from './folder-names.mjs';
 import { createDoctorCare } from './doctor-care.mjs';
 import { createTransmissions } from './transmissions.mjs';
 import { createAgreementJournal } from './agreement-journal.mjs';
@@ -23,7 +24,7 @@ test('recos du pilote : dix minutes d’attente, une fois par point, une fois pa
   let tracked = trackRecos(undefined, member([reco()]), T).tracked; const key = Object.keys(tracked)[0];
   assert.deepEqual(recosDue({ autoRecos: tracked }, T + RECOS_WAIT_MS - 1), []);
   assert.deepEqual(recosDue({ autoRecos: tracked }, T + RECOS_WAIT_MS), [key]);
-  tracked[key].askedAt = new Date(T).toISOString();
+  Object.assign(tracked[key], { askedAt: new Date(T).toISOString(), rev: RECOS_REV });
   // Reformulée : même point. Un autre point attend le lendemain.
   tracked = trackRecos(tracked, member([reco({ recommendation: 'Autre' }), reco({ sourceId: '26' })]), T + 1000).tracked;
   assert.deepEqual(recosDue({ autoRecos: tracked }, T + RECOS_EVERY_MS - 1), []);
@@ -53,6 +54,28 @@ test('recos du pilote : droits réduits, aucune question possible', () => {
   assert.deepEqual([flag, mode], ['--permission-mode', 'dontAsk']);
   for (const f of ['capabilities.md', 'principles.md', 'noyau/**', 'decisions-operateur-aios/**']) { assert.ok(deny.includes(`Edit(ai-memory/${f})`)); assert.ok(!allow.includes(`Edit(ai-memory/${f})`)); }
   for (const t of ['Bash', 'PowerShell', 'mcp__*', 'WebFetch']) assert.ok(deny.includes(t));
+});
+
+test('recos du pilote : une demande d’avant la correction des chemins repart', () => {
+  const old = { 'operational-state.md|25': { title: 'Volume', seenAt: new Date(T).toISOString(), askedAt: new Date(T + RECOS_WAIT_MS).toISOString() } };
+  assert.deepEqual(recosDue({ autoRecos: trackRecos(old, member([reco()]), T + RECOS_WAIT_MS + 1).tracked }, T + RECOS_WAIT_MS + 1), ['operational-state.md|25']);
+});
+
+test('dossier à deux noms : les deux déclarés s’ils mènent au même endroit, jamais un voisin', async () => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'aios-noms-'))), real = path.join(root, 'Mon\u00a0Drive (x)'), plain = path.join(root, 'Mon Drive (x)');
+  await mkdir(path.join(real, 'Alice'), { recursive: true });
+  assert.deepEqual(await folderNames(path.join(real, 'Alice')), []); // pas de second nom
+  await mkdir(path.join(plain, 'Alice'), { recursive: true });
+  assert.deepEqual(await folderNames(path.join(real, 'Alice')), []); // un autre dossier au nom voisin
+  await rm(plain, { recursive: true }); await symlink(real, plain, 'junction');
+  const names = await folderNames(path.join(real, 'Alice')); assert.deepEqual(names, [path.join(plain, 'Alice')]);
+  assert.deepEqual(await folderNames(path.join(plain, 'Alice')), [path.join(real, 'Alice')]);
+  const { allow, deny, additionalDirectories } = JSON.parse(recosArguments(names)[3]).permissions;
+  assert.deepEqual(additionalDirectories, names); assert.ok(allow.includes('Edit(ai-memory/report.md)')); assert.ok(allow.some(r => r.startsWith('Edit(//') && r.endsWith('/Mon Drive ?x?/Alice/ai-memory/report.md)')));
+  assert.ok(!allow.some(r => r.startsWith('Read') || r.includes('capabilities'))); assert.ok(deny.includes('Edit(ai-memory/capabilities.md)'));
+  assert.deepEqual(JSON.parse((await folderArguments('claude', path.join(real, 'Alice')))[1]).permissions.additionalDirectories, names);
+  assert.deepEqual(await folderArguments('codex', path.join(real, 'Alice')), []); assert.deepEqual(await folderArguments('claude', path.join(real, 'Alice'), ['--settings', '{}']), ['--settings', '{}']);
+  await rm(root, { recursive: true });
 });
 
 test('recos du pilote : copie, reçu distinct, un seul départ, et les boutons de l’opérateur restent', async () => {

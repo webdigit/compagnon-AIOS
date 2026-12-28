@@ -1619,7 +1619,7 @@ function itemActions(item) {
     actions.append(recommendation, button(`Source : ${item.file} · point ${item.sourceId || 'non renseigné'} · ligne ${item.line}`, () => source(item.agent, item.file, item.line), 'skills-source recommendation-source'));
     if (item.agreementScope) actions.append(el('p', `Précision complémentaire : ${item.agreementScope}`, 'muted'));
     if (item.unrecordedAcceptance) actions.append(el('p', UNRECORDED_DECISION, 'notice'));
-    if (item.pilotAskedAt) actions.append(el('p', `Déjà vu au nom du pilote le ${new Date(item.pilotAskedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}. S’il reste ici, ce n’est pas de l’entretien : à toi de trancher.`, 'muted'));
+    if (item.pilotAskedAt) actions.append(el('p', `Déjà vu au nom du pilote le ${new Date(item.pilotAskedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}. S’il reste ici, l’agent l’a laissé : à toi de trancher.`, 'muted'));
     if (item.acceptance) {
       actions.append(el('p', `Accord enregistré le ${new Date(item.acceptance.acceptedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')} · à prendre en compte par l’agent.`, 'agreement-recorded'));
       actions.append(button('Voir l’accord enregistré', () => {
