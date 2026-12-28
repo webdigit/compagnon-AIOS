@@ -100,7 +100,7 @@ ne corrige aucun fichier. Une anomalie confirmée permet de demander une proposi
 sur action explicite de l’opérateur ; son application se valide dans cette session. Les remontées
 vers le gabarit restent à développer et aucune donnée n’est publiée par le diagnostic.
 
-Le Bureau affiche les compagnons et leurs points à suivre. Cliquer sur une carte ou un nom dans la barre latérale ouvre sa vue de consultation et renseigne l’inspecteur. Interventions rassemble la liste filtrable ; cliquer sur une ligne ouvre le texte original. Dossiers donne accès aux fichiers sources. Les modules marqués « À venir » présentent uniquement les fonctionnalités envisagées : ils ne modifient aucun fichier.
+Le Bureau affiche les compagnons et leurs points à suivre. Cliquer sur une carte ou un nom dans la barre latérale ouvre sa vue de consultation et renseigne l’inspecteur. Interventions rassemble la liste filtrable ; cliquer sur une ligne ouvre le texte original. Les fichiers sources d’un compagnon se consultent depuis sa fiche ou par **Voir les fichiers** dans l’inspecteur, et depuis la Carte.
 
 ## Choisir les répertoires — bureau 0.3
 

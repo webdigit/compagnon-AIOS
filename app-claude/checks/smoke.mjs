@@ -42,6 +42,18 @@ await step('volet du Plateau : décision et accord à portée de clic', async ()
 });
 await step('interface chargée et compagnon listé', async () => { await page.locator('#navigation button', { hasText: 'Bureau' }).click(); await page.waitForSelector('.agent-card', { timeout: 20000 }); });
 await step('aucun écran d’accueil restant', async () => { if (await page.locator('#aios-gate').isVisible()) throw Error('écran visible'); });
+await step('menu sans entrée inutile, fichiers ouverts depuis le compagnon', async () => {
+  const menu = await page.locator('#navigation button').allTextContents();
+  if (menu.length !== 8 || /Dossiers|Apprentissage|Catalogue|Historique|À venir/.test(menu.join(' '))) throw Error('menu inattendu : ' + menu.join(' | '));
+  await page.locator('.agent-nav', { hasText: 'Alice' }).click();
+  await page.locator('#inspector button', { hasText: 'Voir les fichiers' }).click();
+  await page.waitForSelector('#details .file-row', { timeout: 10000 });
+  if (process.env.FILES_SHOT) await page.screenshot({ path: process.env.FILES_SHOT });
+  await page.locator('#breadcrumb .crumb', { hasText: 'Alice' }).click();
+  await page.waitForSelector('#agentActions .launch-claude');
+  if (!await page.locator('#details .file-row').first().isVisible()) throw Error('fichiers absents de la fiche');
+  await page.locator('#navigation button', { hasText: 'Bureau' }).click();
+});
 await step('décision en attente lue', async () => { const t = await page.textContent('body'); if (!t.includes('Faut-il publier la note')) throw Error('décision absente'); });
 await step('délégations dans les réglages du compagnon, demande envoyée au terminal', async () => {
   await page.locator('.agent-card').first().click();
