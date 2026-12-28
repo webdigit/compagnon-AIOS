@@ -90,6 +90,13 @@ await step('réglages pour tous : un accord, une exception, et elle tient', asyn
   await page.locator('[data-key="maintenance-all"]').click(); await says('6 membres sur 6'); await row('Basile').locator('input').click(); await says('5 membres sur 6'); need((await row('Basile').textContent()).includes('exception'), 'exception non dite'); await shot('15-exception');
   await page.locator('.map-crumbs button', { hasText: 'Réglages pour tous' }).click(); need((await node('Maintenance').textContent()).includes('5 sur 6 · 1 exception'), 'résumé');
 });
+await step('accord donné pendant la relecture automatique : la carte suit tout de suite', async () => {
+  await top(); await node('Toi').click(); await node('Maintenance').click();
+  const click = key => page.evaluate(async key => { while (busy) await new Promise(r => setTimeout(r, 20)); load(); document.querySelector(`[data-key="${key}"]`).click(); while (settingPilot) await new Promise(r => setTimeout(r, 20)); return document.querySelector('.map-card').textContent; }, key);
+  need((await click('maintenance-none')).includes('0 membre'), 'retrait pas affiché'); need((await click('maintenance-all')).includes('6 membres sur 6'), 'accord pas affiché');
+  // Retour à l'état attendu par la suite : Basile en exception.
+  await page.locator('.map-team li', { hasText: 'Basile' }).locator('input').click(); await page.waitForFunction(() => document.querySelector('.map-card').textContent.includes('5 membres sur 6')); await page.locator('.map-crumbs button', { hasText: 'Réglages pour tous' }).click();
+});
 if (await page.evaluate(() => !!window.aios.saveAgentTool)) await step('réglages pour tous : l’IA de l’équipe et ses exceptions', async () => {
   await top(); await node('Toi').click(); await node('IA de l’équipe').click(); await shot('17-ia-pour-tous'); const row = page.locator('.map-team li', { hasText: 'Alice' });
   if (!(await row.textContent()).includes('exception')) { await row.locator('button').click(); need(await here() === 'Son IA', 'fiche de l’agent'); await page.locator('.map-card select').selectOption('claude'); await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Enregistré')); await top(); await node('Toi').click(); need((await node('IA de l’équipe').textContent()).includes('1 exception'), 'exception absente'); await node('IA de l’équipe').click(); }

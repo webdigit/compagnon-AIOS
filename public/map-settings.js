@@ -26,7 +26,7 @@ async function mapSave(key, work, done) {
   finally { mapBusy = false; renderMap(); }
 }
 const mapChecked = result => { if (!result?.ok) throw Error(result?.error || 'Enregistrement impossible.'); return result; };
-async function mapReload() { while (busy) await new Promise(resolve => setTimeout(resolve, 50)); await load(); }
+const mapReload = () => reload();
 const mapButton = (key, text, action, cls = '') => { const b = button(text, action, cls); b.type = 'button'; b.dataset.key = key; return b; };
 const mapDesktopOnly = 'Disponible dans l’application de bureau et dans l’app Claude.';
 
