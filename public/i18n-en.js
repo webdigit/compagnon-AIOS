@@ -983,6 +983,7 @@ window.AIOS_EN = {
 "{0} résultats, précise pour réduire": "{0} results, be more specific",
 "Aucun résultat": "No result",
 "Mon équipe": "My team",
+"Au travail :": "At work:",
 "Mon entreprise": "My company",
 "Les IA": "The AIs",
 "font réfléchir": "do the thinking",

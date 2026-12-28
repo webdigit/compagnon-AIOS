@@ -39,6 +39,9 @@ Un clic sur « Toi » ouvre les **réglages pour tous** : une règle pour toute 
 département (modèle, maintenance, mises à jour, bonnes pratiques, délégations), et les agents qui font
 exception. Une exception reste en place quand vous changez la règle.
 
+Quand un agent est au travail (au même sens que sur le Plateau), des billes parcourent ses liens, de son
+IA et de ses règles vers lui.
+
 La Carte suit les dossiers parcourus. Dès que deux d'entre eux contiennent des agents, chaque dossier
 devient un **département** d'une entreprise, avec son responsable (le pilote de ses agents) et un nom
 que vous pouvez changer. Avec un seul dossier, rien ne change.
