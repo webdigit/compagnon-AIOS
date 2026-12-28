@@ -178,7 +178,7 @@
   function refresh() {
     tabs.replaceChildren();
     for (const s of sessions.values()) {
-      const b = control(`${s.name} · ${s.toolName || 'CLI'}${s.mode === 'update' ? ' · Mise à jour' : s.mode === 'decision' ? ' · Accord' : s.mode === 'install' ? (s.running ? ' · En cours' : s.exitCode === 0 ? ' · Terminée' : ' · Échec') : ''}${s.running || s.mode === 'install' ? '' : ' · Arrêtée'}`, '', () => show(s.id));
+      const b = control(`${s.name} · ${s.toolName || 'CLI'}${s.mode === 'update' ? ' · Mise à jour' : s.mode === 'decision' ? ' · Accord' : s.mode === 'health' ? ' · Soin' : s.mode === 'install' ? (s.running ? ' · En cours' : s.exitCode === 0 ? ' · Terminée' : ' · Échec') : ''}${s.running || s.mode === 'install' ? '' : ' · Arrêtée'}`, '', () => show(s.id));
       b.className = s.id === active ? 'active' : ''; b.setAttribute('aria-pressed', String(s.id === active)); tabs.append(b);
     }
     const s = sessions.get(active);
@@ -279,6 +279,6 @@
     for (const s of sessions.values()) if (s.directory === directory && s.name !== name) { s.name = name; changed = true; }
     if (changed) refresh();
   }
-  const runningSessions = () => [...sessions.values()].filter(s => s.running).map(s => ({ id: s.id, directory: s.directory, provider: s.provider, toolName: s.toolName, mode: s.mode }));
+  const runningSessions = () => [...sessions.values()].filter(s => s.running).map(s => ({ id: s.id, directory: s.directory, provider: s.provider, toolName: s.toolName, mode: s.mode, unattended: !!s.unattended }));
   window.aiosTerminal = Object.freeze({ open, prepareDecision, prepareReply, setDecisions, renameAgent, runningSessions, activeSession: () => active ? { id: active } : null });
 })();

@@ -3,14 +3,16 @@
 // raisonne pas et n'écrit rien chez les agents : il garde seulement, dans sa configuration, le réglage
 // et l'heure de la dernière tournée.
 export const ROUND_HOURS = [6, 12, 24, 48, 72, 168];
-export const ROUND_DEFAULT = { enabled: true, hours: 24, last: null };
+export const ROUND_DEFAULT = { enabled: true, hours: 24, last: null, care: true, repair: true };
 
 export function normalizeRound(value = {}) {
   const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   return {
     enabled: typeof v.enabled === 'boolean' ? v.enabled : ROUND_DEFAULT.enabled,
     hours: ROUND_HOURS.includes(v.hours) ? v.hours : ROUND_DEFAULT.hours,
-    last: typeof v.last === 'string' && Number.isFinite(Date.parse(v.last)) ? v.last : null
+    last: typeof v.last === 'string' && Number.isFinite(Date.parse(v.last)) ? v.last : null,
+    care: typeof v.care === 'boolean' ? v.care : ROUND_DEFAULT.care, // le soin demandé par le pilote (pilot-care.mjs)
+    repair: typeof v.repair === 'boolean' ? v.repair : ROUND_DEFAULT.repair // les réparations simples, sans attendre l'opérateur
   };
 }
 export function roundDue(settings, now = Date.now()) {
