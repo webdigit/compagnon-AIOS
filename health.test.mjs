@@ -145,6 +145,6 @@ test('Docteur : les profils 0.50 et 0.51 gardent les fichiers de la 0.48', async
   assert.deepEqual(healthProfile('0.54.0').required, healthProfile('0.53.0').required);
   assert.equal(healthProfile('0.54.0').fixedFields, true); assert.equal(healthProfile('0.53.0').fixedFields, false);
   assert.deepEqual(healthProfile('0.57.0').required, healthProfile('0.54.0').required); assert.ok(healthProfile('0.57.0').optional.includes('modele.md'));
-  assert.deepEqual(healthProfile('0.58.0'), healthProfile('0.57.0'));
+  assert.deepEqual(healthProfile('0.58.0').required, [...healthProfile('0.57.0').required, 'noyau/capacites.md']);
   assert.equal(healthProfile('0.59.0'), null);
 });
