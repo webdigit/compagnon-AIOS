@@ -10,7 +10,7 @@ L’interface et les fonctions restent identiques en navigateur et dans Electron
 
 - Bureau : dossiers détectés, compteurs factuels, cartes de compagnons et points à suivre.
 - Interventions : recherche, filtre de type, priorité visuelle aux décisions explicites et erreurs ouvertes, ouverture du texte source.
-- Dossiers : fichiers lus, dates de modification et diagnostics des absences.
+- Fichiers d’un compagnon : fichiers lus, dates de modification et diagnostics des absences, depuis sa fiche ou l’inspecteur (hors menu depuis le 28/12/2026).
 - Inspecteur : emplacement, état de lecture, compétences déclarées lorsqu’elles sont reconnues et accès aux fichiers. Sur les petites fenêtres, ces informations restent accessibles dans la vue du compagnon et les fichiers sources.
 - Réglages : répertoires parcourus et limites de détection ; depuis la version 0.3, ajout, remplacement et retrait avec enregistrement explicite dans la configuration d’AIOS, uniquement en bureau.
 
@@ -24,7 +24,7 @@ L’interface et les fonctions restent identiques en navigateur et dans Electron
 | Catalogue | Installation depuis GitHub, comparaison de versions et migrations |
 | Historique | Décisions, sauvegardes et détection des conflits |
 
-Ces rubriques sont consultables comme aperçu du produit. Le libellé « À venir » apparaît dans la navigation et dans les écrans. Elles n’exécutent aucune action. Leur contenu est une proposition de périmètre, pas un engagement de livraison.
+Leur contenu est une proposition de périmètre, pas un engagement de livraison. Depuis le 28/12/2026, Apprentissage, Catalogue et Historique ne figurent plus dans le menu : ils y reviendront s’ils sont développés.
 
 Évolution : Coordination dispose maintenant d’un schéma en lecture seule des équipes déclarées dans `equipe.md`, avec navigation vers les membres reconnus. Seules l’édition et la gestion des délégations restent envisagées pour cette rubrique. Voir le guide utilisateur pour les règles d’association et leurs limites.
 

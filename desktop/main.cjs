@@ -463,7 +463,7 @@ async function createWindow() {
         })()`);
         console.log('AIOS_SMOKE ' + JSON.stringify(report));
         if (report.nodeInRenderer !== 'undefined' || report.bridge !== 'function') throw Error('Isolation invalide');
-        if (report.cards !== report.agents || report.modules !== 12) throw Error('Interface incomplète');
+        if (report.cards !== report.agents || report.modules !== 8) throw Error('Interface incomplète');
         const pendingReport = await window.webContents.executeJavaScript(`(() => {
           const original = snapshot, oldKind = kind, oldQuery = query;
           try {

@@ -939,12 +939,10 @@ const modules = [
   { id: 'map', icon: '⁂', name: 'Carte', description: 'Tout ce qui fait tourner tes agents, et tous les réglages. Clique sur un élément pour y entrer.' },
   { id: 'desktop', icon: '▦', name: 'Bureau' },
   { id: 'interventions', icon: '◷', name: 'Interventions' },
-  { id: 'files', icon: '▤', name: 'Dossiers' },
+  // Hors menu : ouverte depuis un compagnon, par « Voir les fichiers ».
+  { id: 'files', name: 'Fichiers', hidden: true },
   { id: 'missions', icon: '⚑', name: 'Missions', description: 'Le pilote et les agents qu’il pilote, d’après les fichiers paire.md.' },
   { id: 'coordination', icon: '⌘', name: 'Coordination', description: 'Les coordinateurs et leurs équipes, d’après les fichiers equipe.md.' },
-  { id: 'learning', icon: '◇', name: 'Apprentissage', future: true, description: 'Accompagner la progression des compétences depuis un espace commun.', features: [['Relire les règles', 'Examiner leur origine, leurs usages et leurs contradictions.'], ['Évaluer une compétence', 'Rassembler les preuves avant une décision de grade.'], ['Accorder une capacité', 'Enregistrer une décision explicite, datée et attribuée.']] },
-  { id: 'catalog', icon: '⊞', name: 'Catalogue', future: true, description: 'Installer et entretenir les compagnons depuis leurs dépôts sources.', features: [['Installer une graine', 'Choisir un dépôt GitHub et une version identifiée.'], ['Comparer les versions', 'Examiner les changements avant une migration.'], ['Préserver la mémoire', 'Distinguer la graine, les personnalisations et les données.']] },
-  { id: 'history', icon: '↺', name: 'Historique', future: true, description: 'Retrouver les changements opérés par AIOS et préparer leur récupération.', features: [['Journal des décisions', 'Retrouver l’auteur, la date et les fichiers concernés.'], ['Sauvegardes', 'Conserver une version récupérable avant toute écriture future.'], ['Conflits', 'Repérer les changements concurrents avant enregistrement.']] },
   { id: 'settings', icon: '⚙', name: 'Réglages' },
   { id: 'health', icon: '✚', name: 'Docteur', description: 'Bilan de santé : contrôles factuels des fichiers et déclarations, sans correction automatique.' }
 ];
@@ -1010,7 +1008,7 @@ function renderInspector(agent) {
     }
     panel.append(button('Voir les fichiers →', () => go('files', agent.path), 'wide'));
     panel.append(button('Voir le bilan de santé →', () => go('health', agent.path), 'wide'));
-  } else panel.append(el('p', 'LA SUITE', 'label'), el('p', 'Missions, coordination, apprentissage et catalogue ont leur place ici. Leurs écrans présentent le périmètre envisagé.', 'muted'));
+  }
   panel.append(el('p', 'À SAVOIR', 'label'), el('p', 'Les données reflètent les fichiers, pas une activité IA en direct. Les sessions ouvertes dans un terminal restent indépendantes d’AIOS.', 'muted'));
 }
 function renderSettings() {
@@ -1608,11 +1606,11 @@ function render() {
   const visible = agents.filter(a => !selected || a.path === selected);
   const entries = visible.flatMap(a => a.items.map(item => ({ agent: a, ...item })));
   $('navigation').replaceChildren();
-  for (const m of modules) {
+  for (const m of modules.filter(m => !m.hidden)) {
     const b = button('', () => go(m.id), `module ${view === m.id ? 'active' : ''}`);
     b.setAttribute('aria-current', view === m.id ? 'page' : 'false');
     b.append(el('span', m.icon, 'nav-icon'), el('span', m.name));
-    if (m.future) b.append(el('small', 'À venir')); else if (m.id === 'interventions') b.append(el('small', agents.reduce((n, a) => n + a.items.length, 0), 'nav-count'));
+    if (m.id === 'interventions') b.append(el('small', agents.reduce((n, a) => n + a.items.length, 0), 'nav-count'));
     $('navigation').append(b);
   }
   $('agents').replaceChildren(); $('agentCount').textContent = agents.length;
@@ -1631,19 +1629,21 @@ function render() {
   const separator = () => { const span = el('span', '/', 'crumb-separator'); span.setAttribute('aria-hidden', 'true'); return span; };
   breadcrumb.append(separator());
   if (selected) {
-    breadcrumb.append(button(module.name, () => go(view), 'crumb'), separator());
-    const current = el('span', visible[0]?.name || 'Dossier indisponible', 'crumb-current');
+    // La vue Fichiers n'existe que pour un compagnon : son fil d'Ariane revient à sa fiche.
+    const name = visible[0]?.name || 'Dossier indisponible', files = view === 'files';
+    breadcrumb.append(files ? button(name, () => go('desktop', selected), 'crumb') : button(module.name, () => go(view), 'crumb'), separator());
+    const current = el('span', files ? module.name : name, 'crumb-current');
     current.setAttribute('aria-current', 'page'); breadcrumb.append(current);
   } else {
     const current = el('span', module.name, 'crumb-current');
     current.setAttribute('aria-current', 'page'); breadcrumb.append(current);
   }
-  $('eyebrow').textContent = module.future ? 'FONCTIONNALITÉ ENVISAGÉE' : selected ? 'COMPAGNON / CONSULTATION' : 'ESPACE DE TRAVAIL';
+  $('eyebrow').textContent = selected ? 'COMPAGNON / CONSULTATION' : 'ESPACE DE TRAVAIL';
   $('heading').textContent = selected ? visible[0]?.name || 'Dossier indisponible' : view === 'desktop' ? 'Bureau des compagnons' : module.name;
   companionCog.hidden = !selected || !visible[0] || !window.aios?.renameAgent; companionCog.disabled = renamingCompanion;
   $('subtitle').textContent = module.description || ({ desktop: 'Vos compagnons et les points à suivre, réunis dans un même espace.', interventions: 'Examiner les points déclarés, retrouver le contexte et les preuves.', files: 'Consulter les fichiers originaux, sans les modifier.', settings: 'Le périmètre et les limites de la lecture actuelle.' })[view];
   if (selected && visible[0]?.folderName) $('subtitle').textContent = `Dossier : ${visible[0].folderName}`;
-  $('pageBadge').textContent = module.future ? 'À venir · non disponible' : ['desktop', 'interventions', 'office', 'map'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
+  $('pageBadge').textContent = ['desktop', 'interventions', 'office', 'map'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
   for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings', 'office', 'map']) $(id).hidden = true;
   renderInspector(selected ? visible[0] : null);
   renderAgentActions(selected ? visible[0] : null);
@@ -1657,13 +1657,6 @@ function render() {
   if (view === 'coordination') { renderCoordination(); return; }
   if (view === 'missions') { renderCoordination(true); return; }
   if (view === 'health') { renderHealth(); return; }
-  if (module.future) {
-    $('planned').hidden = false; $('planned').replaceChildren();
-    const banner = el('div', undefined, 'future-banner'); banner.append(el('span', '◇', 'future-icon'), el('h2', 'Un emplacement prévu pour la suite'), el('p', 'Cet écran décrit le périmètre proposé. Aucune de ces actions n’est développée ou exécutée.')); $('planned').append(banner);
-    const cards = el('div', undefined, 'future-grid');
-    module.features.forEach(([title, detail], index) => { const card = el('article', undefined, 'future-card'); card.append(el('span', `0${index + 1}`, 'label'), el('h3', title), el('p', detail), el('span', 'À venir', 'badge')); cards.append(card); });
-    $('planned').append(cards); return;
-  }
   if (view === 'settings') {
     renderSettings(); return;
   }
