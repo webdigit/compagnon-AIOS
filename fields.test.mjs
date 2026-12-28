@@ -61,3 +61,9 @@ test('Docteur 0.54 : le premier mot fait foi, comme pour la lecture (virgule, pa
   assert.deepEqual(out.map(f => `${f.file}:${f.line}`), ['mistakes.md:5']);
   assert.equal(parse({ 'mistakes.md': mistakes }).items.filter(i => i.file === 'mistakes.md').length, 1);
 });
+
+test('Docteur 0.54 : la note en italique du gabarit sous « Grades actuels » n’est pas un grade', () => {
+  const grades = "### Grades actuels\n\nCompétence : C01 · Grade : stagiaire · Depuis le : 20/12/2026 · Accordé par : JC\n\n_Une compétence migrée porte le grade `non évaluée` jusqu'à\nsa première évaluation. Elle ne reçoit pas stagiaire d'office : ce serait\nrendre un jugement sans évaluation._\n\nstagiaire écrit en prose hors note\n";
+  const out = findings({ 'capabilities.md': grades });
+  assert.deepEqual(out.map(f => `${f.file}:${f.line}`), ['capabilities.md:9']);
+});

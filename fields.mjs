@@ -92,9 +92,12 @@ export function formFindings(records, parseTables) {
   if (capabilities !== undefined) {
     const section = sectionLines(capabilities).filter(l => /Grades actuels/i.test(l.section));
     if (!/^#{1,6} .*Grades actuels/im.test(capabilities)) push('capabilities.md', 1, 'Section « Grades actuels » introuvable.');
+    let note = false; // une note (citation, commentaire, italique) court jusqu'à la ligne vide
     for (const [i, l] of section.entries()) {
       const t = l.text.trim();
-      if (!t || t.startsWith('>') || t.startsWith('<!--') || t.startsWith('_')) continue;
+      if (!t) { note = false; continue; }
+      if (t.startsWith('>') || t.startsWith('<!--') || t.startsWith('_')) { note = true; continue; }
+      if (note) continue;
       if (t.startsWith('|')) { if (!section[i - 1]?.text.trim().startsWith('|')) push('capabilities.md', l.line, 'Ligne de tableau dans « Grades actuels ». Depuis la 0.54.0, un grade s’écrit sur une ligne « Compétence : … · Grade : … · Depuis le : … · Accordé par : … ».', l.text); continue; }
       const values = keyLine(l.text, GRADE_KEYS);
       if (!values) { if (/\b(?:stagiaire|junior|m[eé]dior|senior|expert)\b/i.test(t)) push('capabilities.md', l.line, 'Grade écrit hors de la forme fixe « Compétence : … · Grade : … · Depuis le : … · Accordé par : … ».', l.text); continue; }
