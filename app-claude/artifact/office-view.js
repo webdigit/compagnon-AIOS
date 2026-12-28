@@ -49,6 +49,10 @@
   // Au-delà de six, debout dans l'allée de devant, entre les bancs et la salle de réunion.
   const sickSpot = k => k < 6 ? [SICK_X[k % 2] + 0.35, SICK_Y[Math.floor(k / 2)]] : [16.5 + ((k - 6) % 3) * 0.95, Math.max(9.0, 13.95 - Math.floor((k - 6) / 3) * 0.6)];
   const CARE = [20.75, 10.05], DOCTOR = [21.6, 8.65];
+  // Quand un compagnon est couché : le Docteur se tient contre le lit, côté bancs, penché sur lui.
+  const OPERATE = [19.6, 9.7];
+  // La lampe d'opération, au bout de son bras fixé à la cloison : aucun pied au sol, on circule dessous.
+  const LAMP = [20.95, 9.45, 92];
   // La porte de l'infirmerie, dans la cloison basse qui la sépare du plateau.
   const INF_DOOR = [8.4, 9.2];
   // Salle de réunion (gabarit 0.53.0), devant l'infirmerie : une table, six chaises, la place attitrée
@@ -431,6 +435,16 @@
     wallX(out, 19.2, Y0, 10.9, 'rgba(224,122,111,.05)', RED, (a, b) => b >= 10.9 - 1e-6 ? lintel(19.2, 10.9, 12.1, '#e07a6f') : '');
     wallX(out, 19.2, 12.1, CARE_END[1], 'rgba(224,122,111,.05)', RED);
     out.push({ svg: box(19.9, 9.0, 21.5, 10.7, 18, '#e4e8eb', '#AEB7C2', '#C9D1D9') + box(19.9, 9.0, 21.5, 9.5, 24, '#f1f3f5', '#C9D1D9', '#dfe3e7', 18), z: depth(20.7, 9.85) });
+    {
+      // Au mur, l'écran de contrôle (éteint hors opération) ; au-dessus du lit, la lampe d'opération.
+      const g = Y0 + 0.05, [x0, y0] = p(20.88, g, 78), pulse = [[0, 0], [5, 0], [7, -7], [10, 7], [12, 0], [17, 0], [19, -4], [21, 0]];
+      let s = panelGy(g, 20.8, 21.65, 62, 92, '#121519', 'stroke="#3b4149" stroke-width="2"') + panelGy(g + 0.01, 20.86, 21.59, 66, 88, '#101317');
+      s += `<g class="office-op-on" display="none"><path class="office-ecg" pathLength="100" d="M${pulse.map(([u, v]) => `${x0 + u} ${y0 + u / 2 + v}`).join('L')}" stroke="#8fd19e" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/></g>`;
+      out.push({ svg: s, z: depth(21.6, 8.65) - 2 });
+      const a = p(20.7, Y0 + 0.05, 110), b = p(20.7, 9.0, 116), [lx, ly] = p(...LAMP);
+      s = line(a, b, '#97a2ae', 3) + line(b, [lx, ly - 6], '#97a2ae', 3) + `<ellipse cx="${lx}" cy="${ly - 3}" rx="15" ry="7" fill="#C9D1D9"/><ellipse cx="${lx}" cy="${ly}" rx="13" ry="5.5" fill="#5c6470"/><ellipse cx="${lx}" cy="${ly}" rx="11" ry="4.4" fill="#fff3cf" class="office-op-on" display="none"/>`;
+      out.push({ svg: s, z: depth(20.7, 9.85) + 6 });
+    }
     out.push({ svg: box(20.2, 13.3, 21.5, 14.1, 34, '#3b4149', '#24292f', '#2b3037') + box(20.5, 13.6, 20.7, 13.8, 42, '#e4e8eb', '#C9D1D9', '#AEB7C2', 34), z: depth(20.85, 13.7) });
     // Salle de réunion : vitre côté infirmerie (le tableau des bonnes pratiques y est accroché), cloison
     // côté plateau avec sa porte, puis la table et les chaises, coupées en tranches.
@@ -468,6 +482,19 @@
     sliced(out, [[11.3, 6.75 + L, 15.1, 7.05 + L, 44, '#3d4a5c', '#2e3846', '#354150'], [11.3, 7.05 + L, 15.1, 7.9 + L, 18, sofa, sofaL, sofaR], [11.3, 6.75 + L, 11.6, 7.9 + L, 28, sofa, sofaL, sofaR], [14.8, 6.75 + L, 15.1, 7.9 + L, 28, sofa, sofaL, sofaR]], 11.3, 15.1, 6.75 + L);
     sliced(out, [[12, 9 + L, 14.4, 9.8 + L, 14, '#3b4149', '#24292f', '#2b3037'], [12.6, 9.2 + L, 12.8, 9.4 + L, 20, '#e4e8eb', '#C9D1D9', '#AEB7C2', 14]], 12, 14.4, 9 + L);
     return out;
+  }
+  // L'opération : bras gantés du Docteur, bistouri et pince au-dessus du patient, lumière de la lampe.
+  // Un calque à part, devant le patient : le Docteur, lui, est derrière le lit.
+  function operation() {
+    const [x, y] = p(...CARE), [dx, dy] = p(...OPERATE), tx = x - 2, ty = y - 24, [lx, ly] = p(...LAMP);
+    const arm = (sx, sy, hx, hy, cls, tool) => `<g class="${cls}" style="transform-origin:${sx}px ${sy}px"><path d="M${sx} ${sy}Q${(sx + hx) / 2 - 3} ${(sy + hy) / 2 + 5} ${hx} ${hy}" stroke="#AEB7C2" stroke-width="9.5" fill="none" stroke-linecap="round"/><path d="M${sx} ${sy}Q${(sx + hx) / 2 - 3} ${(sy + hy) / 2 + 5} ${hx} ${hy}" stroke="#f1f3f5" stroke-width="7.5" fill="none" stroke-linecap="round"/>${tool}<circle cx="${hx}" cy="${hy}" r="5" fill="#6fb3ad"/></g>`;
+    let s = `<path d="M${lx - 9} ${ly + 3}L${tx - 22} ${ty + 8}Q${tx} ${ty + 20} ${tx + 24} ${ty + 4}L${lx + 9} ${ly + 3}Z" fill="#fff3cf" class="office-op-light"/>`;
+    // L'incision, au milieu du torse.
+    s += `<path d="M${tx - 5} ${ty + 5}L${tx + 6} ${ty - 0.5}" stroke="#b8433a" stroke-width="2.4" stroke-linecap="round"/>`;
+    const [ax, ay] = [tx - 12, ty - 5], [bx, by] = [tx + 9, ty - 12];
+    s += arm(dx - 9, dy - 32, ax, ay, 'office-op-left', `<path d="M${ax} ${ay}L${tx - 4} ${ty + 4}M${ax + 3} ${ay - 2}L${tx - 3} ${ty + 3}" stroke="#97a2ae" stroke-width="1.6" stroke-linecap="round"/>`);
+    s += arm(dx + 11, dy - 33, bx, by, 'office-op-right', `<path d="M${bx} ${by}L${tx + 5} ${ty - 3}" stroke="#97a2ae" stroke-width="2.4" stroke-linecap="round"/><path d="M${tx + 5.5} ${ty - 4}L${tx + 3} ${ty + 1}" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>`);
+    return s;
   }
   // Le Docteur, quand l'infirmerie est vide : il fait quelques pas dans la salle de soins et lâche une
   // réplique. Écrites ici : le Docteur n'est pas un agent, il n'a pas de mémoire où les tenir.
@@ -566,6 +593,8 @@
   };
   // Le Docteur, en blouse, une croix sur la poitrine. Il n'est pas un compagnon : un clic ouvre son bilan.
   const DOCTOR_SVG = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#f1f3f5"/><path d="M30 50v36" stroke="#C9D1D9" stroke-width="1.5"/><rect x="34" y="60" width="7" height="2.4" fill="#e07a6f"/><rect x="36.3" y="57.7" width="2.4" height="7" fill="#e07a6f"/><circle cx="30" cy="37" r="13" fill="#e9d4c0"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M20 52q-2 14 6 16" stroke="#30363e" stroke-width="2" fill="none"/><circle cx="26" cy="68" r="2.5" fill="#97a2ae"/>';
+  // En opération : calot, masque et lampe frontale, les yeux baissés sur le patient. Les bras sont dans operation().
+  const DOCTOR_OPERATING = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#f1f3f5"/><path d="M30 50v36" stroke="#C9D1D9" stroke-width="1.5"/><g transform="rotate(7 30 50)"><circle cx="30" cy="37" r="13" fill="#e9d4c0"/><path d="M16.6 34a13.4 13.4 0 0 1 26.8 0q-13.4-5-26.8 0z" fill="#6fb3ad"/><circle cx="33" cy="28" r="3.6" fill="#97a2ae"/><circle cx="33" cy="28" r="2.2" fill="#fff3cf"/><path d="M25.5 36.6q2.2 1.8 4.4 0M34 36.6q2.2 1.8 4.4 0" stroke="#0D1117" stroke-width="1.9" fill="none" stroke-linecap="round"/><path d="M18.6 40.5q12-2.5 24 0q-1 9-11.6 9.6q-10.6-.6-12.4-9.6z" fill="#8fc9c4"/><path d="M22 43.5q9-1.5 18 0M23.5 46.3q7.5-1 15 0" stroke="#6fb3ad" stroke-width="1" fill="none"/></g>';
   const PILOT = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#e4e8eb"/><path d="M25 50L30 60L35 50z" fill="#c1d990"/><circle cx="30" cy="37" r="13" fill="#e4e8eb"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M16 36a14 14 0 0 1 28 0" stroke="#c1d990" stroke-width="3" fill="none"/><rect x="13" y="33" width="5" height="9" rx="2" fill="#c1d990"/>';
 
   // Le Responsable qualité : assis au bout de la table de réunion, lunettes et bloc-notes ; debout, avec
@@ -606,6 +635,8 @@
     doctorTalk.hidden = true; doctorTags.append(node('span', 'office-tag office-tag-doctor', 'Docteur'), doctorTalk);
     const doctorSvg = svg(60, 96, '0 0 60 96', 'office-body'); doctorSvg.innerHTML = `<g class="office-doctor-body">${DOCTOR_SVG}</g>`;
     doctor.append(doctorTags, doctorSvg); people.append(doctor);
+    const op = svg(1420, 840, '-330 0 1420 840', 'office-fg office-op'); op.innerHTML = operation();
+    op.style.zIndex = zAt(...CARE) + 1; op.style.display = 'none'; people.append(op);
     const quality = node('button', 'office-figure office-quality'); quality.type = 'button';
     const qualityTags = node('span', 'office-tags'), qualityTalk = node('span', 'office-talk is-quip', '');
     qualityTalk.hidden = true; qualityTags.append(node('span', 'office-tag office-tag-quality', 'Responsable qualité'), qualityTalk);
@@ -616,7 +647,7 @@
     for (const [cls, text] of [['work', 'Au travail : terminal ouvert, tâche qui vient de partir ou mémoire en cours d’écriture'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour le soigner'], ['meet', 'En réunion d’équipe : clique sur le Responsable qualité pour le résumé'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
     root.append(stage, legend);
     container.replaceChildren(root);
-    Object.assign(scene, { root, stage, cam, bg, foos, tv, people, pilot, doctor, doctorTalk, quality, qualityTalk, qualityPose: '', props: [], count: -1, figures: new Map() });
+    Object.assign(scene, { root, stage, cam, bg, foos, tv, people, pilot, doctor, doctorTalk, op, operating: false, quality, qualityTalk, qualityPose: '', props: [], count: -1, figures: new Map() });
     new ResizeObserver(() => frame()).observe(stage);
     return root;
   }
@@ -715,11 +746,12 @@
     // pilote ; s'il en remplace un autre, les deux échangent leur place.
     // Même règle à l'infirmerie : le compagnon cliqué entre en salle de soins, et échange sa place avec
     // celui qui en sort.
-    const seat = (state, seats, current) => {
+    // `kept` : à défaut de clic, celui qui garde la place du dedans.
+    const seat = (state, seats, current, kept = '') => {
       const waiting = model.agents.filter(a => a.state === state).map(a => a.key);
       for (const key of [...seats.keys()]) if (!waiting.includes(key)) seats.delete(key);
       for (const key of waiting) if (!seats.has(key)) { const used = new Set(seats.values()); let k = 0; while (used.has(k)) k++; seats.set(key, k); }
-      const inside = waiting.includes(model.selected) ? model.selected : '';
+      const inside = waiting.includes(model.selected) ? model.selected : waiting.includes(kept) ? kept : '';
       if (inside && current && current !== inside && waiting.includes(current)) {
         const a = seats.get(current), b = seats.get(inside);
         seats.set(current, b); seats.set(inside, a);
@@ -729,7 +761,9 @@
     // Le pilote est en salle de réunion : personne n'entre dans son bureau vide, tout le monde attend
     // en salle d'attente.
     const visitor = scene.visitor = model.meeting?.pilotIn ? (seat('dec', scene.seats, ''), '') : seat('dec', scene.seats, scene.visitor);
-    const patient = scene.patient = seat('sick', scene.sickSeats, scene.patient);
+    // Un soin en cours (lancé par un clic ou par le pilote) met aussi son compagnon sur le lit, sans clic.
+    const caring = model.agents.filter(a => a.state === 'sick' && a.care).map(a => a.key);
+    const patient = scene.patient = seat('sick', scene.sickSeats, scene.patient, caring.includes(scene.patient) ? scene.patient : caring[0]);
     // Salle de réunion : chacun garde sa chaise le temps de la réunion. Celui qui la mène (s'il n'est pas
     // déjà au bureau du pilote) prend le bout de table, face au Responsable qualité.
     const host = model.meeting?.host || '';
@@ -766,6 +800,7 @@
       }
       f.el.classList.toggle('office-selected', model.selected === a.key);
       f.el.classList.toggle('office-mourning', !!mourn);
+      f.el.classList.toggle('office-lying', pose === 'lie');
       f.el.setAttribute('aria-pressed', String(model.selected === a.key));
       f.ask.hidden = !!mourn || (a.state !== 'dec' && a.state !== 'sick' && !a.pending);
       f.ask.textContent = a.state === 'sick' ? '+' : '?'; f.ask.classList.toggle('is-sick', a.state === 'sick');
@@ -795,11 +830,20 @@
     const says = model.meeting?.talking ? QUALITY_SAYS[model.meeting.stage] || '' : scene.qualityQuip || '';
     scene.qualityTalk.textContent = says; scene.qualityTalk.hidden = !says || !!mourning;
     if (says && !mourning && !walks) scene.quality.style.zIndex = 900;
-    // Le Docteur : à son poste dès qu'il a un patient, sinon il se promène, fait parfois sa tournée des
+    // Le Docteur : contre le lit dès qu'un compagnon s'y couche, et il l'opère une fois tous deux en place ;
+    // à son poste si les malades attendent sur les bancs ; sinon il se promène, fait parfois sa tournée des
     // bureaux et blague.
     const busy = model.agents.some(a => a.state === 'sick');
     if (busy) { scene.docSpot = null; scene.docTalk = ''; scene.docTour = null; }
-    go(scene.doctor, '', ...(scene.docSpot || DOCTOR));
+    const treats = !!patient && !mourning;
+    go(scene.doctor, '', ...(treats ? OPERATE : scene.docSpot || DOCTOR));
+    const operating = treats && !scene.walking.has(patient) && !scene.moving.has(scene.doctor);
+    if (scene.operating !== operating) {
+      scene.operating = operating;
+      scene.doctor.querySelector('.office-doctor-body').innerHTML = operating ? DOCTOR_OPERATING : DOCTOR_SVG;
+      scene.op.style.display = operating ? '' : 'none';
+    }
+    for (const n of scene.people.querySelectorAll('.office-op-on')) n.setAttribute('display', operating ? 'inline' : 'none');
     scene.doctor.querySelector('.office-doctor-body')?.classList.toggle('office-hop', scene.moving.has(scene.doctor));
     scene.doctorTalk.textContent = scene.docTalk || ''; scene.doctorTalk.hidden = !scene.docTalk;
     if (scene.docTalk && !scene.moving.has(scene.doctor)) scene.doctor.style.zIndex = 900;
