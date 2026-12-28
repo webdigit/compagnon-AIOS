@@ -60,6 +60,14 @@ export async function cliLaunch(executable, env = process.env) {
   throw Error('Node.js (node.exe) est introuvable : ce CLI en a besoin. Installez-le, ou installez le CLI avec son installeur officiel.');
 }
 
+// La sortie d'une commande courte du CLI (liste de ses modèles). Arguments fixes, écrits par AIOS.
+export async function runCli(id, args, env = process.env) {
+  const command = await cliLaunch(await findCli(id, env), env);
+  const running = run(command.executable, [...command.args, ...args], { env: { ...env, NoDefaultCurrentDirectoryInExePath: '1' }, windowsHide: true, timeout: 15000, maxBuffer: 30_000_000 });
+  running.child?.stdin?.end(); // rien à lui dire : il ne doit pas attendre une saisie
+  return (await running).stdout;
+}
+
 export function createToolDetector(env = process.env) {
   let cached, expires = 0, pending;
   return async (force = false) => {

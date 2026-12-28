@@ -185,7 +185,7 @@ let settingsCompanion = null, renamingCompanion = false;
 const companionCog = button('⚙', () => {
   if (renamingCompanion) return;
   const agent = snapshot.agents.find(a => a.path === selected); if (!agent) return;
-  settingsCompanion = agent; deletingCompanion = null; companionToolFeedback = null; companionName.value = agent.name; companionFeedback.textContent = '';
+  settingsCompanion = agent; deletingCompanion = null; companionToolFeedback = null; companionModelFeedback = null; modelTyping.delete('companionModel'); companionName.value = agent.name; companionFeedback.textContent = '';
   companionFolder.textContent = `Dossier : ${agent.folderName || agent.name}`;
   renderCompanionUpdate();
   companionSettings.showModal(); companionName.focus(); companionName.select();
@@ -249,7 +249,7 @@ function renderCompanionDelete() {
   folderInput.focus();
 }
 // L'IA de ce compagnon : propre à AIOS et à cet ordinateur, rien n'est écrit chez l'agent.
-let companionToolFeedback = null;
+let companionToolFeedback = null, companionModelFeedback = null;
 function renderCompanionTool() {
   const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
   companionTool.replaceChildren(); if (!agent || !window.aios?.saveAgentTool) return;
@@ -270,6 +270,15 @@ function renderCompanionTool() {
     companionTool.querySelector('select')?.focus();
   };
   companionTool.append(el('h3', 'IA de ce compagnon'), select, note, el('p', 'Sa mémoire et ses règles le suivent d’une IA à l’autre. Ses connecteurs, eux, se règlent dans chaque IA.', 'muted'));
+  // Son modèle, pour l'IA qui le fait travailler : écrit chez lui, dans modele.md.
+  const provider = agent.tool || snapshot.preferredTool; if (!provider || !window.aios.saveAgentModel) return;
+  const own = agent.models?.[provider], feedback = companionModelFeedback?.path === agent.path ? companionModelFeedback : null, redraw = () => { if (settingsCompanion?.path === agent.path && companionSettings.open) renderCompanionTool(); };
+  const save = async next => {
+    try { await saveModel([agent], provider, next); companionModelFeedback = { path: agent.path, text: MODEL_SAVED }; } catch (e) { companionModelFeedback = { path: agent.path, error: true, text: e.message }; }
+    redraw(); companionTool.querySelector('[data-key="companionModel-select"]')?.focus(); return !companionModelFeedback.error;
+  };
+  const modelNote = el('p', feedback?.text || (own?.reset && !own.model ? `${own.reset.model} n’était plus disponible : remis en automatique${own.reset.date ? ` le ${own.reset.date}` : ''}.` : ''), feedback?.error ? 'warning' : 'muted'); modelNote.setAttribute('role', 'status');
+  companionTool.append(el('h3', 'Son modèle'), ...modelSelect('companionModel', provider, own?.model || '', false, save, redraw), modelNote);
 }
 function renderCompanionUpdate() {
   renderCompanionTool(); renderCompanionDelegations(); renderCompanionInstructions(); renderCompanionPilot(); renderCompanionDelete();
@@ -1700,6 +1709,8 @@ function installOffer(tool) {
   box.append(el('p', `Installer ${tool.name} avec la commande officielle :`, 'muted'), command, go, feedback);
   return box;
 }
+// Un modèle refusé vient d'être remis en automatique chez l'agent : la lecture suit.
+window.addEventListener('aios-model-reset', () => { mapReload().catch(() => {}); });
 window.addEventListener('aios-cli-installed', () => { load(true).catch(() => {}); });
 
 async function load(forceRelease = false) {

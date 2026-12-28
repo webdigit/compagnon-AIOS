@@ -7,7 +7,8 @@ import { readMemoryFile } from '../../directory-entries.mjs';
 import { discover, parseVersion } from '../../lib.mjs';
 import { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting, saveAgentTool, agentTool, applyAgentTools } from '../../config.mjs';
 import { meetingLaunch, readMeeting } from '../../team-meeting.mjs';
-import { createToolDetector, cliDefinitions } from '../../cli-tools.mjs';
+import { createToolDetector, cliDefinitions, runCli } from '../../cli-tools.mjs';
+import { createAgentModels } from '../../agent-model.mjs';
 import { TerminalSessions } from '../../pty-sessions.mjs';
 import { UPDATE_PROMPT } from '../../update.mjs';
 import { creationDestination, creationPrompt, installCompanion } from '../../companion-create.mjs';
@@ -31,7 +32,7 @@ import { createAgentDeletion } from '../../agent-delete.mjs';
 import { moveToTrash } from './trash.js';
 import { host } from './host.js';
 import { curlFetch, downloadTemplate } from './network.js';
-import { posixCommand, posixToolDetector, shell, terminalEnv } from './posix.js';
+import { posixCommand, posixRunCli, posixToolDetector, shell, terminalEnv } from './posix.js';
 import { installCommand, installDisplay } from '../../cli-install.mjs';
 import { codexThreadCwds } from './codex-threads.js';
 
@@ -54,7 +55,8 @@ export async function createBackend({ copyText }) {
   const checkTools = async force => (await detectTools(force)).map(t => t.supported && !t.detected && installDisplay(t.id, host.platform) ? { ...t, install: installDisplay(t.id, host.platform) } : t);
   const checkRelease = createReleaseChecker(curlFetch);
   const listeners = new Set();
-  const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand);
+  const agentModels = createAgentModels({ runCli: win ? (id, args) => runCli(id, args, host.env) : posixRunCli });
+  const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand, agentModels);
   let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds, teamMeetings, agentTools } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map(), knownCoordination = null;
   const result = async work => { try { return { ok: true, ...(await work()) }; } catch (e) { return { ok: false, error: e.message }; } };
@@ -209,6 +211,9 @@ export async function createBackend({ copyText }) {
       applyAgentTools({ agents: [agent] }, agentTools); pending = null;
       return { tool: agent.tool };
     }),
+    // Le modèle de chaque agent, écrit dans son modele.md (agent-model.mjs).
+    agentModelChoices: provider => result(() => agentModels.choices(provider)),
+    saveAgentModel: (directories, provider, model) => serial(() => agentModels.save((Array.isArray(directories) ? directories : []).map(agentFor), provider, model).finally(() => { pending = null; })),
     snapshot,
     installTool: tool => result(async () => {
       const found = (await checkTools(true)).find(t => t.id === tool);

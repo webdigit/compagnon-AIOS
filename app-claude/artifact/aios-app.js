@@ -4882,6 +4882,19 @@ function versionLine(text2 = "") {
   }
   return null;
 }
+function modelLines(text2 = "") {
+  const values = [], resets = [];
+  for (const { line, text: raw } of sectionLines(text2)) {
+    const reset = keyLine(raw, RESET_KEYS);
+    if (reset) {
+      if (Object.hasOwn(reset, RESET_KEYS[0])) resets.push({ line, text: raw, values: reset });
+      continue;
+    }
+    const found = keyLine(raw, Object.values(MODEL_KEYS));
+    if (found) values.push({ line, text: raw, key: Object.keys(found)[0], value: Object.values(found)[0] });
+  }
+  return { values, resets };
+}
 function gradeLines(text2 = "") {
   return sectionLines(text2).filter((l) => /Grades actuels/i.test(l.section)).flatMap((l) => {
     const found = keyLine(l.text, GRADE_KEYS);
@@ -4925,6 +4938,15 @@ function formFindings(records, parseTables) {
       else if (!GRADES.includes(grade)) push("capabilities.md", l.line, `Grade « ${values.Grade} » hors du vocabulaire : ${GRADES.filter((g) => g !== "médior").join(", ")}.`, l.text);
       else if (!date(values["Depuis le"])) push("capabilities.md", l.line, `« Depuis le » doit être une date jj/mm/aaaa (lu : « ${values["Depuis le"]} »).`, l.text);
       else if (/[*`]/.test(values.Grade)) push("capabilities.md", l.line, "Le grade s’écrit en clair, sans gras ni accent grave.", l.text);
+    }
+  }
+  const modele = text2("modele.md");
+  if (modele !== void 0) {
+    const { values } = modelLines(modele);
+    for (const key2 of Object.values(MODEL_KEYS)) {
+      const mine = values.filter((v) => v.key === key2);
+      if (mine.length > 1) push("modele.md", mine[1].line, `« ${key2} » apparaît ${mine.length} fois. Une seule ligne par IA : en attendant, AIOS reste en automatique.`, mine[1].text);
+      else if (mine.length && mine[0].value.toLowerCase() !== "automatique" && !validModel(mine[0].value)) push("modele.md", mine[0].line, `« ${key2} » doit valoir « automatique » ou un nom de modèle sans espace : en attendant, AIOS reste en automatique.`, mine[0].text);
     }
   }
   for (const spec of FROZEN_TABLES) {
@@ -4978,7 +5000,7 @@ function formFindings(records, parseTables) {
   }
   return out;
 }
-var plain2, GRADE_KEYS, GRADES, FROZEN_TABLES, escape, placeholder, date;
+var plain2, GRADE_KEYS, GRADES, FROZEN_TABLES, escape, MODEL_KEYS, RESET_KEYS, validModel, placeholder, date;
 var init_fields = __esm({
   "../fields.mjs"() {
     init_globals();
@@ -4994,6 +5016,9 @@ var init_fields = __esm({
       { file: "paire.md", section: /^Mes paires$/i, label: "Mes paires", columns: ["Collègue", "Son projet", "Ce qu'il m'adresse", "Mon rôle", "Chantier", "Relais", "Depuis le"] }
     ];
     escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    MODEL_KEYS = { claude: "Claude", codex: "Codex", gemini: "Gemini" };
+    RESET_KEYS = ["Remis en automatique", "Modèle", "Le"];
+    validModel = (value) => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,79}$/.test(value) && value.toLowerCase() !== "automatique";
     placeholder = (v) => /^<[^>]*>$/.test(plain2(v)) || /^_?ex\./i.test(plain2(v));
     date = (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(plain2(v));
   }
@@ -5013,7 +5038,7 @@ function declaredRenames(text2 = "") {
   return renames;
 }
 function healthProfile(version) {
-  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53|54)\.\d+$/.exec(version || "");
+  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)\.\d+$/.exec(version || "");
   if (!match) return null;
   const minor = Number(match[1]), files2 = [...required];
   if (minor >= 43) files2.push("noyau/recollage.md");
@@ -5157,7 +5182,7 @@ async function buildHealthReport(data, parseTables) {
     group.occurrences++;
     grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.54, forme fixe des champs lus à partir de la 0.54, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.57, forme fixe des champs lus à partir de la 0.54, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
 }
 var required, optional, titles, DELEGATIONS_046, DELEGATIONS_047, actions, activeDelegation, kb, repairableRules, isRepairable, watched;
 var init_health = __esm({
@@ -5167,7 +5192,7 @@ var init_health = __esm({
     init_path();
     init_fields();
     required = ["README.md", "NOYAU-instructions-projet.md", "noyau-local.md", "principles.md", "learned-rules.md", "examples.md", "mistakes.md", "operational-state.md", "objectives.md", "capabilities.md", "VERSION.md"];
-    optional = ["report.md", "equipe.md", "paire.md", "repliques.md", "bonnes-pratiques.md"];
+    optional = ["report.md", "equipe.md", "paire.md", "repliques.md", "bonnes-pratiques.md", "modele.md"];
     titles = { FILE_MISSING: "Fichier attendu absent", FILE_OUTSIDE: "Fichier trouvé hors du dossier mémoire", FILE_UNREADABLE: "Lecture impossible à vérifier", END_MARKER: "Marqueur final absent ou différent", VERSION_PROFILE: "Version hors des profils contrôlés", DUPLICATE_ID: "Identifiant de point répété", RECOMMENDATION_MISSING: "Décision sans recommandation écrite", RELATION_REVIEW: "Relation à examiner", PAIR_CONFLICT: "Rôles de paire contradictoires", VOLUME_OVER: "Fichier au-dessus de son plafond", QUEUE_PENDING: "Dépôts en attente d’intégration", SYNC_DUPLICATE: "Doublon de synchronisation", DELEGATIONS_INCOMPLETE: "Délégations de la version absentes", FIELD_FORM: "Champ lu par AIOS hors de sa forme fixe" };
     DELEGATIONS_046 = ["Intégration", "Tri de volume"];
     DELEGATIONS_047 = ["Doublons de synchro", "Intégration de la file", "Règles dormantes", "Tri de volume", "Découpe préparée", "Intégration"];
@@ -5434,6 +5459,196 @@ var init_delegations = __esm({
   }
 });
 
+// ../agent-model.mjs
+function parseModels(text2 = "") {
+  const { values, resets } = modelLines(text2), out = {};
+  for (const [id, key2] of Object.entries(MODEL_KEYS)) {
+    const found = values.filter((v) => v.key === key2), reset = resets.find((r) => r.values[RESET] === key2);
+    out[id] = { model: found.length === 1 && validModel(found[0].value) ? found[0].value : "", line: found[0]?.line || 0, reset: reset && validModel(reset.values[RESET_KEYS[1]]) ? { model: reset.values[RESET_KEYS[1]], date: /^\d{2}\/\d{2}\/\d{4}$/.test(reset.values[RESET_KEYS[2]] || "") ? reset.values[RESET_KEYS[2]] : "" } : null };
+  }
+  return out;
+}
+async function readModelFile(agentDir) {
+  const file = path_default.join(await memoryPath(agentDir), MODEL_FILE);
+  try {
+    if ((await regular(file)).size > 5e4) throw Error("modele.md est trop volumineux.");
+    return { file, text: await readFile(file, "utf8") };
+  } catch (e) {
+    if (e.code === "ENOENT") return { file, text: "" };
+    throw e;
+  }
+}
+async function readModels(agentDir) {
+  const { text: text2 } = await readModelFile(agentDir);
+  return { text: text2, models: parseModels(text2) };
+}
+function withModel(source, provider, model, refused = "", date2 = /* @__PURE__ */ new Date()) {
+  const key2 = supported(provider), text2 = source.trim() ? source : TEMPLATE, eol = /\r\n/.test(text2) ? "\r\n" : "\n", lines = text2.split(/\r?\n/);
+  const { values, resets } = modelLines(text2), mine = values.filter((v) => v.key === key2), drop = new Set([...mine.slice(1), ...resets.filter((r) => r.values[RESET] === key2)].map((v) => v.line - 1));
+  const row = `${key2} : ${model || AUTO}`;
+  if (mine.length) lines[mine[0].line - 1] = row;
+  let kept = lines.map((line, i) => ({ line, i })).filter(({ i }) => !drop.has(i));
+  const after = Math.max(-1, ...values.map((v) => kept.findIndex((k) => k.i === v.line - 1)));
+  const end = kept.findIndex((k) => /^\[fin de /.test(k.line)), at = after >= 0 ? after + 1 : end >= 0 ? end : kept.length, added = [];
+  if (!mine.length) added.push(row);
+  if (refused) added.push(`${RESET} : ${key2} · ${RESET_KEYS[1]} : ${refused} · ${RESET_KEYS[2]} : ${[date2.getDate(), date2.getMonth() + 1].map((n) => String(n).padStart(2, "0")).join("/")}/${date2.getFullYear()}`);
+  if (after < 0 && added.length) added.push("");
+  kept.splice(at, 0, ...added.map((line) => ({ line })));
+  return kept.map((k) => k.line).join(eol);
+}
+async function writeModel(agentDir, provider, model, { refused = "", expected } = {}) {
+  supported(provider);
+  if (model !== "" && !validModel(model)) throw Error("Nom de modèle non reconnu : lettres, chiffres et . _ : @ / [ ] -, sans espace.");
+  if (locks2.has(agentDir)) throw Error("Un enregistrement est en cours. Réessayez dans un instant.");
+  locks2.add(agentDir);
+  let temporary;
+  try {
+    const { file, text: text2 } = await readModelFile(agentDir), current2 = parseModels(text2)[provider];
+    if (expected !== void 0 && current2.model !== expected) return current2;
+    if (!text2 && !model && !refused) return current2;
+    temporary = path_default.join(path_default.dirname(file), `.modele-${randomUUID()}.tmp`);
+    const next = withModel(text2, provider, model, refused), handle = await open(temporary, "wx");
+    try {
+      await handle.writeFile(next, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(temporary, file);
+    temporary = null;
+    return parseModels(next)[provider];
+  } finally {
+    if (temporary) await unlink(temporary).catch(() => {
+    });
+    locks2.delete(agentDir);
+  }
+}
+function modelRefused(provider, model, output) {
+  const text2 = flatten(output), m = flatten(model), has = (...list) => list.some((s) => text2.includes(s));
+  if (provider === "claude") return has(`because${m}isnotavailable`) ? "continue" : has(`issuewiththeselectedmodel(${m})`) ? "arret" : "";
+  if (provider === "codex") return has(`'${m}'modelisnotsupported`, `unknownmodel:${m}`, `model\`${m}\`doesnotexist`, `model'${m}'doesnotexist`) ? "arret" : "";
+  const at = text2.indexOf(`--model"${m}"`);
+  return has(`invalid--model${m}`) || at >= 0 && text2.slice(at, at + 300).includes("isnotrecognizedasaknownmodel") ? "arret" : "";
+}
+function createAgentModels({ runCli: runCli2, ttl = 6e5 }) {
+  const cache = /* @__PURE__ */ new Map();
+  async function choices(provider, force = false) {
+    supported(provider);
+    if (provider === "claude") return { models: CLAUDE_FAMILIES, listed: false };
+    const known = cache.get(provider);
+    if (known && !force && Date.now() < known.until) return known.value;
+    const value = (async () => {
+      try {
+        const models = LISTS[provider].parse(await runCli2(provider, LISTS[provider].args)).filter((m) => validModel(m.id));
+        return models.length ? { models, listed: true } : { models: [], listed: false };
+      } catch {
+        return { models: [], listed: false };
+      }
+    })();
+    cache.set(provider, { value, until: Date.now() + ttl });
+    value.then((v) => {
+      if (!v.listed) cache.set(provider, { value, until: Date.now() + 2e4 });
+    });
+    return value;
+  }
+  async function refused(agentDir, provider, model) {
+    const text2 = `Le modèle ${model} n’est pas disponible sous ${MODEL_KEYS[provider]} : remis en automatique.`;
+    try {
+      await writeModel(agentDir, provider, "", { refused: model, expected: model });
+      return text2;
+    } catch (e) {
+      return `Le modèle ${model} n’est pas disponible sous ${MODEL_KEYS[provider]} : cette session est en automatique. Le réglage de l’agent n’a pas pu être corrigé : ${e.message}`;
+    }
+  }
+  return {
+    choices,
+    refused,
+    // Relu sur le disque à chaque ouverture. Un fichier absent ou illisible ne bloque jamais l'ouverture.
+    async forLaunch(agentDir, provider) {
+      let model = "";
+      try {
+        model = (await readModels(agentDir)).models[provider]?.model || "";
+      } catch {
+        return { model: "" };
+      }
+      if (!model) return { model: "" };
+      const { models, listed } = await choices(provider);
+      return listed && !models.some((m) => m.id === model) ? { model: "", notice: await refused(agentDir, provider, model) } : { model };
+    },
+    // Le même choix pour un ou plusieurs agents. Un échec chez l'un n'empêche pas les autres.
+    async save(agents, provider, model) {
+      supported(provider);
+      if (!Array.isArray(agents) || !agents.length || agents.length > 500) throw Error("Aucun agent choisi.");
+      if (model !== "") {
+        if (!validModel(model)) throw Error("Nom de modèle non reconnu : lettres, chiffres et . _ : @ / [ ] -, sans espace.");
+        const { models, listed } = await choices(provider);
+        if (listed && !models.some((m) => m.id === model)) throw Error("Ce modèle n’est pas dans la liste de cette IA sur cet ordinateur.");
+      }
+      const saved = [], failed = [];
+      for (const agent of agents) {
+        try {
+          const next = await writeModel(agent.path, provider, model);
+          agent.models = { ...agent.models, [provider]: next };
+          saved.push({ path: agent.path, value: next });
+        } catch (e) {
+          failed.push({ path: agent.path, name: agent.name, error: e.message });
+        }
+      }
+      if (!saved.length) throw Error(failed[0].error);
+      return { saved, failed };
+    }
+  };
+}
+var MODEL_FILE, AUTO, RESET, supported, TEMPLATE, locks2, CLAUDE_FAMILIES, LISTS, modelArguments, flatten, REPLY, typedByUser;
+var init_agent_model = __esm({
+  "../agent-model.mjs"() {
+    init_globals();
+    init_fs_promises();
+    init_path();
+    init_crypto();
+    init_decision_receipts();
+    init_fields();
+    MODEL_FILE = "modele.md";
+    AUTO = "automatique";
+    RESET = RESET_KEYS[0];
+    supported = (provider) => {
+      if (!Object.hasOwn(MODEL_KEYS, provider)) throw Error("CLI non pris en charge.");
+      return MODEL_KEYS[provider];
+    };
+    TEMPLATE = `# modele.md : Le modèle de l'agent
+
+> **Statut : RÉGLAGE DE L'OPÉRATEUR.** Quel modèle utiliser, pour chaque IA où l'agent peut
+> tourner. AIOS l'écrit quand l'opérateur choisit dans l'application, et le lit chaque fois qu'il
+> ouvre une session. **L'agent n'a pas besoin de le lire** et ne le change que sous la dictée
+> explicite de l'opérateur, jamais de lui-même.
+>
+> \`automatique\` : l'IA choisit son modèle, comme sans ce fichier. Un modèle choisi qui n'est pas,
+> ou plus, disponible : AIOS remet la ligne à \`automatique\` et l'écrit sur la ligne \`Remis en
+> automatique\`. Un modèle ne vaut que pour son IA, d'où une ligne chacune.
+>
+> **Forme fixe** (FORMAT.md du gabarit, section 5ter) : la clé en début de ligne, \` : \`, la valeur
+> seule. On change une valeur, jamais une clé.
+
+Claude : automatique
+Codex : automatique
+Gemini : automatique
+
+[fin de modele.md]
+`;
+    locks2 = /* @__PURE__ */ new Set();
+    CLAUDE_FAMILIES = ["opus", "sonnet", "haiku", "fable"].map((id) => ({ id, name: `${id[0].toUpperCase()}${id.slice(1)}` }));
+    LISTS = {
+      codex: { args: ["debug", "models"], parse: (out) => JSON.parse(out.slice(out.indexOf("{"))).models.map((m) => ({ id: m.slug, name: m.display_name || m.slug, hidden: m.visibility === "hide" })) },
+      // « <identifiant><tabulation ou espaces><nom> », après une ligne d'attente.
+      gemini: { args: ["models"], parse: (out) => out.split(/\r?\n/).map((l) => /^\s*([a-z0-9][\w.:/-]*)(?:\t+|\s{2,})(\S.*?)\s*$/.exec(l)).filter(Boolean).map(([, id, name]) => ({ id, name })) }
+    };
+    modelArguments = (provider, model) => !model ? [] : provider === "claude" ? ["--model", model, "--fallback-model", "default"] : ["--model", model];
+    flatten = (text2) => text2.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[()][A-Z0-9]|\x1b[=>78]/g, "").replace(/[\s│┃|]+/g, "").toLowerCase();
+    REPLY = /^(?:\x1b\[[?>=]?[\d;]*[cRnuty]|\x1b\[[IO]|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\))+$/;
+    typedByUser = (data) => !REPLY.test(data);
+  }
+});
+
 // ../pilot-maintenance.mjs
 async function regular2(location2, directory = false) {
   const info = await lstat(location2);
@@ -5510,8 +5725,8 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kin
   const group = (snapshot?.coordination?.groups || []).find((g) => key2(g.coordinatorPath) === key2(pilotPath));
   if (!group) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez.");
   const pilot = snapshot.agents.find((a) => key2(a.path) === key2(pilotPath));
-  if (locks2.has(key2(pilotPath))) throw Error("Un réglage de maintenance est déjà en cours pour ce pilote.");
-  locks2.add(key2(pilotPath));
+  if (locks3.has(key2(pilotPath))) throw Error("Un réglage de maintenance est déjà en cours pour ce pilote.");
+  locks3.add(key2(pilotPath));
   try {
     const done = [], at = /* @__PURE__ */ new Date();
     for (const memberPath of memberPaths) {
@@ -5528,10 +5743,10 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kin
     }
     return { status, kind, done };
   } finally {
-    locks2.delete(key2(pilotPath));
+    locks3.delete(key2(pilotPath));
   }
 }
-var PILOT_SCHEMA, PILOT_KINDS, folder2, pattern, kindOf, locks2, valid;
+var PILOT_SCHEMA, PILOT_KINDS, folder2, pattern, kindOf, locks3, valid;
 var init_pilot_maintenance = __esm({
   "../pilot-maintenance.mjs"() {
     init_globals();
@@ -5549,7 +5764,7 @@ var init_pilot_maintenance = __esm({
     folder2 = "decisions-operateur-aios";
     pattern = /^(maintenance-pilote|mise-a-jour-pilote|bonnes-pratiques)-\d{4}-\d{2}-\d{2}T\d{6}-[a-f0-9]{8}\.json$/;
     kindOf = (name) => Object.keys(PILOT_KINDS).find((k) => name.startsWith(PILOT_KINDS[k].prefix + "-"));
-    locks2 = /* @__PURE__ */ new Set();
+    locks3 = /* @__PURE__ */ new Set();
     valid = (r, kind) => r && r.schema === PILOT_KINDS[kind].schema && ["granted", "withdrawn"].includes(r.status) && typeof r.pilot === "string" && r.pilot && typeof r.member === "string" && r.member && Number.isFinite(Date.parse(r.at)) && r.recordedBy === "AIOS";
   }
 });
@@ -5776,6 +5991,14 @@ async function discover(roots, { journal } = {}) {
         issues.push(`Reçus de maintenance : ${e.message}`);
       }
       parsed.activityAt = await memoryActivity(dir, Object.values(metadata).map((m) => m.modified));
+      try {
+        const { text: text2, models } = await readModels(dir);
+        parsed.models = models;
+        if (text2) texts[MODEL_FILE] = text2;
+      } catch (e) {
+        parsed.models = parseModels("");
+        issues.push(`${MODEL_FILE} : ${e.code || e.message}`);
+      }
       parsed.quips = parseQuips(texts["repliques.md"]);
       agents.push({ name: path_default.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
@@ -5807,6 +6030,7 @@ var init_lib = __esm({
     init_health();
     init_missions_exchange();
     init_delegations();
+    init_agent_model();
     init_fields();
     init_pilot_maintenance();
     files = ["operational-state.md", "capabilities.md", "mistakes.md", "learned-rules.md", "VERSION.md", "objectives.md", "equipe.md", "principles.md", "paire.md", "report.md", "repliques.md", "procedures.md"];
@@ -6191,6 +6415,12 @@ async function cliLaunch(executable, env = process.env) {
   for (const d of dirs) if (await isFile(path_default.join(d, "node.exe"))) return { executable: path_default.join(d, "node.exe"), args: [target] };
   throw Error("Node.js (node.exe) est introuvable : ce CLI en a besoin. Installez-le, ou installez le CLI avec son installeur officiel.");
 }
+async function runCli(id, args, env = process.env) {
+  const command = await cliLaunch(await findCli(id, env), env);
+  const running = run2(command.executable, [...command.args, ...args], { env: { ...env, NoDefaultCurrentDirectoryInExePath: "1" }, windowsHide: true, timeout: 15e3, maxBuffer: 3e7 });
+  running.child?.stdin?.end();
+  return (await running).stdout;
+}
 function createToolDetector(env = process.env) {
   let cached, expires = 0, pending;
   return async (force = false) => {
@@ -6382,6 +6612,9 @@ async function writeConfiguration(file, config) {
   }
 }
 
+// src/backend.mjs
+init_agent_model();
+
 // ../pty-sessions.mjs
 init_globals();
 
@@ -6488,11 +6721,16 @@ $global:LASTEXITCODE = $process.ExitCode
 }
 
 // ../pty-sessions.mjs
+init_agent_model();
+var RELAUNCH_MS = 12e4;
 var TerminalSessions = class {
   sessions = /* @__PURE__ */ new Map();
-  constructor(notify, buildCommand) {
+  opening = /* @__PURE__ */ new Set();
+  // models (createAgentModels) : le modèle choisi chez l'agent. Sans lui, tout part en automatique.
+  constructor(notify, buildCommand, models = null) {
     this.notify = notify;
     this.buildCommand = buildCommand;
+    this.models = models;
   }
   async start(agent, mode, prompt, provider = "claude") {
     if (!isSupportedCli(provider)) throw Error("CLI non pris en charge.");
@@ -6507,17 +6745,31 @@ var TerminalSessions = class {
       if (ended) this.sessions.delete(ended.id);
       else throw Error("Huit sessions sont déjà ouvertes. Arrêtez une session avant de continuer.");
     }
-    const command = this.buildCommand ? await this.buildCommand({ agent, mode, prompt, provider }) : await this.windowsCommand(agent.path, mode, prompt, provider);
+    if (this.opening.has(agent.path)) throw Error("Une session s’ouvre déjà pour cet agent. Attendez un instant.");
+    this.opening.add(agent.path);
+    try {
+      return await this.open(agent, mode, prompt, provider);
+    } finally {
+      this.opening.delete(agent.path);
+    }
+  }
+  async open(agent, mode, prompt, provider) {
+    const { model = "", notice = "" } = this.models ? await this.models.forLaunch(agent.path, provider) : {};
+    const command = await this.agentCommand({ agent, mode, prompt, provider, model });
+    return this.launch({ directory: agent.path, name: agent.name, mode, provider, model, notice, request: { agent, mode, prompt, provider } }, command);
+  }
+  async agentCommand(request) {
+    const command = this.buildCommand ? await this.buildCommand(request) : await this.windowsCommand(request);
     const args = command.args.filter((a) => a !== "-NoExit");
     if (!this.buildCommand) {
       const script2 = import_buffer.Buffer.from(args.at(-1), "base64").toString("utf16le") + "; exit $LASTEXITCODE";
       args[args.length - 1] = import_buffer.Buffer.from(script2, "utf16le").toString("base64");
     }
-    return this.launch({ directory: agent.path, name: agent.name, mode, provider }, { ...command, args });
+    return { ...command, args };
   }
-  async windowsCommand(directory, mode, prompt, provider) {
+  async windowsCommand({ agent, mode, prompt, provider, model }) {
     const cli = await cliLaunch(await findCli(provider));
-    return terminalCommand(directory, cli.executable, process.env, prompt, [...cli.args, ...qualityArguments(mode, provider), ...promptArguments(provider, prompt)]);
+    return terminalCommand(agent.path, cli.executable, process.env, prompt, [...cli.args, ...qualityArguments(mode, provider), ...modelArguments(provider, model), ...promptArguments(provider, prompt)]);
   }
   // Installation d'un CLI absent : la commande de l'installeur officiel (cli-install.mjs), dans un terminal visible.
   async startInstall(provider, command, directory) {
@@ -6531,21 +6783,70 @@ var TerminalSessions = class {
     }
     return this.launch({ directory, name: "Installation", mode: "install", provider }, command);
   }
-  launch({ directory, name, mode, provider }, command) {
-    const ptyProcess = node_pty_default.spawn(command.executable, command.args, { name: "xterm-256color", cols: 100, rows: 28, cwd: command.options.cwd, env: { ...command.options.env, TERM: "xterm-256color", COLORTERM: "truecolor" }, useConpty: true, useConptyDll: true });
-    const s = { id: randomUUID(), directory, name, mode, provider, toolName: cliDefinitions.find((t) => t.id === provider).name, process: ptyProcess, running: true, output: "", seq: 0, exitCode: null };
+  launch({ directory, name, mode, provider, model = "", notice = "", request = null }, command) {
+    const s = { id: randomUUID(), directory, name, mode, provider, model, notice, request, toolName: cliDefinitions.find((t) => t.id === provider).name, process: null, running: true, output: "", seq: 0, exitCode: null, cols: 100, rows: 28, startedAt: Date.now(), typed: false, recent: "" };
+    this.attach(s, command);
     this.sessions.set(s.id, s);
+    return this.info(s);
+  }
+  attach(s, command) {
+    const ptyProcess = node_pty_default.spawn(command.executable, command.args, { name: "xterm-256color", cols: s.cols, rows: s.rows, cwd: command.options.cwd, env: { ...command.options.env, TERM: "xterm-256color", COLORTERM: "truecolor" }, useConpty: true, useConptyDll: true });
+    s.process = ptyProcess;
     ptyProcess.onData((data) => {
-      s.output = (s.output + data).slice(-1e6);
-      s.seq++;
-      this.notify({ id: s.id, type: "data", data, seq: s.seq });
+      if (s.process !== ptyProcess) return;
+      this.emit(s, data);
+      if (!s.model) return;
+      s.recent = (s.recent + data).slice(-8e3);
+      const refusal = modelRefused(s.provider, s.model, s.recent);
+      if (refusal) void this.modelFallback(s, refusal);
     });
     ptyProcess.onExit(({ exitCode }) => {
+      if (s.process !== ptyProcess || !s.running) return;
       s.running = false;
       s.exitCode = exitCode;
       this.notify({ id: s.id, type: "exit", exitCode });
     });
-    return this.info(s);
+  }
+  emit(s, data) {
+    s.output = (s.output + data).slice(-1e6);
+    s.seq++;
+    this.notify({ id: s.id, type: "data", data, seq: s.seq });
+  }
+  // L'IA a refusé le modèle choisi : le réglage de l'agent revient à automatique. Claude continue seul avec son
+  // modèle par défaut (--fallback-model). Sinon AIOS relance la même demande, une seule fois (s.model est vidé),
+  // et seulement si la session vient de s'ouvrir et que personne n'y a rien tapé.
+  async modelFallback(s, refusal) {
+    const model = s.model;
+    s.model = "";
+    s.recent = "";
+    const relaunch = refusal === "arret" && !!s.request && !s.typed && Date.now() - s.startedAt < RELAUNCH_MS;
+    const old = s.process;
+    if (relaunch) {
+      s.process = null;
+      try {
+        old.kill();
+      } catch {
+      }
+    }
+    s.notice = this.models ? await this.models.refused(s.directory, s.provider, model) : "";
+    if (relaunch && s.running) {
+      this.emit(s, `\x1Bc[AIOS] ${s.notice}\r
+[AIOS] La même demande repart en automatique.\r
+\r
+`);
+      try {
+        const command = await this.agentCommand({ ...s.request, model: "" });
+        if (s.running) this.attach(s, command);
+      } catch (e) {
+        if (s.running) {
+          s.running = false;
+          this.emit(s, `[AIOS] ${e.message}\r
+`);
+          this.notify({ id: s.id, type: "exit", exitCode: -1 });
+        }
+      }
+    }
+    this.notify({ id: s.id, type: "model", notice: s.notice, directory: s.directory });
   }
   get(id) {
     const s = this.sessions.get(id);
@@ -6557,7 +6858,7 @@ var TerminalSessions = class {
     return s ? this.info(s) : null;
   }
   info(s) {
-    return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, running: s.running, exitCode: s.exitCode };
+    return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, notice: s.notice, running: s.running, exitCode: s.exitCode };
   }
   state(id) {
     const s = this.get(id);
@@ -6567,19 +6868,22 @@ var TerminalSessions = class {
     const s = this.get(id);
     if (!s.running) throw Error("La session est arrêtée.");
     if (typeof data !== "string" || data.length > 65536) throw Error("Saisie invalide.");
-    s.process.write(data);
+    if (typedByUser(data)) s.typed = true;
+    s.process?.write(data);
   }
   resize(id, cols, rows) {
     const s = this.get(id);
     if (!s.running) return;
     if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 2 || cols > 500 || rows < 1 || rows > 300) throw Error("Dimensions invalides.");
-    s.process.resize(cols, rows);
+    s.cols = cols;
+    s.rows = rows;
+    s.process?.resize(cols, rows);
   }
   stop(id) {
     const s = this.get(id);
     if (s.running) {
-      s.process.kill();
       s.running = false;
+      s.process?.kill();
       this.notify({ id, type: "exit", exitCode: null });
     }
   }
@@ -7917,6 +8221,7 @@ async function downloadTemplate(version, install) {
 // src/posix.js
 init_globals();
 init_host();
+init_agent_model();
 var run6 = promisify(execFile);
 var MARK2 = "__AIOS__";
 function shell(env = host.env, platform2 = host.platform) {
@@ -7977,10 +8282,10 @@ function terminalEnv(env = host.env) {
   const lang = env.LANG || env.LC_ALL || "en_US.UTF-8";
   return { ...env, TERM: env.TERM && env.TERM !== "dumb" ? env.TERM : "xterm-256color", COLORTERM: env.COLORTERM || "truecolor", LANG: lang, LC_CTYPE: env.LC_CTYPE || lang };
 }
-async function posixCommand({ agent, mode, prompt, provider }) {
+async function posixCommand({ agent, mode, prompt, provider, model = "" }) {
   if (!isSupportedCli(provider)) throw Error("CLI non pris en charge.");
   await ensurePath();
-  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...promptArguments(provider, prompt), ...prompt ? ['"$AIOS_PROMPT"'] : []].join(" ");
+  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...modelArguments(provider, model).map((a) => a === model ? '"$AIOS_MODEL"' : a), ...promptArguments(provider, prompt), ...prompt ? ['"$AIOS_PROMPT"'] : []].join(" ");
   const script2 = `PATH="$AIOS_PATH"; export PATH
 cd "$AIOS_AGENT_DIRECTORY" || exit 1
 unset AIOS_PATH AIOS_AGENT_DIRECTORY
@@ -7988,7 +8293,7 @@ ${launch}`;
   return {
     executable: shell(),
     args: ["-l", "-c", script2],
-    options: { cwd: agent.path, env: { ...terminalEnv(), AIOS_PATH: host.env.PATH, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: cliDefinitions.find((t) => t.id === provider).command, AIOS_PROMPT: prompt || "" } }
+    options: { cwd: agent.path, env: { ...terminalEnv(), AIOS_PATH: host.env.PATH, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: cliDefinitions.find((t) => t.id === provider).command, AIOS_PROMPT: prompt || "", ...model ? { AIOS_MODEL: model } : {} } }
   };
 }
 var notFoundReason = ({ name, command }) => `${name} introuvable sur ce poste. AIOS a cherché dans le PATH de votre shell (connexion et ~/.zshrc), ~/.local/bin, /opt/homebrew/bin, /usr/local/bin et les dossiers npm, nvm, bun et volta. Dans un Terminal, « command -v ${command} » donne son emplacement.`;
@@ -8013,6 +8318,13 @@ printf '${MARK2}%s\\n' "$exe"
   if (error) return { ...tool, detected: true, available: false, executable, version, reason: error.code === "ETIMEDOUT" ? "Trouvé, mais la commande --version dépasse 20 secondes." : "Trouvé, mais la commande --version échoue." };
   const recognized = recognizedVersion(tool.id, version);
   return { ...tool, detected: true, available: recognized, executable, version, ...recognized ? {} : { reason: "La réponse --version n’identifie pas un CLI compatible." } };
+}
+async function posixRunCli(id, args) {
+  await ensurePath();
+  const { command } = cliDefinitions.find((t) => t.id === id);
+  if (args.some((a) => !/^[a-z]+$/.test(a))) throw Error("Arguments de lancement invalides.");
+  return (await run6(shell(), ["-c", `PATH="$AIOS_PATH"; export PATH
+exec ${command} ${args.join(" ")} </dev/null`], { env: { ...terminalEnv(), AIOS_PATH: host.env.PATH || "" }, timeout: 15e3, maxBuffer: 3e7 })).stdout;
 }
 function posixToolDetector() {
   let cached, expires = 0, pending;
@@ -8125,13 +8437,14 @@ async function createBackend({ copyText }) {
   const checkTools = async (force) => (await detectTools(force)).map((t) => t.supported && !t.detected && installDisplay(t.id, host.platform) ? { ...t, install: installDisplay(t.id, host.platform) } : t);
   const checkRelease = createReleaseChecker(curlFetch);
   const listeners = /* @__PURE__ */ new Set();
+  const agentModels = createAgentModels({ runCli: win ? (id, args) => runCli(id, args, host.env) : posixRunCli });
   const terminals = new TerminalSessions((message) => listeners.forEach((fn) => {
     try {
       fn(message);
     } catch (e) {
       console.error(e);
     }
-  }), win ? null : posixCommand);
+  }), win ? null : posixCommand, agentModels);
   let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds: pilotRounds2, teamMeetings: teamMeetings2, agentTools: agentTools2 } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
   let saving = false, creatingCompanion = false, pending = null, knownAgents = /* @__PURE__ */ new Map(), knownCoordination = null;
   const result = async (work) => {
@@ -8330,6 +8643,11 @@ async function createBackend({ copyText }) {
       pending = null;
       return { tool: agent.tool };
     }),
+    // Le modèle de chaque agent, écrit dans son modele.md (agent-model.mjs).
+    agentModelChoices: (provider) => result(() => agentModels.choices(provider)),
+    saveAgentModel: (directories, provider, model) => serial(() => agentModels.save((Array.isArray(directories) ? directories : []).map(agentFor), provider, model).finally(() => {
+      pending = null;
+    })),
     snapshot,
     installTool: (tool) => result(async () => {
       const found = (await checkTools(true)).find((t) => t.id === tool);

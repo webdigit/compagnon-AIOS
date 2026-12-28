@@ -10,6 +10,7 @@ import { checkPilotAgreements } from './agreement-journal.mjs';
 import { buildHealthReport } from './health.mjs';
 import { attachMissionExchanges } from './missions-exchange.mjs';
 import { parseDelegations, delegationProgress } from './delegations.mjs';
+import { readModels, parseModels, MODEL_FILE } from './agent-model.mjs';
 import { versionLine, gradeLines } from './fields.mjs';
 import { readPilotReceipts, pilotState } from './pilot-maintenance.mjs';
 
@@ -196,6 +197,9 @@ export async function discover(roots, { journal } = {}) {
       try { const { receipts, issues: bad } = await readPilotReceipts(dir); parsed.pilotMaintenance = pilotState(receipts, dir, 'maintenance'); parsed.pilotUpdate = pilotState(receipts, dir, 'update'); parsed.pilotPractices = pilotState(receipts, dir, 'practices'); issues.push(...bad); }
       catch (e) { issues.push(`Reçus de maintenance : ${e.message}`); }
       parsed.activityAt = await memoryActivity(dir, Object.values(metadata).map(m => m.modified));
+      // Pas dans « files » : écrit par AIOS au clic, il ferait passer l'agent pour actif sur le Plateau.
+      try { const { text, models } = await readModels(dir); parsed.models = models; if (text) texts[MODEL_FILE] = text; }
+      catch (e) { parsed.models = parseModels(''); issues.push(`${MODEL_FILE} : ${e.code || e.message}`); }
       parsed.quips = parseQuips(texts['repliques.md']);
       agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }

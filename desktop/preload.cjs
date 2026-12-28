@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   saveLanguage: language => ipcRenderer.invoke('aios:save-language', language),
   saveTool: tool => ipcRenderer.invoke('aios:save-tool', tool),
   saveAgentTool: (directory, tool) => ipcRenderer.invoke('aios:save-agent-tool', directory, tool),
+  agentModelChoices: provider => ipcRenderer.invoke('aios:agent-model-choices', provider),
+  saveAgentModel: (directories, provider, model) => ipcRenderer.invoke('aios:save-agent-model', directories, provider, model),
   snapshot: forceRelease => ipcRenderer.invoke('aios:snapshot', forceRelease === true),
   chooseDirectory: () => ipcRenderer.invoke('aios:choose-directory'),
   saveRoots: roots => ipcRenderer.invoke('aios:save-roots', roots),

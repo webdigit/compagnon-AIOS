@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { host } from './host.js';
 import { cliDefinitions, isSupportedCli, promptArguments, recognizedVersion } from '../../cli-tools.mjs';
 import { qualityArguments } from '../../team-meeting.mjs';
+import { modelArguments } from '../../agent-model.mjs';
 
 const run = promisify(execFile);
 const MARK = '__AIOS__';
@@ -66,17 +67,17 @@ export function terminalEnv(env = host.env) {
   return { ...env, TERM: env.TERM && env.TERM !== 'dumb' ? env.TERM : 'xterm-256color', COLORTERM: env.COLORTERM || 'truecolor', LANG: lang, LC_CTYPE: env.LC_CTYPE || lang };
 }
 
-export async function posixCommand({ agent, mode, prompt, provider }) {
+export async function posixCommand({ agent, mode, prompt, provider, model = '' }) {
   if (!isSupportedCli(provider)) throw Error('CLI non pris en charge.');
   await ensurePath();
   // Le shell de connexion garde l'environnement habituel de l'utilisateur ; le PATH résolu est remis ensuite.
-  // Arguments fixes, écrits par AIOS : des mots simples, sans caractère de shell.
-  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...promptArguments(provider, prompt), ...(prompt ? ['"$AIOS_PROMPT"'] : [])].join(' ');
+  // Arguments fixes, écrits par AIOS : des mots simples, sans caractère de shell. Le nom du modèle, lu chez l'agent, passe par une variable.
+  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...modelArguments(provider, model).map(a => a === model ? '"$AIOS_MODEL"' : a), ...promptArguments(provider, prompt), ...(prompt ? ['"$AIOS_PROMPT"'] : [])].join(' ');
   const script = `PATH="$AIOS_PATH"; export PATH\ncd "$AIOS_AGENT_DIRECTORY" || exit 1\nunset AIOS_PATH AIOS_AGENT_DIRECTORY\n${launch}`;
   return {
     executable: shell(),
     args: ['-l', '-c', script],
-    options: { cwd: agent.path, env: { ...terminalEnv(), AIOS_PATH: host.env.PATH, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: cliDefinitions.find(t => t.id === provider).command, AIOS_PROMPT: prompt || '' } }
+    options: { cwd: agent.path, env: { ...terminalEnv(), AIOS_PATH: host.env.PATH, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: cliDefinitions.find(t => t.id === provider).command, AIOS_PROMPT: prompt || '', ...(model ? { AIOS_MODEL: model } : {}) } }
   };
 }
 
@@ -95,6 +96,14 @@ export async function detectTool(tool, env = host.env, platform = host.platform)
   if (error) return { ...tool, detected: true, available: false, executable, version, reason: error.code === 'ETIMEDOUT' ? 'Trouvé, mais la commande --version dépasse 20 secondes.' : 'Trouvé, mais la commande --version échoue.' };
   const recognized = recognizedVersion(tool.id, version);
   return { ...tool, detected: true, available: recognized, executable, version, ...(recognized ? {} : { reason: 'La réponse --version n’identifie pas un CLI compatible.' }) };
+}
+
+// La sortie d'une commande courte du CLI (liste de ses modèles). Arguments fixes, écrits par AIOS.
+export async function posixRunCli(id, args) {
+  await ensurePath();
+  const { command } = cliDefinitions.find(t => t.id === id);
+  if (args.some(a => !/^[a-z]+$/.test(a))) throw Error('Arguments de lancement invalides.');
+  return (await run(shell(), ['-c', `PATH="$AIOS_PATH"; export PATH\nexec ${command} ${args.join(' ')} </dev/null`], { env: { ...terminalEnv(), AIOS_PATH: host.env.PATH || '' }, timeout: 15000, maxBuffer: 30_000_000 })).stdout;
 }
 
 export function posixToolDetector() {

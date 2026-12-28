@@ -3,7 +3,7 @@ import path from 'node:path';
 import { formFindings } from './fields.mjs';
 
 const required = ['README.md', 'NOYAU-instructions-projet.md', 'noyau-local.md', 'principles.md', 'learned-rules.md', 'examples.md', 'mistakes.md', 'operational-state.md', 'objectives.md', 'capabilities.md', 'VERSION.md'];
-const optional = ['report.md', 'equipe.md', 'paire.md', 'repliques.md', 'bonnes-pratiques.md'];
+const optional = ['report.md', 'equipe.md', 'paire.md', 'repliques.md', 'bonnes-pratiques.md', 'modele.md'];
 const titles = { FILE_MISSING: 'Fichier attendu absent', FILE_OUTSIDE: 'Fichier trouvé hors du dossier mémoire', FILE_UNREADABLE: 'Lecture impossible à vérifier', END_MARKER: 'Marqueur final absent ou différent', VERSION_PROFILE: 'Version hors des profils contrôlés', DUPLICATE_ID: 'Identifiant de point répété', RECOMMENDATION_MISSING: 'Décision sans recommandation écrite', RELATION_REVIEW: 'Relation à examiner', PAIR_CONFLICT: 'Rôles de paire contradictoires', VOLUME_OVER: 'Fichier au-dessus de son plafond', QUEUE_PENDING: 'Dépôts en attente d’intégration', SYNC_DUPLICATE: 'Doublon de synchronisation', DELEGATIONS_INCOMPLETE: 'Délégations de la version absentes', FIELD_FORM: 'Champ lu par AIOS hors de sa forme fixe' };
 
 // Écarts assumés (VERSION.md) : un fichier du gabarit que l'instance a renommé, par choix écrit.
@@ -24,8 +24,8 @@ export function declaredRenames(text = '') {
 
 export function healthProfile(version) {
   // 0.44 et 0.45 gardent les fichiers et marqueurs de la 0.43 (CHANGELOG du gabarit compagnon).
-  // 0.46 ajoute le module noyau/delegations.md ; 0.47 garde les mêmes fichiers ; 0.48 ajoute noyau/maintenance-pilote.md ; 0.49, 0.50 et 0.51 gardent les mêmes fichiers ; 0.52 ajoute noyau/salon.md (repliques.md reste facultatif) ; 0.53 ajoute noyau/reunion.md (bonnes-pratiques.md, chez le pilote seul, reste facultatif) ; 0.54 garde les mêmes fichiers et fixe la forme des champs lus (version et grades en « Clé : valeur », en-têtes figés).
-  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53|54)\.\d+$/.exec(version || '');
+  // 0.46 ajoute le module noyau/delegations.md ; 0.47 garde les mêmes fichiers ; 0.48 ajoute noyau/maintenance-pilote.md ; 0.49, 0.50 et 0.51 gardent les mêmes fichiers ; 0.52 ajoute noyau/salon.md (repliques.md reste facultatif) ; 0.53 ajoute noyau/reunion.md (bonnes-pratiques.md, chez le pilote seul, reste facultatif) ; 0.54 garde les mêmes fichiers et fixe la forme des champs lus (version et grades en « Clé : valeur », en-têtes figés) ; 0.55 et 0.56 gardent les mêmes fichiers ; 0.57 ajoute modele.md, facultatif.
+  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57)\.\d+$/.exec(version || '');
   if (!match) return null;
   const minor = Number(match[1]), files = [...required];
   if (minor >= 43) files.push('noyau/recollage.md');
@@ -193,5 +193,5 @@ export async function buildHealthReport(data, parseTables) {
     const group = grouped.get(f.rule) || { rule: f.rule, title: f.title, agents: new Set(), occurrences: 0 };
     group.agents.add(a.agentPath); group.occurrences++; grouped.set(f.rule, group);
   }
-  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter(g => g.agents.size >= 2).map(g => ({ ...g, agents: [...g.agents] })), scope: 'Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.54, forme fixe des champs lus à partir de la 0.54, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.' };
+  return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter(g => g.agents.size >= 2).map(g => ({ ...g, agents: [...g.agents] })), scope: 'Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.57, forme fixe des champs lus à partir de la 0.54, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.' };
 }

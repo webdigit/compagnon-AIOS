@@ -92,6 +92,16 @@
       return { name, rows, rule: common?.d || null, exceptions, value: label, does: rows.find(r => r.d.does)?.d.does || '' };
     }).filter(t => t.rows.length > 1);
   }
+  // Le modèle, IA par IA (un modèle ne vaut que pour la sienne) : même règle de majorité, parmi les agents qu'elle fait travailler.
+  const modelOf = (agent, tool) => agent.models?.[tool]?.model || '';
+  function teamModels(agents, tools, toolOf) {
+    return tools.map(tool => {
+      const rows = agents.filter(a => toolOf(a) === tool.id), counts = new Map();
+      for (const a of rows) counts.set(modelOf(a, tool.id), (counts.get(modelOf(a, tool.id)) || 0) + 1);
+      const [best, n] = [...counts].sort((a, b) => b[1] - a[1])[0] || ['', 0], common = n * 2 > rows.length;
+      return { tool, rows, rule: common ? best : null, exceptions: common ? rows.filter(a => modelOf(a, tool.id) !== best) : [], value: common ? best || 'automatique' : 'valeurs différentes' };
+    }).filter(t => t.rows.length);
+  }
   const withExceptions = (value, n) => n ? `${value} · ${plural(n, 'exception', 'exceptions')}` : value;
 
   function relations(snapshot) {
@@ -154,6 +164,10 @@
     const relationItems = agent => {
       const out = [], pilot = pilotOf.get(agent), tool = tools.find(t => t.id === toolOf(agent));
       out.push(item('tool', 'Son IA', tool?.name || 'à choisir', 'you', api.agentTool ? 'L’IA qui fait travailler cet agent. Sa mémoire et ses règles le suivent d’une IA à l’autre.' : 'L’IA qui fait travailler cet agent. Pour le moment, tous les agents utilisent l’IA par défaut.', { set: !!api.agentTool, control: { kind: 'agentTool', agent }, where: CONFIG }));
+      if (api.agentModel && tool) {
+        const own = agent.models?.[tool.id], reset = !own?.model && own?.reset;
+        out.push(item('model', 'Son modèle', own?.model || 'automatique', 'you', 'Le modèle utilisé par son IA quand AIOS ouvre une session. En automatique, l’IA choisit. Un modèle qui n’est plus disponible revient tout seul en automatique.', { ownValue: !!own?.model, set: true, extra: reset ? `${reset.model} n’était plus disponible : remis en automatique${reset.date ? ` le ${reset.date}` : ''}.` : '', control: { kind: 'agentModel', agent, provider: tool.id }, where: 'modele.md, chez l’agent' }));
+      }
       if (pilot) out.push(item('pilot', 'Son pilote', pilot.name, 'you', 'Ce que le pilote peut décider pour cet agent, à ta place. Tout se défait d’un mot.', { ownValue: true, set: true, control: { kind: 'pilot', agent }, where: 'Accord déposé dans le dossier de l’agent' }));
       return out;
     };
@@ -167,9 +181,10 @@
     // Les réglages qui valent pour toute l'équipe : la règle, puis ceux qui font exception.
     const accordItem = (c, accord, list, more) => { const a = ACCORDS[accord], t = teamAccord(snapshot, c, accord); return item(`${accord}:${c.path}`, coordinators.filter(x => list.includes(x)).length > 1 ? `${a.title} · ${c.name}` : a.title, withExceptions(t.value, t.exceptions.length), a.src, a.desc, { set: true, control: { kind: 'teamAccord', accord, agent: c }, where: accord === 'practices' ? 'bonnes-pratiques.md, chez le pilote' : 'Accord déposé chez chaque membre et chez le pilote', ...more }); };
     const teamFor = (list, dept) => {
-      const own = list.filter(a => a.tool).length;
+      const own = list.filter(a => a.tool).length, models = api.agentModel ? teamModels(list, tools, toolOf) : [];
       return { id: 'team', kind: 'theme', title: dept ? 'Réglages du département entier' : 'Réglages pour tous', icon: '∴', desc: 'Une règle pour tous, et les agents qui font exception.', empty: 'Rien à régler en commun pour le moment.', items: [
         ...!dept && api.agentTool ? [item('ai', 'IA de l’équipe', withExceptions(tools.find(t => t.id === snapshot.preferredTool)?.name || 'à choisir', own), 'you', 'Tous les agents l’utilisent, sauf ceux à qui tu en as donné une autre.', { set: true, control: { kind: 'teamTool', agents: list }, where: CONFIG })] : [],
+        ...models.map(t => item(`model:${t.tool.id}`, models.length > 1 ? `Modèle avec ${t.tool.name}` : 'Modèle de l’équipe', withExceptions(t.value, t.exceptions.length), 'you', 'Tous les agents de cette IA l’utilisent, sauf ceux à qui tu en as donné un autre. En automatique, l’IA choisit.', { ownValue: !!t.rule && !t.exceptions.length, set: true, control: { kind: 'teamModel', agents: list, provider: t.tool.id }, where: 'modele.md, chez chaque agent' })),
         ...coordinators.filter(c => list.includes(c)).flatMap(c => [accordItem(c, 'maintenance', list), accordItem(c, 'update', list), accordItem(c, 'practices', list, { twin: true })]),
         ...teamDelegations(list).map(t => item(`delegation:${t.name}`, t.name, withExceptions(t.value, t.exceptions.length), 'base', t.does || 'Décision que l’agent prend seul, puis annonce.', { own: true, ownDesc: !!t.does, set: true, control: { kind: 'teamDelegation', name: t.name, agents: list, scope: dept?.path || '' }, where: 'capabilities.md, chez chaque agent' }))
       ] };
@@ -376,7 +391,8 @@
   function drawAgent(draw, model, chain, go) {
     const { side, midX, midW, rightX } = draw, node = chain[chain.length - 1], a = node.agent, themes = model.themesOf(a), pilot = model.pilotOf.get(a), tool = model.tools.find(t => t.id === model.toolOf(a)), H = Math.max(520, themes.length * 72 + 80), cy = H / 2 + 20;
     draw.heads('Ce qui le fait travailler', 'L’agent', 'Ce qu’il suit et ce qu’il sait');
-    const left = [['Toi', pilot ? 'tu décides et tu corriges' : 'il te rend compte directement', '●', 'you', null, 'décide'], pilot && [pilot.name, 'son pilote', initials(pilot.name), 'trunk', () => go([...node.path, 'pilot']), 'pilote', true], [tool?.name || 'Choisir une IA', a.tool ? 'choisie pour lui' : 'l’IA par défaut', (tool?.name || '?')[0], toolColor(tool?.id), () => go([...node.path, 'tool']), 'fait tourner'], ['Socle commun', 'le même pour tous', '=', 'base', () => go([...node.path.slice(0, -1), 'common']), 'donne les bases']].filter(Boolean), ly = draw.column(left.length, 62, 48, H);
+    const modelItem = node.items.find(i => i.id === 'model');
+    const left = [['Toi', pilot ? 'tu décides et tu corriges' : 'il te rend compte directement', '●', 'you', null, 'décide'], pilot && [pilot.name, 'son pilote', initials(pilot.name), 'trunk', () => go([...node.path, 'pilot']), 'pilote', true], [tool?.name || 'Choisir une IA', a.tool ? 'choisie pour lui' : 'l’IA par défaut', (tool?.name || '?')[0], toolColor(tool?.id), () => go([...node.path, 'tool']), 'fait tourner'], modelItem && [modelItem.ownValue ? modelItem.value : 'Automatique', modelItem.extra ? 'son modèle, revenu en automatique' : 'son modèle', '◇', toolColor(tool?.id), () => go([...node.path, 'model']), 'avec ce modèle', modelItem.ownValue], ['Socle commun', 'le même pour tous', '=', 'base', () => go([...node.path.slice(0, -1), 'common']), 'donne les bases']].filter(Boolean), ly = draw.column(left.length, 62, 48, H);
     left.forEach(([t, s, icon, c, act, verb, own], i) => { const n = draw.node(0, ly(i), side, 62, { t, s, icon, c, own, key: `left${i}`, go: act }), ty = cy + (i - (left.length - 1) / 2) * 18; draw.link(side, n.my, midX, ty, c); draw.label(side + (midX - side) * .42, n.my + (ty - n.my) * .4, verb, c); });
     draw.node(midX, cy - 60, midW, 120, { t: a.name, own: true, s: skill(a), ownS: true, icon: initials(a.name), c: toolColor(tool?.id), cls: 'is-center' });
     const ry = draw.column(themes.length, 58, 14, H), both = t => t.items.some(i => i.src === 'base');
@@ -419,5 +435,5 @@
 
   // Relecture des dossiers : ne pas effacer une valeur en cours de saisie dans la fiche ouverte.
   const typing = host => [...host.querySelectorAll('.map-card input')].some(i => ['text', 'number'].includes(i.type) && i.value !== i.defaultValue);
-  window.aiosMap = Object.freeze({ typing, render, buildModel, search, parseRules, parsePrinciples, parseProcedures, teamAccord, teamDelegations, open: path => { state.path = path; state.query = ''; }, openAgent: path => { state.path = [`agent:${path}`]; state.query = ''; } });
+  window.aiosMap = Object.freeze({ typing, render, buildModel, search, parseRules, parsePrinciples, parseProcedures, teamAccord, teamDelegations, teamModels, open: path => { state.path = path; state.query = ''; }, openAgent: path => { state.path = [`agent:${path}`]; state.query = ''; } });
 })();

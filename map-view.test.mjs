@@ -59,3 +59,12 @@ test('réglage pour tous : un accord repris est une exception, un membre sans re
   const t = map.teamAccord(shot(list, [], [team(v, list.slice(1))]), v, 'practices'); assert.equal(t.on, true); assert.equal(t.value, '2 sur 5'); assert.deepEqual(names(t.exceptions), ['C']); assert.deepEqual(names(t.pending), ['D', 'E']);
   const off = map.teamAccord(shot([v, list[3]], [], [team(v, [list[3]])]), v, 'practices'); assert.equal(off.on, false); assert.equal(off.exceptions.length, 0); assert.equal(off.value, 'non');
 });
+test('modèle : par agent selon son IA, règle de l’équipe à la majorité, exceptions, retour en automatique signalé', () => {
+  const a = agent('Alice', '/A', { models: { claude: { model: 'opus', reset: null } } }), b = agent('Bob', '/A', { models: { claude: { model: 'opus', reset: null } } }), c = agent('Chloe', '/A', { models: { claude: { model: '', reset: { model: 'vieux-1', date: '27/12/2026' } } } }), d = agent('Dan', '/A', { tool: 'codex' });
+  const snapshot = shot([a, b, c, d], [department('/A', 4)]); snapshot.tools.push({ id: 'codex', name: 'Codex', supported: true, available: true });
+  const model = map.buildModel(snapshot, { agentTool: true, agentModel: true }), items = path => model.resolve(path).at(-1).items, own = x => items(model.pathOf(x)).find(i => i.id === 'model');
+  assert.deepEqual(plain([a, c, d].map(x => [own(x).value, own(x).control.provider])), [['opus', 'claude'], ['automatique', 'claude'], ['automatique', 'codex']]);
+  assert.match(own(c).extra, /vieux-1 n’était plus disponible : remis en automatique le 27\/12\/2026/); assert.equal(own(a).extra, '');
+  assert.deepEqual(plain(items(['team']).filter(i => i.id.startsWith('model:')).map(i => [i.title, i.value])), [['Modèle avec Claude', 'opus · 1 exception'], ['Modèle avec Codex', 'automatique']]);
+  assert.equal(map.buildModel(snapshot, { agentTool: true }).resolve(model.pathOf(a)).at(-1).items.some(i => i.id === 'model'), false);
+});

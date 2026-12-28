@@ -15,7 +15,9 @@ async function createWindow() {
   const { discover, parseVersion } = await import('../lib.mjs');
   const { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting, saveAgentTool, agentTool, applyAgentTools } = await import('../config.mjs');
   const { meetingLaunch, readMeeting } = await import('../team-meeting.mjs');
-  const { createToolDetector } = await import('../cli-tools.mjs');
+  const { createToolDetector, runCli } = await import('../cli-tools.mjs');
+  const { createAgentModels } = await import('../agent-model.mjs');
+  const agentModels = createAgentModels({ runCli: smoke ? async () => '' : runCli });
   const checkTools = smoke ? async () => [{ id: 'claude', name: 'Claude CLI', supported: true, available: true, detected: true, version: 'Test' }, { id: 'codex', name: 'Codex CLI', supported: true, available: true, detected: true, version: 'Test' }] : createToolDetector();
   const { TerminalSessions } = await import('../pty-sessions.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
@@ -41,6 +43,7 @@ async function createWindow() {
   const terminals = new TerminalSessions(message => {
     if (window && !window.isDestroyed()) window.webContents.send('aios:terminal-event', message);
   }, smoke ? async ({ mode, prompt }) => { if (mode === 'decision') lastDecisionPrompt = prompt; if (mode === 'health') lastHealthPrompt = prompt; if (mode === 'mistake') lastMistakePrompt = prompt; if (mode === 'create') lastCreatePrompt = prompt; return { executable: path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit'], options: { cwd: smokeDirectory, env: process.env } }; } : null);
+  terminals.models = agentModels;
   let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds, teamMeetings, agentTools } = await loadConfig(configFile, [path.join(os.homedir(), 'Claude'), path.join(os.homedir(), 'Codex')]);
   nativeTheme.themeSource = theme;
   const checkSender = event => {
@@ -106,6 +109,25 @@ async function createWindow() {
       return { ok: true, tool: agent.tool };
     } catch (e) { return { ok: false, error: e.message }; }
     finally { saving = false; }
+  });
+  // Le modèle de chaque agent, écrit dans son modele.md (agent-model.mjs).
+  ipcMain.handle('aios:agent-model-choices', async (event, provider) => {
+    checkSender(event);
+    try { return { ok: true, ...(await agentModels.choices(provider)) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('aios:save-agent-model', async (event, directories, provider, model) => {
+    checkSender(event);
+    if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
+    saving = true;
+    try {
+      const agents = (Array.isArray(directories) ? directories : []).map(d => {
+        const agent = typeof d === 'string' && path.isAbsolute(d) && knownAgents.get(path.resolve(d).toLowerCase());
+        if (!agent) throw Error('Ce compagnon n’est plus dans le périmètre parcouru. Actualisez.');
+        return agent;
+      });
+      return { ok: true, ...(await agentModels.save(agents, provider, model)) };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { saving = false; pending = null; }
   });
   const { previewDecision, acceptDecision } = await import('../decision-receipts.mjs');
   for (const [channel, operation] of [['aios:preview-decision', previewDecision], ['aios:accept-decision', acceptDecision]]) {
