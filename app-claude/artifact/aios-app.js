@@ -6937,9 +6937,34 @@ function creationDestination(roots, selectedRoot, folderName) {
   if (agentDisplayKey(path_default.dirname(destination)) !== agentDisplayKey(root)) throw Error("Le compagnon doit être créé directement dans l’emplacement choisi.");
   return { root, name, destination };
 }
-function creationPrompt(version) {
+var PROFILE = { name: ["Nom de l’agent", 80], role: ["Première compétence", 160], mission: ["Mission", 1500], limits: ["Ne fait jamais", 1e3], habits: ["Façon de travailler", 1e3] };
+function companionProfile(value) {
+  if (!value || typeof value !== "object") return null;
+  const out = {};
+  for (const [key2, [label, max]] of Object.entries(PROFILE)) {
+    const text2 = String(value[key2] ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu, "").trim();
+    if (text2.length > max) throw Error(`« ${label} » doit tenir en ${max} caractères.`);
+    out[key2] = max > 160 ? text2 : text2.replace(/\s+/g, " ");
+  }
+  if (!out.name || !out.role) throw Error("Il faut au moins un nom et un rôle.");
+  return out;
+}
+function creationPrompt(creation) {
+  const { version, profile = null } = creation && typeof creation === "object" ? creation : { version: creation };
   if (!/^\d+\.\d+\.\d+$/.test(version || "")) throw Error("Version du gabarit invalide.");
-  return `Cette instance vient d’être créée depuis le gabarit Compagnon ${version}. Lis les instructions de cet agent avant de travailler. template/ a été copié dans ai-memory/, et CLAUDE.md, AGENTS.md et GEMINI.md sont à la racine. equipe.md et paire.md n’ont pas été installés. L’identité, la mission et les règles locales ne sont pas encore définies. Aide-moi à les définir, et inscris ${version} comme version courante de cette copie. Propose les changements, puis attends mon accord explicite avant toute écriture. Ne modifie pas les noyaux ni le mécanisme de démarrage. N’invente pas de faits absents de nos échanges.`;
+  const start2 = `Cette instance vient d’être créée depuis le gabarit Compagnon ${version}. Lis les instructions de cet agent avant de travailler. template/ a été copié dans ai-memory/, et CLAUDE.md, AGENTS.md et GEMINI.md sont à la racine. equipe.md et paire.md n’ont pas été installés.`;
+  const sheet = companionProfile(profile);
+  if (!sheet) return `${start2} L’identité, la mission et les règles locales ne sont pas encore définies. Aide-moi à les définir, et inscris ${version} comme version courante de cette copie. Propose les changements, puis attends mon accord explicite avant toute écriture. Ne modifie pas les noyaux ni le mécanisme de démarrage. N’invente pas de faits absents de nos échanges.`;
+  const lines = Object.entries(PROFILE).filter(([key2]) => sheet[key2]).map(([key2, [label]]) => `- ${label} : ${sheet[key2].replace(/\n+/g, "\n  ")}`);
+  return `${start2}
+
+J’ai rempli cette fiche dans AIOS :
+
+${lines.join("\n")}
+
+En cliquant sur Créer, j’ai donné mon accord pour inscrire cette fiche dans ai-memory/, et ${version} comme version courante. Fais-le maintenant, sans me redemander : remplis les trous d’identité et de mission partout où le gabarit les prévoit, la première compétence au grade de départ (stagiaire, niveau 1), chaque « Ne fait jamais » comme un interdit de plus dans principles.md, et la façon de travailler à sa place. Garde mes mots. Dans les noyaux, remplis seulement les trous entre chevrons, sans toucher au reste ni au mécanisme de démarrage. La fiche n’ouvre aucun droit de plus.
+
+Montre-moi ensuite, en quelques lignes, ce que tu as écrit, et demande en un seul message ce qui te manque pour commencer. N’invente rien : un trou sans réponse reste un trou. Pour tout ce qui n’est pas dans la fiche, propose, puis attends mon accord explicite avant d’écrire.`;
 }
 async function installCompanion(source, destination) {
   const template = path_default.join(source, "template");
@@ -8684,7 +8709,7 @@ async function createBackend({ copyText }) {
       return done;
     }),
     openClaude: (directory) => openClaude(directory),
-    startNewCompanion: (directory, version) => openClaude(directory, "create", version),
+    startNewCompanion: (directory, creation) => openClaude(directory, "create", creation),
     updateCompanion: (directory) => openClaude(directory, "update"),
     changeDelegation: (directory, change) => openClaude(directory, "delegation", change),
     openTeamChannel: (directory, members) => openClaude(directory, "team-channel", { members }),

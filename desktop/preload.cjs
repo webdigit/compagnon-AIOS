@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   renameDepartment: (root, name) => ipcRenderer.invoke('aios:rename-department', root, name),
   openClaude: directory => ipcRenderer.invoke('aios:open-claude', directory),
   createCompanion: (root, folderName, displayName) => ipcRenderer.invoke('aios:create-companion', root, folderName, displayName),
-  startNewCompanion: (directory, version) => ipcRenderer.invoke('aios:open-claude', directory, 'create', version),
+  startNewCompanion: (directory, creation) => ipcRenderer.invoke('aios:open-claude', directory, 'create', creation),
   updateCompanion: directory => ipcRenderer.invoke('aios:open-claude', directory, 'update'),
   changeDelegation: (directory, change) => ipcRenderer.invoke('aios:open-claude', directory, 'delegation', change),
   openTeamChannel: (directory, members) => ipcRenderer.invoke('aios:open-claude', directory, 'team-channel', { members }),

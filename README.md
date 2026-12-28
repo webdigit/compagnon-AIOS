@@ -47,6 +47,10 @@ The Map follows the scanned folders. As soon as two of them contain agents, each
 **department** of a company, with its head (the pilot of its agents) and a name you can change. With
 a single folder, nothing changes.
 
+**New agent** (*Nouvel agent*) creates an agent right where you are: its name, its role and, if you
+wish, its mission, AI, model, hard limits and way of working. AIOS creates its folder and opens its
+first session, where the agent writes this sheet into its own memory.
+
 ### Interventions and decisions
 
 AIOS gathers what is waiting for the operator across all agents: decision points, capability

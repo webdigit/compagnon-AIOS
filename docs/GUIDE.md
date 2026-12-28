@@ -147,6 +147,12 @@ AIOS copie la version publiée confirmée du gabarit : `template/` devient `ai-m
 
 Le nom affiché est facultatif et reste un réglage d’AIOS. **Commencer avec le CLI** ouvre ensuite la première session. Le message indique la version copiée et demande de définir l’identité. Rien n’est écrit dans le compagnon avant un accord donné dans cette session.
 
+### Depuis la Carte, avec sa fiche
+
+Dans la Carte, **Nouvel agent** figure sous les agents de l’équipe ou du département ouvert, et au pied de la vue de l’entreprise, où le département se choisit. La fiche demande un nom et un rôle. La mission, l’IA, le modèle, les interdits et la façon de travailler sont facultatifs. Le dossier prend le nom de l’agent, sans les signes que Windows refuse.
+
+**Créer l’agent** copie le gabarit comme ci-dessus, enregistre l’IA et le modèle choisis, puis ouvre la première session avec la fiche. AIOS n’inscrit pas la fiche lui-même : le clic vaut accord pour que l’agent l’écrive dans sa mémoire, elle seule. Il commence au grade de stagiaire. Tout le reste demande un accord dans la session. Si la session ne s’ouvre pas, l’agent existe déjà et sa fiche de la Carte garde le bouton **Ouvrir sa première session**, tant qu’AIOS n’est pas fermé.
+
 ## Tâches planifiées d’un compagnon
 
 Ouvrir un compagnon affiche, sous les boutons du CLI, les tâches planifiées lisibles sur ce PC. Pour chacune : le nom, Claude ou Codex, l’horaire, l’état, le dernier passage lorsqu’il est connu, et le dossier réellement visé.
