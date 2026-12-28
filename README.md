@@ -43,6 +43,9 @@ Clicking “You” (*Toi*) opens the **settings for everyone**: one rule for the
 department (model, maintenance, updates, best practices, delegations), and the agents that are exceptions.
 An exception stays in place when you change the rule.
 
+When an agent is at work (in the same sense as in the Office), dots travel along its links, from its AI
+and its rules towards it.
+
 The Map follows the scanned folders. As soon as two of them contain agents, each folder becomes a
 **department** of a company, with its head (the pilot of its agents) and a name you can change. With
 a single folder, nothing changes.

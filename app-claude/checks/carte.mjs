@@ -110,6 +110,19 @@ await step('réglages pour tous : une délégation part chez les agents cochés 
   for (const n of ['Basile', 'Chloé', 'David', 'Emma']) need(sent.includes(n), `${n} oublié`); need(sent.includes('Hector') || left.includes('Hector'), 'Hector passé sous silence'); for (const n of ['Farid', 'Alice']) need(!t.includes(n), `${n} dérangé`); need(await page.evaluate(() => window.aiosTerminal.runningSessions().length) === 5, 'cinq terminaux attendus');
   await stopAll();
 });
+await step('billes : seulement sur les liens des agents au travail, sans repartir de zéro à la relecture', async () => {
+  const flows = () => page.locator('.map-flow').count(), openFor = name => page.evaluate(async d => { const r = await window.aios.openClaude(d); if (!r.ok) throw Error(r.error); await window.aiosTerminal.open(r.session); }, path.join(studio, name));
+  // Les écritures faites par l'essai comptent comme un travail récent : ici, seuls les terminaux ouverts comptent.
+  const quiet = () => page.evaluate(() => { for (const a of snapshot.agents) a.background = null; renderMap(); });
+  await top(); await quiet(); need(await flows() === 0, 'billes sans travail'); need(await page.locator('.map-busy').count() === 0, 'légende sans travail');
+  await openFor('Alice'); await openFor('David'); await quiet(); need(await flows() === 6, `${await flows()} billes pour deux agents`); need((await page.textContent('.map-busy')).includes('Alice, David'), 'noms absents');
+  const at = () => page.locator('.map-flow').first().evaluate(n => parseFloat(getComputedStyle(n).offsetDistance)); let a = await at(); for (let i = 0; i < 20 && !(a > 15 && a < 60); i++) { await page.waitForTimeout(150); a = await at(); }
+  await page.evaluate(() => renderMap()); await page.waitForTimeout(60); need(await at() >= a, 'la bille repart du début'); await shot('25-billes');
+  const ends = await page.evaluate(() => { const n = document.querySelector('.map-flow:not(.is-small)'), s = document.querySelector('.map-stage').getBoundingClientRect(), box = q => q.getBoundingClientRect(), to = [...document.querySelectorAll('.map-node.is-agent')].find(x => x.dataset.who === n.dataset.who); n.style.animation = 'none'; n.style.offsetDistance = '100%'; const b = box(n), t = box(to); return Math.hypot(b.x + b.width / 2 - t.x, b.y + b.height / 2 - (t.y + t.height / 2)); });
+  need(ends < 2, `la bille finit à ${ends} px de l’agent`);
+  await page.emulateMedia({ reducedMotion: 'reduce' }); need(await page.locator('.map-flow').first().evaluate(n => getComputedStyle(n).animationName) === 'none', 'animation malgré le réglage du système'); await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await node('Alice').click(); await quiet(); need(await flows() > 5, 'fiche de l’agent sans billes'); await shot('26-billes-agent'); await top(); await stopAll(); await quiet(); need(await flows() === 0, 'billes après la fermeture');
+});
 await step('délégation : la demande part dans le terminal, rien n’est écrit', async () => {
   const file = path.join(studio, 'David', 'ai-memory', 'capabilities.md'), before = await readFile(file, 'utf8'); await top(); await node('David').click(); await node('Autonomie').click(); await node('Intégration').click(); await shot('6-delegation'); await page.fill('.map-card input[type=number]', '8'); await page.locator('[data-key="delegation-change"]').click();
   await page.waitForFunction(() => document.querySelector('.map-card')?.textContent.includes('Demande envoyée dans le terminal')); need(await readFile(file, 'utf8') === before, 'fichier modifié');
