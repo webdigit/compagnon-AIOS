@@ -67,12 +67,13 @@ export function terminalEnv(env = host.env) {
   return { ...env, TERM: env.TERM && env.TERM !== 'dumb' ? env.TERM : 'xterm-256color', COLORTERM: env.COLORTERM || 'truecolor', LANG: lang, LC_CTYPE: env.LC_CTYPE || lang };
 }
 
-export async function posixCommand({ agent, mode, prompt, provider, model = '' }) {
+const quoted = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
+export async function posixCommand({ agent, mode, prompt, provider, model = '', args = [] }) {
   if (!isSupportedCli(provider)) throw Error('CLI non pris en charge.');
   await ensurePath();
   // Le shell de connexion garde l'environnement habituel de l'utilisateur ; le PATH résolu est remis ensuite.
   // Arguments fixes, écrits par AIOS : des mots simples, sans caractère de shell. Le nom du modèle, lu chez l'agent, passe par une variable.
-  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...modelArguments(provider, model).map(a => a === model ? '"$AIOS_MODEL"' : a), ...promptArguments(provider, prompt), ...(prompt ? ['"$AIOS_PROMPT"'] : [])].join(' ');
+  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...args.map(quoted), ...modelArguments(provider, model).map(a => a === model ? '"$AIOS_MODEL"' : a), ...promptArguments(provider, prompt), ...(prompt ? ['"$AIOS_PROMPT"'] : [])].join(' ');
   const script = `PATH="$AIOS_PATH"; export PATH\ncd "$AIOS_AGENT_DIRECTORY" || exit 1\nunset AIOS_PATH AIOS_AGENT_DIRECTORY\n${launch}`;
   return {
     executable: shell(),

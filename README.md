@@ -79,6 +79,8 @@ respected.
   first correction closes it again.
 - **Open the channel** (*Ouvrir le canal*): one button sets up, on both sides, the decision channel
   between the pilot and a member.
+- **Care requested by the pilot**: a resting member flagged by the Doctor is asked for a fix on its own.
+  Simple cases are repaired after a copy of the files; everything else waits for your approval.
 - **The pilot's round**: when AIOS opens, once a day, it starts the pilot's coordination pass.
 
 ### The agents' life cycle

@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   openTeamChannel: (directory, members) => ipcRenderer.invoke('aios:open-claude', directory, 'team-channel', { members }),
   startPilotRound: directory => ipcRenderer.invoke('aios:open-claude', directory, 'pilot-round'),
   startMemberUpdate: (directory, pilot) => ipcRenderer.invoke('aios:open-claude', directory, 'pilot-update', { pilot }),
+  startPilotCare: directory => ipcRenderer.invoke('aios:pilot-care', directory),
   savePilotRound: (directory, patch) => ipcRenderer.invoke('aios:pilot-round-settings', directory, patch),
   teamMeeting: (directory, step) => ipcRenderer.invoke('aios:team-meeting', directory, step),
   saveTeamMeeting: (directory, patch) => ipcRenderer.invoke('aios:team-meeting-settings', directory, patch),

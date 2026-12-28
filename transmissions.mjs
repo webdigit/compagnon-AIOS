@@ -2,11 +2,12 @@
 // The interactive terminal (opening an agent, create, update, keystrokes) stays outside this module.
 import { createDecisionDelivery, decisionsMessage } from './decision-delivery.mjs';
 import { prepareDecisionReply as defaultPrepareReply, validateReplyText } from './decision-replies.mjs';
-import { prepareHealthRepair as defaultPrepareHealth } from './health-repair.mjs';
+import { prepareHealthRepair as defaultPrepareHealth, preparePilotCare as defaultPrepareCare } from './health-repair.mjs';
 import { prepareMistakeProposal as defaultPrepareMistake } from './mistake-proposal.mjs';
+import { careArguments } from './pilot-care.mjs';
 import { previewDecision } from './decision-receipts.mjs';
 
-export const KINDS = Object.freeze(['decision', 'decisions', 'reply', 'health', 'mistake', 'closure']);
+export const KINDS = Object.freeze(['decision', 'decisions', 'reply', 'health', 'care', 'mistake', 'closure']);
 export const CLOSURE_PROMPT = 'Clôture cette session selon les consignes de ce compagnon : sauvegarde les informations utiles et l’état du travail dans les fichiers prévus, signale les tâches en suspens et les éventuels échecs de sauvegarde, puis confirme explicitement que la clôture est terminée. N’entreprends aucune nouvelle tâche et attends ma confirmation avant de quitter.';
 const QUALITY_TOOLS = ['claude', 'codex']; // voir qualitySettings et qualityArguments (team-meeting.mjs)
 const REVISION = /^[a-f0-9]{64}$/;
@@ -16,7 +17,7 @@ const REVISION = /^[a-f0-9]{64}$/;
 export function createTerminalEngine(terminals) {
   return Object.freeze({
     id: 'terminal',
-    start: (agent, kind, message, provider) => terminals.start(agent, kind, message, provider),
+    start: (agent, kind, message, provider, options) => terminals.start(agent, kind, message, provider, options),
     // Looked up at call time so that wrappers installed on `terminals` (smoke test) still see every write.
     send: (sessionId, message) => terminals.write(sessionId, message),
     findActive: agent => terminals.findRunning(agent.path),
@@ -33,7 +34,7 @@ export function singleLine(text) {
 
 export function createTransmissions({
   engines, chooseEngine = () => 'terminal', checkTools, getPreferredTool = () => null, getAgentTool = () => '', getRoots = () => [], doctor = null, journal = null,
-  prepare: { decision = (agent, key, revision) => previewDecision(agent, key, revision, { journal }), reply = (agent, key, revision) => defaultPrepareReply(agent, key, revision, { journal }), health = defaultPrepareHealth, mistake = defaultPrepareMistake } = {}
+  prepare: { decision = (agent, key, revision) => previewDecision(agent, key, revision, { journal }), reply = (agent, key, revision) => defaultPrepareReply(agent, key, revision, { journal }), health = defaultPrepareHealth, care = defaultPrepareCare, mistake = defaultPrepareMistake } = {}
 }) {
   const engineFor = (agent, kind) => {
     const id = chooseEngine(agent, kind), engine = engines[id];
@@ -117,6 +118,17 @@ export function createTransmissions({
             try { if (doctor) await doctor.repairRequested(agent.path, proposal, !!session.reused); } catch (e) { result.careWarning = `Journal indisponible : ${e.message}`; }
           }
           return result;
+        });
+      case 'care':
+        // Le soin demandé au nom du pilote : jamais par-dessus un travail en cours, et noté avant l'ouverture.
+        return exclusive('Une ouverture de terminal est en cours.', async () => {
+          if (!agent.pilotCare?.keys?.length) throw Error('Aucun soin à demander pour ce compagnon. Actualisez la vue.');
+          if (engine.findActive(agent)) throw Error('Un terminal est déjà ouvert pour ce compagnon : le soin attendra.');
+          if (agent.background) throw Error('Ce compagnon travaille : le soin attendra qu’il soit au repos.');
+          const proposal = await care([...getRoots()], agent.path, agent.pilotCare.keys, agent.pilotCare.pilot, { repair: !!agent.pilotCare.repair, secure: (findings, version) => doctor.secureRepair(agent.path, findings, version) }), chosen = await provider(agent);
+          await doctor.careRequested(agent.path, agent.pilotCare.pilot, proposal);
+          try { return { proposal, session: await engine.start(agent, 'health', proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir), unattended: !proposal.waiting }), status: 'started' }; }
+          catch (e) { await doctor.careFailed(agent.path, proposal.keys).catch(() => {}); throw e; }
         });
       case 'closure':
         throw Error('La demande de clôture s’envoie dans une session ouverte.');

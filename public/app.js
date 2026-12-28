@@ -527,6 +527,36 @@ async function autoMemberUpdates() {
     }
   }
 }
+// Le soin demandé au nom du pilote (pilot-care.mjs) : un membre au repos signalé par le Docteur reçoit la
+// demande de correctif, une seule fois par problème. Un patient à la fois, trois propositions en attente au plus.
+const CARE_WAITING_MAX = 3;
+let startingCare = false;
+async function autoPilotCare() {
+  if (!window.aios?.startPilotCare || startingCare) return;
+  const running = window.aiosTerminal?.runningSessions?.() || [];
+  if (running.filter(s => s.mode === 'health').length >= CARE_WAITING_MAX) return;
+  const agent = (snapshot?.agents || []).find(a => a.pilotCare && !a.background && activeTool(a) && !running.some(s => samePath(s.directory, a.path)));
+  if (!agent) return;
+  const { pilot, pilotPath } = agent.pilotCare;
+  startingCare = true;
+  try {
+    const result = await window.aios.startPilotCare(agent.path);
+    if (!result.ok) throw Error(result.error);
+    agent.pilotCare = null;
+    await window.aiosTerminal.open(result.session, { background: true });
+    pilotMessages.set(pilotPath, { error: false, text: result.session.unattended ? `${pilot} a demandé une réparation simple pour ${agent.name}. Rien à faire de ton côté.` : `${pilot} a demandé un correctif pour ${agent.name}. La proposition t’attend dans son terminal.` });
+  } catch (e) { pilotMessages.set(pilotPath, { error: true, text: `${agent.name} : ${e.message}` }); }
+  finally { startingCare = false; if (companionSettings.open) renderCompanionPilot(); }
+}
+// Une réparation simple n'attend rien de personne : sa session se ferme quand le Docteur ne signale plus rien et
+// que l'agent n'écrit plus. Dès que quelqu'un y a tapé, elle reste ouverte.
+async function closeFinishedCare() {
+  for (const s of (window.aiosTerminal?.runningSessions?.() || []).filter(s => s.mode === 'health' && s.unattended)) {
+    const agent = snapshot?.agents.find(a => samePath(a.path, s.directory));
+    if (!agent || agent.background || healthProblems(agent).length) continue;
+    try { if (!(await window.aios.terminalState(s.id)).typed) await window.aios.terminalStop(s.id); } catch { /* déjà fermée */ }
+  }
+}
 async function savePilotRound(pilot, patch) {
   try {
     const result = await window.aios.savePilotRound(pilot.path, patch);
@@ -549,6 +579,15 @@ function pilotRoundControl(pilot) {
   const line = el('div', undefined, 'delegation-actions'); line.append(label, select); box.append(line);
   box.append(el('p', r.last ? `Dernière tournée : ${new Date(r.last).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}.` : 'Aucune tournée encore.', 'muted'));
   if (!pilotHasAccord(pilot)) box.append(el('p', 'Elle ne part toute seule que si au moins un membre lui a été confié (cases ci-dessus).', 'muted'));
+  const care = el('label', undefined, 'pilot-toggle'), careInput = el('input'); careInput.type = 'checkbox'; careInput.checked = r.care !== false; careInput.id = 'pilotCareEnabled';
+  careInput.disabled = !window.aios?.savePilotRound;
+  careInput.addEventListener('change', () => savePilotRound(pilot, { care: careInput.checked }));
+  care.append(careInput, el('span', 'Demander un correctif quand le Docteur signale un membre au repos'));
+  const repair = el('label', undefined, 'pilot-toggle'), repairInput = el('input'); repairInput.type = 'checkbox'; repairInput.checked = r.repair !== false; repairInput.id = 'pilotRepairEnabled';
+  repairInput.disabled = careInput.disabled || r.care === false;
+  repairInput.addEventListener('change', () => savePilotRound(pilot, { repair: repairInput.checked }));
+  repair.append(repairInput, el('span', 'Réparer les cas simples sans attendre mon accord'));
+  box.append(care, repair, el('p', 'Seulement pour les membres dont il décide de la maintenance, et une seule fois par problème. Cas simples : un module du gabarit absent, une dernière ligne, un champ mal formé. AIOS garde une copie des fichiers avant. Pour tout le reste, l’agent propose et rien n’est écrit sans ton accord.', 'muted'));
   if (pilot.memberUpdates?.length) box.append(el('p', `Mises à jour qui attendent une session sur le poste : ${pilot.memberUpdates.map(u => `${u.name} (${u.mission})`).join(', ')}. AIOS les ouvre dans le terminal de chacun.`, 'muted'));
   const now = button('Tournée maintenant', () => startPilotRound(pilot)); now.type = 'button'; now.id = 'pilotRoundNow';
   now.disabled = startingRound || !window.aios?.startPilotRound || !activeTool(pilot);
@@ -1188,6 +1227,8 @@ function renderDoctorCare(parent, agent) {
     if (event.note) detail.append(el('p', event.note));
     if (event.message) detail.append(el('pre', event.message, 'health-evidence'));
     if (event.finding) detail.append(el('p', `${event.finding.title} · ${event.finding.file} · ${event.finding.detail}`));
+    if (event.backup) detail.append(el('p', `Copie des fichiers avant réparation : ${event.backup}`, 'muted'));
+    for (const finding of event.asked || []) detail.append(el('p', `${finding.title} · ${finding.file} · ${finding.detail}`));
     if (event.findings) {
       const confirmed = event.findings.filter(f => f.severity === 'confirmed').length;
       detail.append(el('p', event.findings.length ? `${confirmed} à régler · ${event.findings.length - confirmed} à regarder (version ${event.version || '?'}, ${event.checks} vérifications).` : `Tout allait bien (version ${event.version || '?'}, ${event.checks} vérifications).`));
@@ -1227,7 +1268,7 @@ function renderHealth() {
     el('p', toFix ? 'Ouvrez le compagnon concerné ci-dessous et suivez la ligne « Que faire » de chaque problème.' : toLook ? 'Ce ne sont pas des erreurs. Chaque point dit ci-dessous s’il y a quelque chose à faire.' : `Les fichiers de mémoire ${results.length > 1 ? 'des compagnons sont complets et bien formés' : 'de ce compagnon sont complets et bien formés'}.`));
   panel.append(verdict);
   const about = el('details', undefined, 'health-about');
-  about.append(el('summary', 'À quoi sert le Docteur ?'), el('p', 'Il vérifie que les fichiers de mémoire de chaque compagnon sont présents et complets (rien de coupé, pas de point en double, une recommandation pour chaque décision). Il ne modifie jamais rien lui-même : pour réparer, il prépare une demande que l’agent exécute dans le terminal, après votre accord.'), el('p', `Dernier contrôle : ${new Date(report.checkedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}. ${report.scope}`, 'muted'));
+  about.append(el('summary', 'À quoi sert le Docteur ?'), el('p', 'Il vérifie que les fichiers de mémoire de chaque compagnon sont présents et complets (rien de coupé, pas de point en double, une recommandation pour chaque décision). Il ne modifie jamais rien lui-même : pour réparer, il prépare une demande que l’agent exécute dans le terminal, après votre accord. Seule exception : les réparations simples, si vous les avez laissées au pilote dans ses réglages.'), el('p', `Dernier contrôle : ${new Date(report.checkedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}. ${report.scope}`, 'muted'));
   panel.append(about);
   if (snapshot.doctorError) panel.append(el('p', snapshot.doctorError, 'warning'));
   if (snapshot.warnings.length) panel.append(el('p', 'Le bilan ne couvre pas les emplacements qui n’ont pas pu être parcourus :', 'warning'), el('pre', snapshot.warnings.join('\n')));
@@ -1354,6 +1395,8 @@ function officeState(agent, running) {
   const decisions = agent.items.filter(item => matchesKind(item, 'pending:decisions'));
   // Un terminal ouvert l'emporte : le compagnon est à son bureau, même avec des décisions en attente.
   const sessions = running.filter(s => key(s.directory) === key(agent.path));
+  // Sauf en soin : tant que le problème est là, il reste à l'infirmerie avec sa proposition de correctif.
+  if (sessions.length && sessions.every(s => s.mode === 'health') && healthProblems(agent).length) return { state: 'sick', pending: decisions.length, detail: 'Correctif en cours avec le Docteur', care: sessions[0] };
   if (sessions.length) return { state: 'work', pending: decisions.length, detail: `Terminal ouvert : ${[...new Set(sessions.map(s => s.toolName || 'CLI'))].join(', ')}` };
   // Sollicité hors d'AIOS : sa tâche vient de partir (relancée par son pilote, par exemple) ou il écrit dans sa mémoire.
   if (agent.background?.detail) return { state: 'work', pending: decisions.length, detail: agent.background.detail };
@@ -1499,6 +1542,9 @@ function renderOfficeSide(side, agents, pilot) {
     box.append(el('h3', `Le Docteur a signalé ${problems.length} problème${problems.length > 1 ? 's' : ''} à régler`));
     for (const f of problems.slice(0, 4)) box.append(el('p', `${f.title} · ${f.file}`, 'muted'));
     if (problems.length > 4) box.append(el('p', `et ${problems.length - 4} autre${problems.length - 4 > 1 ? 's' : ''}.`, 'muted'));
+    if (state?.care?.unattended) box.append(el('p', 'L’agent fait une réparation simple dans son terminal, après une copie de ses fichiers. En cas de doute, il t’y pose la question.'), button('Voir la réparation', () => window.aiosTerminal.open(state.care), 'office-side-open'));
+    else if (state?.care) box.append(el('p', 'L’agent prépare un correctif dans son terminal. Rien n’est écrit sans ton accord.'), button('Voir la proposition et répondre', () => window.aiosTerminal.open(state.care), 'office-side-open'));
+    else if (agent.careAskedAt) box.append(el('p', `Correctif déjà demandé le ${new Date(agent.careAskedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}. AIOS ne le redemande pas seul : passe par le bilan de santé pour relancer.`, 'muted'));
     box.append(button('Voir le bilan de santé', () => go('health', agent.path), 'office-side-open'));
     side.append(box);
   }
@@ -1729,6 +1775,8 @@ async function load(forceRelease = false) {
     if (!roundsChecked) { roundsChecked = true; setTimeout(autoPilotRounds, 0); }
     setTimeout(autoMeetings, 3000);
     setTimeout(autoMemberUpdates, 6000);
+    setTimeout(autoPilotCare, 9000);
+    setTimeout(closeFinishedCare, 1000);
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }
 }
