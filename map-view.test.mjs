@@ -75,3 +75,13 @@ test('nouvel agent : proposé dans l’équipe et dans chaque département lisib
   assert.equal(last(['dept:/C', 'new'])[0], 'C'); assert.equal(map.buildModel(snap).resolve(['new']).length, 1);
   assert.equal(map.search(model, 'nouvel agent').length, 1);
 });
+
+test('tâches planifiées : actives d’abord, état et horaire, tournée du pilote comprise, réglages non doublés dans la recherche', () => {
+  const v = agent('Vincent', '/A', { pilotRound: { enabled: false, hours: 48 }, team: { members: [] } }), a = agent('Alice', '/A', { schedulesNote: 'Lecture incomplète : Codex.', schedules: [{ name: 'Bilan', host: 'Claude', schedule: 'Le 1er de chaque mois à 8 h', state: 'Désactivée' }, { name: 'Tri', host: 'Claude', schedule: 'Tous les jours à 8 h', state: 'Active' }, { name: 'Veille', host: 'Claude', schedule: 'Chaque lundi à 9 h', state: 'Partie dans le cloud', detail: 'Copie locale arrêtée.' }] });
+  const model = map.buildModel(shot([v, a], [department('/A', 2)], [team(v, [a])]), { every: { round: { 48: 'tous les 2 jours' }, meeting: {} }, canMeet: () => false }), rhythm = x => model.themesOf(x).find(t => t.id === 'rhythm');
+  assert.equal(rhythm(a).title, 'Tâches planifiées'); assert.equal(rhythm(a).summary, '1 activée sur 3 · 1 dans le cloud'); assert.equal(rhythm(a).warning, 'Lecture incomplète : Codex.');
+  assert.deepEqual(plain(rhythm(a).items.map(i => [i.title, i.value, i.tag])), [['Tri', 'Tous les jours à 8 h', 'activée'], ['Bilan', 'Le 1er de chaque mois à 8 h', 'désactivée'], ['Veille', 'Chaque lundi à 9 h', 'dans le cloud']]);
+  assert.deepEqual(plain(rhythm(v).items.map(i => [i.title, i.value, i.tag])), [['Tournée du pilote', 'tous les 2 jours', 'désactivée']]);
+  assert.equal(map.search(model, 'tournée du pilote').length, 1); assert.deepEqual(plain(model.themesOf(a).map(t => t.id).slice(-2)), ['memory', 'rhythm']);
+  assert.equal(model.resolve(['all:rhythm']).at(-1).title, 'Tâches planifiées');
+});

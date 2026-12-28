@@ -177,6 +177,12 @@ Une tâche Codex est rattachée au compagnon dans lequel sa conversation est ouv
 
 Une tâche dont la copie locale est arrêtée après un envoi vers le cloud reste visible. La suite qui tourne encore là-bas n’est pas lisible depuis ce PC. AIOS ne crée, ne décale et ne lance aucune de ces tâches.
 
+### Dans la Carte
+
+**Tâches planifiées** figure sous **Mémoire**, dans la colonne de droite de l’équipe, d’un département et de chaque agent. Depuis l’équipe ou un département, toutes les tâches s’affichent d’un coup, reliées à leur agent, avec leur horaire (plusieurs fois par jour, par semaine, par mois) et leur état : activée, désactivée, en pause, dans le cloud ou passée. Les agents sans tâche lisible sont nommés dessous. Un clic sur une tâche ouvre sa fiche.
+
+La tournée du pilote et la réunion d’équipe y figurent aussi : AIOS les lance lui-même, elles se règlent donc sur place. Les autres se changent dans l’app de l’IA. Un horaire qu’AIOS ne sait pas dire exactement est montré tel quel.
+
 ## Ouvrir Claude CLI depuis un compagnon
 
 Dans l’application de bureau Windows, sélectionner un compagnon puis cliquer sur **Ouvrir avec Claude CLI** en haut de sa vue. AIOS ouvre désormais un terminal intégré dans le répertoire du compagnon et lance Claude CLI. Saisir directement ses réponses dans ce panneau, y compris les accords demandés par Claude. Aucun mode de contournement des permissions Claude ou de la sécurité PowerShell n’est activé.

@@ -60,10 +60,12 @@
   const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
   const SOURCES = {
     base: ['Socle commun', 'Le même pour tous', '='], learn: ['Tes corrections', 'L’agent les retient', '↺'], you: ['Toi', 'Tu décides', '●'],
-    self: ['L’agent', 'Il note en travaillant', '✎'], aios: ['AIOS', 'Sur cet ordinateur', '◈'], meeting: ['Réunion d’équipe', 'Ce qui marche, partagé', '◎']
+    self: ['L’agent', 'Il note en travaillant', '✎'], aios: ['AIOS', 'Sur cet ordinateur', '◈'], meeting: ['Réunion d’équipe', 'Ce qui marche, partagé', '◎'], ia: ['L’app de ton IA', 'La tâche y est réglée', '◷']
   };
-  const THEMES = { rules: ['Règles', '§', 'ce qu’il a appris de toi'], procs: ['Procédures', '≡', 'ses modes d’emploi'], autonomy: ['Autonomie', '▸', 'ce qu’il fait seul'], skills: ['Droits et grades', '✓', 'ce qui lui est permis'], memory: ['Mémoire', '▤', 'ses fichiers'], rhythm: ['Rythme', '◷', 'quand il travaille seul'], team: ['Son équipe', '⌘', 'ce qu’il fait pour elle'] };
-  const OWN = ['rules', 'procs', 'autonomy', 'skills', 'memory'];
+  const THEMES = { rules: ['Règles', '§', 'ce qu’il a appris de toi'], procs: ['Procédures', '≡', 'ses modes d’emploi'], autonomy: ['Autonomie', '▸', 'ce qu’il fait seul'], skills: ['Droits et grades', '✓', 'ce qui lui est permis'], memory: ['Mémoire', '▤', 'ses fichiers'], rhythm: ['Tâches planifiées', '◷', 'quand il travaille seul'], team: ['Son équipe', '⌘', 'ce qu’il fait pour elle'] };
+  const OWN = ['rules', 'procs', 'autonomy', 'skills', 'memory', 'rhythm'];
+  // L'état d'une tâche, en un mot sur sa case. « Dans le cloud » n'est pas « désactivée » : elle tourne ailleurs, AIOS ne la voit plus.
+  const TASK_STATES = { Active: 'activée', 'En pause': 'en pause', 'Partie dans le cloud': 'dans le cloud', Désactivée: 'désactivée', 'Déjà passée': 'passée' };
   const CONFIG = 'Configuration d’AIOS, sur cet ordinateur';
 
   // ---------- Une règle pour toute l'équipe, et ses exceptions. Rien n'est noté à part : tout se lit chez les agents.
@@ -136,7 +138,7 @@
     const file = (agent, name, line) => ({ agent, name, line, text: line ? String(agent.texts?.[name] || '').split(/\r?\n/)[line - 1]?.trim() || '' : '' });
     const themesOf = agent => {
       if (cache.has(agent)) return cache.get(agent);
-      const text = f => agent.texts?.[f] || '', theme = (id, items, summary, desc, empty) => ({ id, kind: 'theme', title: THEMES[id][0], icon: THEMES[id][1], items, summary, desc, empty });
+      const text = f => agent.texts?.[f] || '', theme = (id, items, summary, desc, empty, warning) => ({ id, kind: 'theme', title: THEMES[id][0], icon: THEMES[id][1], items, summary, desc, empty, warning });
       const rules = parseRules(text('learned-rules.md')), principles = parsePrinciples(text('principles.md')), procs = parseProcedures(text('procedures.md'));
       const list = [];
       list.push(theme('rules', [
@@ -148,13 +150,24 @@
       list.push(theme('autonomy', dels.map((d, i) => item(`d${i}`, d.name, d.state === 'active' ? d.threshold || 'active' : d.state === 'retirée' ? 'retirée' : 'état non reconnu', 'base', d.does || 'Décision que l’agent prend seul, puis annonce.', { own: true, ownValue: d.state === 'active' && !!d.threshold, ownDesc: !!d.does, set: true, control: { kind: 'delegation', agent, name: d.name }, file: file(agent, 'capabilities.md', d.line) })), dels.length ? `${plural(active, 'délégation active', 'délégations actives')} sur ${dels.length}` : 'aucune délégation', 'Ce que l’agent fait seul, sans te le demander, à partir du seuil que tu fixes.', 'Aucune délégation dans capabilities.md. Elles arrivent avec la version 0.46.0 du gabarit.'));
       const skills = agent.competencies || [];
       list.push(theme('skills', skills.map((s, i) => item(`s${i}`, s.name, s.grade || 'non renseigné', 'you', 'Un grade se gagne sur des preuves et s’accorde par ta décision, jamais par un simple bouton.', { own: true, file: { ...file(agent, 'capabilities.md', 0), needle: s.name } })), skills.length ? plural(skills.length, 'compétence', 'compétences') : 'non renseigné', 'Ce que l’agent a le droit de faire, compétence par compétence.', 'Compétences non renseignées ou format non reconnu.'));
-      const tasks = Array.isArray(agent.schedules) ? agent.schedules : [];
-      list.push(theme('rhythm', tasks.map((t, i) => item(`t${i}`, t.name || 'Tâche sans nom', t.schedule || 'Horaire non lisible', 'you', 'Tâche programmée dans l’app de ton IA. AIOS la lit, il ne la crée, ne la décale et ne la lance pas.', { own: !!t.name, extra: [t.host, t.state].filter(Boolean).join(' · '), where: 'Tâches programmées de l’IA' })), tasks.length ? plural(tasks.length, 'tâche programmée', 'tâches programmées') : 'aucune tâche lisible', 'Quand l’agent travaille sans que tu le lances.', 'Aucune tâche planifiée lisible sur ce PC.'));
       list.push(theme('memory', [
         item('version', 'Version du gabarit', agent.version || 'non renseignée', 'base', 'Le modèle compagnon qui organise sa mémoire. La mise à jour ouvre le terminal et demande ton accord avant d’écrire.', { set: true, control: { kind: 'update', agent }, file: file(agent, 'VERSION.md', 0) }),
         item('name', 'Nom affiché', agent.name, 'you', 'Le nom que tu vois dans AIOS. Le dossier et les fichiers ne changent pas.', { ownValue: true, set: true, control: { kind: 'name', agent }, where: CONFIG }),
         item('files', 'Ses fichiers', plural(Object.keys(agent.texts || {}).length, 'fichier', 'fichiers'), 'self', 'Tout ce que l’agent sait, en fichiers texte dans son dossier ai-memory.', { control: { kind: 'files', agent }, where: 'Dossier ai-memory' })
       ], agent.version ? `gabarit ${agent.version}` : 'version non renseignée', 'Les fichiers de l’agent, et la version du modèle qui les organise.', ''));
+      const tasks = (Array.isArray(agent.schedules) ? agent.schedules : []).map((t, i) => {
+        const on = t.state === 'Active', ran = t.lastRunAt && new Date(t.lastRunAt).toLocaleString(api.language === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+        return item(`t${i}`, t.name || 'Tâche sans nom', t.schedule || 'Horaire non lisible', 'ia', 'Tâche créée dans l’app de ton IA. AIOS la lit seulement : pour la changer, l’arrêter ou la relancer, passe par cette app.', { own: !!t.name, tag: TASK_STATES[t.state] || 'état non lu', on, extra: [t.host, ran && `Dernier passage : ${ran}`].filter(Boolean).join(' · '), note: t.detail || '', where: 'Tâches programmées de l’IA' });
+      });
+      // Ce qu'AIOS lance lui-même est aussi une tâche planifiée : même réglage que sous « Son équipe ».
+      const own = (id, title, on, when, desc) => item(id, title, when || 'automatique', 'aios', desc, { tag: on ? 'activée' : 'désactivée', on, twin: true, set: true, control: { kind: id, agent }, where: CONFIG });
+      if (coordinators.includes(agent)) {
+        tasks.push(own('round', 'Tournée du pilote', agent.pilotRound?.enabled !== false, api.every?.round[agent.pilotRound?.hours || 24], 'Il lit les rapports de l’équipe et relance ce qui traîne. AIOS la lance quand il est ouvert.'));
+        if (api.canMeet?.(agent)) tasks.push(own('meeting', 'Réunion d’équipe', agent.meeting?.enabled !== false, api.every?.meeting[agent.meeting?.days || 7], 'L’équipe partage ce qui marche. AIOS la lance quand il est ouvert.'));
+      }
+      tasks.sort((x, y) => y.on - x.on);
+      const running = tasks.filter(t => t.on).length, away = tasks.filter(t => t.tag === 'dans le cloud').length;
+      list.push(theme('rhythm', tasks, tasks.length ? [(running || !away) && `${plural(running, 'activée', 'activées')} sur ${tasks.length}`, away && `${away} dans le cloud`].filter(Boolean).join(' · ') : 'aucune tâche lisible', 'Quand l’agent travaille sans que tu le lances.', 'Aucune tâche planifiée lisible sur cet ordinateur.', agent.schedulesNote || ''));
       if (coordinators.includes(agent)) list.push(theme('team', [
         item('round', 'Tournée du pilote', agent.pilotRound?.enabled === false ? 'à la main' : 'automatique', 'you', 'Il lit les rapports de l’équipe et relance ce qui traîne.', { set: true, control: { kind: 'round', agent }, where: CONFIG }),
         item('meeting', 'Réunion d’équipe', agent.meeting?.enabled === false ? 'à la main' : 'automatique', 'you', 'L’équipe partage ce qui marche. Tu ne reçois qu’un résumé à lire.', { set: true, control: { kind: 'meeting', agent }, where: CONFIG })
@@ -376,10 +389,10 @@
       for (const o of mine) { const m = placed.get(o.id); draw.link(side, n.my, m.x, m.my, toolColor(t.id), '', o.id); if (o.busy.includes(t.id)) draw.flow(n, m, side, n.my, m.x, m.my, toolColor(t.id), o.id); }
     });
     if (!model.tools.length) draw.node(0, H / 2 - 33, side, 66, { t: 'Choisir une IA', s: 'aucune IA trouvée ici', icon: '?', c: 'plain', key: 'notool', go: () => go(['app', 'tool']) });
-    const top = Math.max(84, (H - 40 - 470) / 2 + 40), c = draw.node(rightX, top, side, 60, { t: 'Socle commun', s: 'règles de base, bonnes pratiques', icon: '=', c: 'base', key: 'common', go: () => go([...base, 'common']) });
+    const top = Math.max(84, (H - 40 - 536) / 2 + 40), c = draw.node(rightX, top, side, 60, { t: 'Socle commun', s: 'règles de base, bonnes pratiques', icon: '=', c: 'base', key: 'common', go: () => go([...base, 'common']) });
     draw.label(rightX + side / 2, top - 14, 'Partagé par tous', 'base'); draw.label(rightX + side / 2, top + 88, 'Propre à chacun', 'own');
     const own = OWN.map((id, i) => { const n = draw.node(rightX, top + 104 + i * 66, side, 54, { t: THEMES[id][0], s: THEMES[id][2], icon: THEMES[id][1], c: 'own', key: `all:${id}`, go: () => go([...base, `all:${id}`]) }); n.dataset.theme = id; return n; });
-    const bx = rightX - 14, oy = own[2].my; draw.path(`M${bx} ${own[0].my}V${own[4].my}`, 'own', 'is-trunk'); own.forEach(n => draw.path(`M${bx} ${n.my}H${rightX}`, 'own', 'is-trunk'));
+    const bx = rightX - 14, oy = (own[0].my + own[own.length - 1].my) / 2; draw.path(`M${bx} ${own[0].my}V${own[own.length - 1].my}`, 'own', 'is-trunk'); own.forEach(n => draw.path(`M${bx} ${n.my}H${rightX}`, 'own', 'is-trunk'));
     for (const [id, n] of placed) { draw.link(n.x + n.w, n.my - 5, rightX, c.my, 'base', 'is-thin', id); draw.link(n.x + n.w, n.my + 5, bx, oy, 'own', 'is-thin', id); }
     // Ce qui guide va vers l'agent : ces billes-là partent de la droite.
     for (const o of nodes) if (o.busy.length) { const n = placed.get(o.id); draw.flow(c, n, rightX, c.my, n.x + n.w, n.my - 5, 'base', o.id, true); draw.flow(own, n, bx, oy, n.x + n.w, n.my + 5, 'own', o.id, true); }
@@ -402,7 +415,28 @@
     mine.forEach((a, i) => { const n = draw.node(rightX, ry(i), side, 52, { t: a.name, own: true, s: dept ? '' : model.deptOf(a)?.name, ownS: true, icon: initials(a.name), c, key: model.agentId(a), go: () => go(model.pathOf(a)) }); draw.link(midX + midW, cy, rightX, n.my, c); if (draw.working(a)) draw.flow(ia, n, midX + midW, cy, rightX, n.my, c); });
     if (!mine.length) draw.node(rightX, cy - 26, side, 52, { t: 'Aucun agent', s: 'pour le moment', icon: '–', c: 'plain' });
   }
+  // Les tâches planifiées de tous : chaque agent, puis ses tâches, sans avoir à ouvrir les agents un par un.
+  function drawPlan(draw, model, chain, go) {
+    const { W } = draw, dept = chain[1].dept, themeW = Math.round(Math.min(240, W * .23)), agentW = Math.round(Math.min(270, W * .25)), agentX = themeW + 70, taskX = agentX + agentW + 64, taskW = W - taskX;
+    const all = (dept ? model.rowsOf(dept.members) : model.rows).map(r => ({ agent: r.agent, theme: model.themesOf(r.agent).find(t => t.id === 'rhythm') })), rows = all.filter(r => r.theme.items.length), none = all.filter(r => !r.theme.items.length);
+    draw.head(0, themeW, 'Le thème'); draw.head(agentX, agentW, 'Chez chaque agent'); draw.head(taskX, taskW, 'Ses tâches', 'horaire et état');
+    const total = rows.reduce((n, r) => n + r.theme.items.length * 62 + 16, 0), H = Math.max(480, total + 90), cy = Math.min(H / 2 + 20, 260);
+    draw.node(0, cy - 52, themeW, 104, { t: THEMES.rhythm[0], s: THEMES.rhythm[2], icon: THEMES.rhythm[1], c: 'own', cls: 'is-center' });
+    const desc = mk('p', 'map-desc', 'AIOS lit les tâches de Claude et de Codex créées sur cet ordinateur. Celles parties dans le cloud restent affichées, mais leur suite n’est pas lisible ici.'); Object.assign(desc.style, { left: '0px', top: `${cy + 62}px`, width: `${themeW}px` }); draw.stage.append(desc);
+    const warnings = [...new Set(all.map(r => r.theme.warning).filter(Boolean))]; if (warnings.length) desc.append(mk('span', 'map-warning', warnings.join(' ')));
+    let y = Math.max(74, (H - total) / 2 + 28);
+    for (const { agent: a, theme } of rows) {
+      const h = theme.items.length * 62, my = y + h / 2 - 4, c = toolColor(model.toolOf(a)), where = !dept && model.deptOf(a)?.name;
+      const n = draw.node(agentX, my - 27, agentW, 54, { t: a.name, own: true, s: where || theme.summary, ownS: !!where, icon: initials(a.name), c, key: model.agentId(a), go: () => go(model.pathOf(a, 'rhythm')) }); draw.link(themeW, cy, agentX, my, 'own');
+      theme.items.forEach((x, i) => { const t = taskNode(draw, x, taskX, y + i * 62, taskW, 54, `${model.agentId(a)}|${x.id}`, () => go(model.pathOf(a, 'rhythm', x.id))); draw.link(n.x + n.w, my, taskX, t.my, x.on ? 'own' : 'plain'); });
+      y += h + 16;
+    }
+    if (none.length) { const p = mk('p', 'map-desc'); p.append(mk('span', '', rows.length ? 'Sans tâche lisible ici :' : 'Aucune tâche planifiée lisible sur cet ordinateur.'), ' ', mk('span', '', rows.length ? none.map(r => r.agent.name).join(', ') : '', true)); Object.assign(p.style, { left: `${agentX}px`, top: `${rows.length ? y + 4 : cy - 20}px`, width: `${W - agentX}px` }); draw.stage.append(p); y += 50; }
+    draw.height = Math.max(draw.height, H, y + 10);
+  }
+  const taskNode = (draw, x, left, top, w, h, key, act) => draw.node(left, top, w, h, { t: x.title, own: x.own, s: x.value, icon: SOURCES[x.src][2], c: x.on ? 'own' : 'plain', tag: x.tag, key, go: act, cls: x.on ? 'is-task' : 'is-task is-off' });
   function drawAll(draw, model, chain, go) {
+    if (chain[chain.length - 1].theme === 'rhythm') return drawPlan(draw, model, chain, go);
     const { midX, midW, rightX, side } = draw, id = chain[chain.length - 1].theme, dept = chain[1].dept, company = !dept && model.departments.length > 0;
     const nodes = company ? model.departments.map(d => ({ t: d.name, s: plural(d.members.length, 'agent', 'agents'), icon: '▣', c: 'dept', key: d.id, go: () => go([d.id, `all:${id}`]) }))
       : (dept ? model.rowsOf(dept.members) : model.rows).map(({ agent: a }) => ({ t: a.name, s: model.themesOf(a).find(t => t.id === id).summary, icon: initials(a.name), c: toolColor(model.toolOf(a)), key: model.agentId(a), go: () => go(model.pathOf(a, id)) }));
@@ -435,7 +469,8 @@
     srcs.forEach((s, i) => { const n = sourceNode(draw, s, agent, 0, sy(i), side, go, model); draw.link(side, n.my, midX, at(s), s); });
     const mid = draw.node(midX, cy - 52, midW, 104, { t: t.title, s: (agent || dept)?.name || '', ownS: true, icon: t.icon, c: 'own', cls: 'is-center' });
     const desc = mk('p', 'map-desc', t.desc); Object.assign(desc.style, { left: `${midX}px`, top: `${mid.y + mid.h + 10}px`, width: `${midW}px` }); draw.stage.append(desc);
-    items.forEach((x, i) => { const n = draw.node(rightX, ry(i), side, 58, { t: x.title, own: x.own, s: x.value, ownS: x.ownValue, icon: SOURCES[x.src][2], c: x.src, tag: x.set ? 'réglable' : '', key: x.id, go: () => go([...t.path, x.id]) }); draw.link(midX + midW, at(x.src), rightX, n.my, x.src); });
+    if (t.warning) desc.append(mk('span', 'map-warning', t.warning));
+    items.forEach((x, i) => { const n = x.tag ? taskNode(draw, x, rightX - 70, ry(i), side + 70, 58, x.id, () => go([...t.path, x.id])) : draw.node(rightX, ry(i), side, 58, { t: x.title, own: x.own, s: x.value, ownS: x.ownValue, icon: SOURCES[x.src][2], c: x.src, tag: x.set ? 'réglable' : '', key: x.id, go: () => go([...t.path, x.id]) }); draw.link(midX + midW, at(x.src), n.x, n.my, x.tag ? x.on ? 'own' : 'plain' : x.src); });
     if (!items.length) { const p = mk('p', 'map-desc is-empty', t.empty); Object.assign(p.style, { left: `${rightX}px`, top: `${cy - 20}px`, width: `${side}px` }); draw.stage.append(p); }
     draw.height = Math.max(draw.height, H);
   }
@@ -446,7 +481,7 @@
     const who = agent ? draw.node(rightX, cy - 124, side, 58, { t: agent.name, own: true, s: 'cet agent', icon: initials(agent.name), c: toolColor(model.toolOf(agent)), key: 'who', go: () => go(node.path) }) : dept ? draw.node(rightX, cy - 124, side, 58, { t: dept.name, own: true, s: plural(dept.members.length, 'agent', 'agents'), icon: '▣', c: 'dept', key: 'who', go: () => go([dept.id]) }) : draw.node(rightX, cy - 124, side, 58, { t: 'Toute l’équipe', s: plural(model.agents.length, 'agent', 'agents'), icon: '∴', c: 'own', key: 'who', go: () => go([]) });
     draw.link(cardX + cardW, cy, rightX, who.my, 'own'); draw.link(cardX + cardW, cy, rightX, cy + 26, 'plain');
     const card = mk('section', 'map-card'); Object.assign(card.style, { left: `${cardX}px`, width: `${cardW}px` }); card.dataset.key = 'card';
-    card.append(mk('h3', '', x.title, x.own), mk('p', '', x.desc, x.ownDesc)); if (x.extra) card.append(mk('p', 'muted', x.extra));
+    card.append(mk('h3', '', x.title, x.own), mk('p', '', x.desc, x.ownDesc)); if (x.tag) card.append(mk('p', `map-state${x.on ? ' is-on' : ''}`, x.tag)); if (x.extra) card.append(mk('p', 'muted', x.extra)); if (x.note) card.append(mk('p', 'muted', x.note));
     const control = x.control && api.control?.(x.control); if (!x.set || !control) card.append(mk('strong', 'map-value', x.value, x.ownValue)); if (control) card.append(control);
     const box = mk('div', 'map-file'); Object.assign(box.style, { left: `${rightX}px`, top: `${cy - 14}px`, width: `${side}px` });
     box.append(mk('small', '', 'Écrit dans')); if (x.file) {

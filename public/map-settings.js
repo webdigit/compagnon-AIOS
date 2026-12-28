@@ -12,7 +12,7 @@ function renderMap(force = true) {
   if (!force && window.aiosMap.typing(host)) return;
   // « Au travail » veut dire la même chose ici et sur le Plateau.
   const running = window.aiosTerminal?.runningSessions?.() || [], working = a => officeState(a, running).state === 'work';
-  window.aiosMap.render(host, snapshot, { working, theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, agentModel: !!window.aios?.saveAgentModel, createAgent: !!window.aios?.createCompanion, agentNews: mapAgentNews, control: mapControl, openFile: source });
+  window.aiosMap.render(host, snapshot, { working, theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, agentModel: !!window.aios?.saveAgentModel, createAgent: !!window.aios?.createCompanion, agentNews: mapAgentNews, every: { round: Object.fromEntries(ROUND_CHOICES), meeting: Object.fromEntries(MEETING_CHOICES) }, canMeet: a => versionAtLeast(a.version, 53), control: mapControl, openFile: source });
 }
 window.addEventListener('aios-theme-changed', () => renderMap());
 window.addEventListener('aios-terminal-sessions-changed', () => renderMap(false));

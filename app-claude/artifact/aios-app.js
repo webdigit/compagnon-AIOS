@@ -5581,8 +5581,8 @@ function createAgentModels({ runCli: runCli2, ttl = 6e5 }) {
         return { model: "" };
       }
       if (!model) return { model: "" };
-      const { models, listed } = await choices(provider);
-      return listed && !models.some((m) => m.id === model) ? { model: "", notice: await refused(agentDir, provider, model) } : { model };
+      const { models, listed: listed2 } = await choices(provider);
+      return listed2 && !models.some((m) => m.id === model) ? { model: "", notice: await refused(agentDir, provider, model) } : { model };
     },
     // Le même choix pour un ou plusieurs agents. Un échec chez l'un n'empêche pas les autres.
     async save(agents, provider, model) {
@@ -5590,8 +5590,8 @@ function createAgentModels({ runCli: runCli2, ttl = 6e5 }) {
       if (!Array.isArray(agents) || !agents.length || agents.length > 500) throw Error("Aucun agent choisi.");
       if (model !== "") {
         if (!validModel(model)) throw Error("Nom de modèle non reconnu : lettres, chiffres et . _ : @ / [ ] -, sans espace.");
-        const { models, listed } = await choices(provider);
-        if (listed && !models.some((m) => m.id === model)) throw Error("Ce modèle n’est pas dans la liste de cette IA sur cet ordinateur.");
+        const { models, listed: listed2 } = await choices(provider);
+        if (listed2 && !models.some((m) => m.id === model)) throw Error("Ce modèle n’est pas dans la liste de cette IA sur cet ordinateur.");
       }
       const saved = [], failed = [];
       for (const agent of agents) {
@@ -7125,33 +7125,78 @@ function schedulePathKey(value) {
 function hourLabel(hour, minute) {
   return Number(minute) === 0 ? `${Number(hour)} h` : `${Number(hour)} h ${String(minute).padStart(2, "0")}`;
 }
+var DAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+var listed = (items, link = " et ") => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")}${link}${items.at(-1)}`;
+function numbers(field, min, max) {
+  const out = /* @__PURE__ */ new Set();
+  for (const part of String(field).split(",")) {
+    const m = /^(\d{1,2})(?:-(\d{1,2}))?$/.exec(part), from = Number(m?.[1]), to = Number(m?.[2] ?? m?.[1]);
+    if (!m || from < min || to > max || from > to) return null;
+    for (let n = from; n <= to; n++) out.add(n);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+function weekdaysLabel(days) {
+  const set = [...new Set(days.map((d) => d % 7))].sort((a, b) => (a || 7) - (b || 7)), id = set.join();
+  if (set.length === 7) return "Tous les jours";
+  if (id === "1,2,3,4,5") return "Du lundi au vendredi";
+  if (id === "6,0") return "Le week-end";
+  return `Chaque ${listed(set.map((d) => DAYS[d]))}`;
+}
+var monthDaysLabel = (days) => `${listed(days.map((d) => `le ${d === 1 ? "1er" : d}`)).replace(/^l/, "L")} de chaque mois`;
+function timesLabel(hours, minutes) {
+  const times = hours.flatMap((h) => minutes.map((m) => `à ${hourLabel(h, m)}`));
+  return times.length <= 6 ? listed(times) : "";
+}
 function describeCron(expression) {
-  const raw = String(expression || "").trim();
-  const parts = raw.split(/\s+/);
-  if (parts.length !== 5) return `Horaire ${raw}`;
+  const raw = String(expression || "").trim(), unread = `Horaire ${raw}`, parts = raw.split(/\s+/);
+  if (parts.length !== 5) return unread;
   const [minute, hour, day, month, weekday] = parts;
-  if (day !== "*" || month !== "*" || !/^\d{1,2}$/.test(minute) || Number(minute) > 59) return `Horaire ${raw}`;
-  const times = hour.split(",").map((value) => /^\d{1,2}$/.test(value) && Number(value) < 24 ? hourLabel(value, minute) : "");
-  if (times.some((value) => !value)) return `Horaire ${raw}`;
-  const when = times.length === 1 ? `à ${times[0]}` : `à ${times.slice(0, -1).join(", à ")} et à ${times.at(-1)}`;
-  if (weekday === "*") return `Tous les jours ${when}`;
-  if (weekday === "1-5") return `Du lundi au vendredi ${when}`;
-  if (weekday === "0,6" || weekday === "6,0") return `Le week-end ${when}`;
-  const names = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-  if (/^[0-6]$/.test(weekday)) return `Chaque ${names[Number(weekday)]} ${when}`;
-  return `Horaire ${raw}`;
+  if (month !== "*" || day !== "*" && weekday !== "*") return unread;
+  const days = day !== "*" ? numbers(day, 1, 31) : weekday === "*" ? [0, 1, 2, 3, 4, 5, 6] : numbers(weekday, 0, 7);
+  if (!days) return unread;
+  const when = day !== "*" ? monthDaysLabel(days) : weekdaysLabel(days), daily = when === "Tous les jours";
+  const every = (n, many) => n === 1 ? `Toutes les ${many}` : `Toutes les ${n} ${many}`;
+  const step = (field, total) => {
+    const n = field === "*" ? 1 : Number(/^\*\/(\d{1,2})$/.exec(field)?.[1]);
+    return n && total % n === 0 ? n : 0;
+  };
+  let rhythm = "";
+  if (hour === "*" && step(minute, 60)) rhythm = every(step(minute, 60), "minutes");
+  else if (/^\d{1,2}$/.test(minute) && Number(minute) < 60 && step(hour, 24)) rhythm = every(step(hour, 24), "heures");
+  if (rhythm) return daily ? rhythm : `${when}, ${rhythm.replace("T", "t")}`;
+  const minutes = numbers(minute, 0, 59), hours = numbers(hour, 0, 23);
+  if (!minutes || !hours) return unread;
+  const range = /^(\d{1,2})-(\d{1,2})$/.exec(hour);
+  if (range && minutes.length === 1 && hours.length > 2) return `${when}, toutes les heures de ${hourLabel(range[1], minutes[0])} à ${hourLabel(range[2], minutes[0])}`;
+  const times = timesLabel(hours, minutes);
+  return times ? `${when} ${times}` : unread;
 }
 function describeRRule(rule) {
-  const raw = String(rule || "").trim();
+  const raw = String(rule || "").trim().replace(/^RRULE:/, ""), unread = `Horaire ${raw}`;
   const fields = Object.fromEntries(raw.split(";").filter(Boolean).map((part) => part.split("=")));
   const interval = Number(fields.INTERVAL || 1);
-  const units = { MINUTELY: ["minute", "minutes"], HOURLY: ["heure", "heures"], DAILY: ["jour", "jours"], WEEKLY: ["semaine", "semaines"] };
+  const units = { MINUTELY: "minutes", HOURLY: "heures", DAILY: "jours", WEEKLY: "semaines", MONTHLY: "mois" };
   const unit = units[fields.FREQ];
-  if (!unit || !Number.isInteger(interval) || interval < 1 || interval > 1e4) return `Horaire ${raw}`;
-  const every = interval === 1 ? { MINUTELY: "Toutes les minutes", HOURLY: "Toutes les heures", DAILY: "Tous les jours", WEEKLY: "Toutes les semaines" }[fields.FREQ] : `Toutes les ${interval} ${unit[1]}`.replace("Toutes les", fields.FREQ === "DAILY" ? "Tous les" : "Toutes les");
+  if (!unit || !Number.isInteger(interval) || interval < 1 || interval > 1e4) return unread;
+  if (Object.keys(fields).some((k) => !["FREQ", "INTERVAL", "COUNT", "BYDAY", "BYHOUR", "BYMINUTE", "BYSECOND", "BYMONTHDAY", "WKST"].includes(k))) return unread;
+  const codes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"], days = fields.BYDAY?.split(",").map((d) => codes.indexOf(d));
+  const monthDays = fields.BYMONTHDAY && numbers(fields.BYMONTHDAY, 1, 31), hours = fields.BYHOUR && numbers(fields.BYHOUR, 0, 23), minutes = fields.BYMINUTE ? numbers(fields.BYMINUTE, 0, 59) : [0];
+  if (days?.includes(-1) || monthDays === null || hours === null || !minutes || days && (monthDays || fields.FREQ === "MONTHLY") || monthDays && fields.FREQ !== "MONTHLY" || hours && ["MINUTELY", "HOURLY"].includes(fields.FREQ)) return unread;
+  const masculine = ["DAILY", "MONTHLY"].includes(fields.FREQ);
+  let every = `${masculine ? "Tous" : "Toutes"} les ${interval === 1 ? "" : `${interval} `}${unit}`;
+  if (interval === 1 && days) every = ["DAILY", "WEEKLY"].includes(fields.FREQ) ? weekdaysLabel(days) : `${weekdaysLabel(days)}, ${every.replace("T", "t")}`;
+  else if (interval === 1 && monthDays) every = monthDaysLabel(monthDays);
+  else if (days) every += `, ${weekdaysLabel(days).replace(/^./, (c) => c.toLowerCase())}`;
+  else if (monthDays) every += `, ${listed(monthDays.map((d) => `le ${d === 1 ? "1er" : d}`))}`;
+  if (hours) {
+    const times = timesLabel(hours, minutes);
+    if (!times) return unread;
+    every += ` ${times}`;
+  }
   if (!fields.COUNT) return every;
   const count = Number(fields.COUNT);
-  if (!Number.isInteger(count) || count < 1 || count > 1e4) return `Horaire ${raw}`;
+  if (!Number.isInteger(count) || count < 1 || count > 1e4) return unread;
   return `${every}, ${count} passage${count > 1 ? "s" : ""}`;
 }
 function formatWhen(value) {

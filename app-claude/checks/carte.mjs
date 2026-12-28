@@ -23,6 +23,13 @@ const members = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Farid'];
 for (const [i, name] of members.entries()) await companion(studio, name, ['Rédaction', 'Compta', 'Support client', 'Veille', 'Site web', 'Agenda'][i], { rules: ['Toujours proposer deux versions', 'Écrire court'], procedures: i ? [] : ['Publier un article'], drops: name === 'Farid' ? 8 : 5 });
 await companion(studio, 'Hector', 'Coordination', { rules: ['Relancer après deux jours'], team: members });
 await companion(client, 'Zoé', 'Devis', { rules: ['Arrondir à la dizaine'] }); await companion(client, 'Yann', 'Planning');
+// Les tâches planifiées de l'app Claude, telles qu'elle les range sur l'ordinateur.
+const plan = (id, folder, cron, enabled, more = {}) => ({ id: id.replace(/\W+/g, '-'), displayName: id, cronExpression: cron, enabled, userSelectedFolders: [folder], ...more });
+await mkdir(path.join(home, '.config', 'Claude', 'local-agent-mode-sessions', 'compte'), { recursive: true });
+await writeFile(path.join(home, '.config', 'Claude', 'local-agent-mode-sessions', 'compte', 'scheduled-tasks.json'), JSON.stringify({ scheduledTasks: [
+  plan('Tri des e-mails', path.join(studio, 'Alice'), '0 8,14 * * 1-5', true, { lastRunAt: '2026-12-01T07:00:00.000Z' }), plan('Bilan du mois', path.join(studio, 'Alice'), '0 9 1 * *', false),
+  plan('Relance des factures', path.join(studio, 'Bruno'), '30 9 * * 1,4', true), plan('Veille du secteur', path.join(studio, 'David'), '0 */2 * * *', false, { migratedToRemote: { triggerId: 'x' } }), plan('Planning', path.join(client, 'Yann'), '0 7 * * 1', true)
+] }));
 // Un shell qui ne lit pas les profils du poste : ils remettraient le vrai Claude devant le faux.
 await writeFile(path.join(bin, 'sh'), '#!/bin/sh\ncase "$1" in -l|-i) shift;; -lc) shift; set -- -c "$@";; esac\nexec /bin/sh "$@"\n'); await chmod(path.join(bin, 'sh'), 0o755);
 // Un gabarit publié, réduit à ce que la création contrôle, servi par un faux curl (AIOS_TEST_CURL, emulate.mjs).
@@ -42,7 +49,8 @@ const node = text => page.locator('#map button.map-node').filter({ has: page.loc
 // La relecture automatique (15 s) peut être en cours : load() ne ferait alors rien. On attend sa fin.
 const reload = () => page.evaluate(async () => { while (busy) await new Promise(r => setTimeout(r, 20)); await load(); });
 const open = async () => { await page.locator('#navigation button', { hasText: /Carte|Map/ }).click(); await page.waitForSelector('#map .map-node'); }, top = async () => { while (await page.locator('.map-crumbs button').count()) await page.locator('.map-crumbs button').first().click(); };
-page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1440, height: 940 });
+// Un élément qui bat n'est jamais « stable » pour Playwright, qui renonce à cliquer : mouvements coupés, sauf dans l'essai des billes.
+await page.emulateMedia({ reducedMotion: 'reduce' }); page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1440, height: 940 });
 await page.waitForSelector('#office .office-root', { timeout: 20000 });
 
 await step('une équipe : IA, agents, règles, et pas un mot de département', async () => {
@@ -55,6 +63,13 @@ await step('plongée : agent, thème, règle et sa ligne de fichier, puis remont
   await page.locator('[data-key="up"]').click(); await node('Règles').click(); need((await body()).includes('Socle commun'), 'origine absente'); need(await page.locator('.map-node', { hasText: 'R###' }).count() === 0, 'ligne de gabarit lue comme une règle'); await shot('3-regles');
   await node('Écrire court').click(); need((await page.textContent('.map-file')).includes('learned-rules.md'), 'fichier absent'); need((await body()).includes('provisoire'), 'statut absent');
   await page.locator('[data-key="file"]').click(); need(await page.evaluate(() => document.querySelector('#source').open), 'fichier non ouvert'); await page.evaluate(() => document.querySelector('#source').close()); await top(); need(await here() === 'Mon équipe', 'remontée');
+});
+await step('tâches planifiées : sous Mémoire, toutes d’un coup, puis chez un agent, puis une seule', async () => {
+  const own = await page.locator('.map-node[data-theme] strong').allTextContents(); need(own.at(-1) === 'Tâches planifiées' && own.at(-2) === 'Mémoire', own.join()); await node('Alice').hover(); need((await node('Tâches planifiées').textContent()).includes('1 activée sur 2'), 'résumé au survol');
+  await node('Tâches planifiées').click(); const t = await body(); for (const w of ['Tri des e-mails', 'Du lundi au vendredi à 8 h et à 14 h', 'Bilan du mois', 'Le 1er de chaque mois à 9 h', 'Chaque lundi et jeudi à 9 h 30', 'Toutes les 2 heures', 'dans le cloud', 'désactivée', 'Tournée du pilote', '1 fois par jour', 'Sans tâche lisible ici']) need(t.includes(w), `${w} absent`); need(!t.includes('Planning'), 'tâche d’un dossier non parcouru'); await shot('27-taches-equipe');
+  await node('Bilan du mois').click(); need(await here() === 'Bilan du mois', await here()); need((await page.textContent('.map-card')).includes('désactivée'), 'état absent'); await page.locator('[data-key="up"]').click(); need(await here() === 'Tâches planifiées' && (await body()).includes('Alice'), 'retour chez l’agent'); await shot('28-taches-agent');
+  await page.locator('[data-key="up"]').click(); await shot('29-agent'); await node('Tâches planifiées').click(); await node('Tri des e-mails').click(); need((await page.textContent('.map-card')).includes('Dernier passage'), 'dernier passage absent'); await shot('30-une-tache');
+  await top(); await node('Hector').click(); await node('Tâches planifiées').click(); await node('Tournée du pilote').click(); need(await page.locator('.map-card select').count() === 1, 'la tournée ne se règle pas'); await top();
 });
 await step('recherche : un réglage en trois mots', async () => { await page.fill('.map-search input', 'nom affiché bruno'); await page.locator('.map-hit').first().click(); need(await here() === 'Nom affiché', await here()); });
 await step('nom de l’agent : enregistré par la carte, saisie gardée pendant la relecture', async () => {
@@ -114,7 +129,7 @@ await step('billes : seulement sur les liens des agents au travail, sans reparti
   const flows = () => page.locator('.map-flow').count(), openFor = name => page.evaluate(async d => { const r = await window.aios.openClaude(d); if (!r.ok) throw Error(r.error); await window.aiosTerminal.open(r.session); }, path.join(studio, name));
   // Les écritures faites par l'essai comptent comme un travail récent : ici, seuls les terminaux ouverts comptent.
   const quiet = () => page.evaluate(() => { for (const a of snapshot.agents) a.background = null; renderMap(); });
-  await top(); await quiet(); need(await flows() === 0, 'billes sans travail'); need(await page.locator('.map-busy').count() === 0, 'légende sans travail');
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); await top(); await quiet(); need(await flows() === 0, 'billes sans travail'); need(await page.locator('.map-busy').count() === 0, 'légende sans travail');
   await openFor('Alice'); await openFor('David'); await quiet(); need(await flows() === 6, `${await flows()} billes pour deux agents`); need((await page.textContent('.map-busy')).includes('Alice, David'), 'noms absents');
   const at = () => page.locator('.map-flow').first().evaluate(n => parseFloat(getComputedStyle(n).offsetDistance)); let a = await at(); for (let i = 0; i < 20 && !(a > 15 && a < 60); i++) { await page.waitForTimeout(150); a = await at(); }
   await page.evaluate(() => renderMap()); await page.waitForTimeout(60); need(await at() >= a, 'la bille repart du début'); await shot('25-billes');
@@ -126,9 +141,9 @@ await step('billes : seulement sur les liens des agents au travail, sans reparti
     const ball = document.querySelector('.map-flow:not(.is-small)'), to = [...document.querySelectorAll('.map-node.is-agent')].find(x => x.dataset.who === ball.dataset.who), from = [...document.querySelectorAll('.map-node.is-tool')].find(x => JSON.parse(x.dataset.tools).includes(ball.dataset.who)), all = document.getAnimations(), start = all.find(a => a.effect.target === ball).effect.getComputedTiming().progress, grow = n => n.getBoundingClientRect().width / n.offsetWidth;
     return [0, .4, .79].map(part => { const by = (part - start) * 3200; for (const a of all) { a.pause(); a.t ??= a.currentTime; a.currentTime = a.t + by + 3200; } return [grow(from), grow(to)]; });
   });
-  need(sizes[0][0] < .975 && Math.abs(sizes[0][1] - 1) < .002, `départ ${sizes[0]}`); need(Math.abs(sizes[1][1] - 1) < .002, `trajet ${sizes[1]}`); need(sizes[2][1] > 1.03, `arrivée ${sizes[2]}`); need(await page.locator('.map-node.is-agent', { hasText: 'Farid' }).evaluate(n => getComputedStyle(n).animationName) === 'none', 'un agent sans travail bouge');
+  need(sizes[0][0] < .975 && Math.abs(sizes[0][1] - 1) < .002, `départ ${sizes[0]}`); need(Math.abs(sizes[1][1] - 1) < .002, `trajet ${sizes[1]}`); need(sizes[2][1] > 1.03, `arrivée ${sizes[2]}`); await quiet(); need(await page.locator('.map-node.is-agent', { hasText: 'Farid' }).evaluate(n => getComputedStyle(n).animationName) === 'none', 'un agent sans travail bouge');
   await page.evaluate(() => renderMap());
-  await page.emulateMedia({ reducedMotion: 'reduce' }); need(await page.locator('.map-node.is-agent', { hasText: 'Alice' }).evaluate(n => getComputedStyle(n).animationName) === 'none', 'battement malgré le réglage du système'); need(await page.locator('.map-flow').first().evaluate(n => getComputedStyle(n).animationName) === 'none', 'animation malgré le réglage du système'); await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.emulateMedia({ reducedMotion: 'reduce' }); need(await page.locator('.map-node.is-agent', { hasText: 'Alice' }).evaluate(n => getComputedStyle(n).animationName) === 'none', 'battement malgré le réglage du système'); need(await page.locator('.map-flow').first().evaluate(n => getComputedStyle(n).animationName) === 'none', 'animation malgré le réglage du système');
   await node('Alice').click(); await quiet(); need(await flows() > 5, 'fiche de l’agent sans billes'); await shot('26-billes-agent'); await top(); await stopAll(); await quiet(); need(await flows() === 0, 'billes après la fermeture');
 });
 await step('délégation : la demande part dans le terminal, rien n’est écrit', async () => {
@@ -173,7 +188,7 @@ await step('en anglais : aucun texte de la carte ne reste en français', async (
     const same = /^(Claude|Codex|Gemini|Claude Code|Codex CLI|Autonomy|junior|English|Français|FR|EN|[\d\s.:%+·›←→–—✎●◈◎↺=§≡▸✓▤◷⌘▣∴?/-]+)$/, french = new Set(), seen = new Set();
     const words = / (de|du|des|le|la|les|un|une|et|est|pour|dans|qui|que|ton|tes|son|ses|chez|par|au|aux|sur|pas|ce|cette|aucun|aucune) |[éèêàçùœ’«»]/i;
     const read = () => { const w = document.createTreeWalker(document.querySelector('#map'), NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.nodeValue.trim(); if (t && !same.test(t) && !n.parentElement.closest('[data-no-i18n],.path,option') && words.test(` ${t.replace(/\d+ sur \d+/, '')} `)) french.add(t); } };
-    const model = window.aiosMap.buildModel(snapshot, { agentTool: true, agentModel: true, createAgent: true }), paths = [[], ['app'], ['common'], ['team'], ...model.tools.map(t => [`tool:${t.id}`]), ...['rules', 'procs', 'autonomy', 'skills', 'memory'].map(t => [`all:${t}`]), ...model.departments.flatMap(d => [[d.id], [d.id, 'config'], [d.id, 'common'], [d.id, 'team'], [d.id, 'all:rules']]), ...model.leaves().map(l => l.path)];
+    const model = window.aiosMap.buildModel(snapshot, { agentTool: true, agentModel: true, createAgent: true }), paths = [[], ['app'], ['common'], ['team'], ...model.tools.map(t => [`tool:${t.id}`]), ...['rules', 'procs', 'autonomy', 'skills', 'memory', 'rhythm'].map(t => [`all:${t}`]), ...model.departments.flatMap(d => [[d.id], [d.id, 'config'], [d.id, 'common'], [d.id, 'team'], [d.id, 'all:rules'], [d.id, 'all:rhythm']]), ...model.leaves().map(l => l.path)];
     for (const l of model.leaves()) paths.push(l.path.slice(0, -1), l.path.slice(0, -2));
     for (const p of paths) { const k = p.join('|'); if (seen.has(k)) continue; seen.add(k); window.aiosMap.open(p); renderMap(); await new Promise(r => setTimeout(r)); read(); }
     window.aiosMap.open([]); renderMap(); return { french: [...french], pages: seen.size };
