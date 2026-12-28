@@ -5055,6 +5055,7 @@ function healthProfile(version) {
   if (minor >= 48) files2.push("noyau/maintenance-pilote.md");
   if (minor >= 52) files2.push("noyau/salon.md");
   if (minor >= 53) files2.push("noyau/reunion.md");
+  if (minor >= 58) files2.push("noyau/capacites.md");
   return { required: files2, optional, fixedFields: minor >= 54, hotPointRecommendation: minor !== 41, delegations: minor >= 47 ? DELEGATIONS_047 : minor >= 46 ? DELEGATIONS_046 : [] };
 }
 function maintenanceFindings(agent, profile, add) {

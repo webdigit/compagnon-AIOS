@@ -24,7 +24,7 @@ export function declaredRenames(text = '') {
 
 export function healthProfile(version) {
   // 0.44 et 0.45 gardent les fichiers et marqueurs de la 0.43 (CHANGELOG du gabarit compagnon).
-  // 0.46 ajoute le module noyau/delegations.md ; 0.47 garde les mêmes fichiers ; 0.48 ajoute noyau/maintenance-pilote.md ; 0.49, 0.50 et 0.51 gardent les mêmes fichiers ; 0.52 ajoute noyau/salon.md (repliques.md reste facultatif) ; 0.53 ajoute noyau/reunion.md (bonnes-pratiques.md, chez le pilote seul, reste facultatif) ; 0.54 garde les mêmes fichiers et fixe la forme des champs lus (version et grades en « Clé : valeur », en-têtes figés) ; 0.55 et 0.56 gardent les mêmes fichiers ; 0.57 ajoute modele.md, facultatif ; 0.58 garde les mêmes fichiers.
+  // 0.46 ajoute le module noyau/delegations.md ; 0.47 garde les mêmes fichiers ; 0.48 ajoute noyau/maintenance-pilote.md ; 0.49, 0.50 et 0.51 gardent les mêmes fichiers ; 0.52 ajoute noyau/salon.md (repliques.md reste facultatif) ; 0.53 ajoute noyau/reunion.md (bonnes-pratiques.md, chez le pilote seul, reste facultatif) ; 0.54 garde les mêmes fichiers et fixe la forme des champs lus (version et grades en « Clé : valeur », en-têtes figés) ; 0.55 et 0.56 gardent les mêmes fichiers ; 0.57 ajoute modele.md, facultatif ; 0.58 ajoute noyau/capacites.md.
   const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58)\.\d+$/.exec(version || '');
   if (!match) return null;
   const minor = Number(match[1]), files = [...required];
@@ -33,6 +33,7 @@ export function healthProfile(version) {
   if (minor >= 48) files.push('noyau/maintenance-pilote.md');
   if (minor >= 52) files.push('noyau/salon.md');
   if (minor >= 53) files.push('noyau/reunion.md');
+  if (minor >= 58) files.push('noyau/capacites.md');
   return { required: files, optional, fixedFields: minor >= 54, hotPointRecommendation: minor !== 41, delegations: minor >= 47 ? DELEGATIONS_047 : minor >= 46 ? DELEGATIONS_046 : [] };
 }
 // Lignes de « Délégations » que chaque version pose (MIGRATIONS du gabarit compagnon).
