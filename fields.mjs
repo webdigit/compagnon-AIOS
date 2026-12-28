@@ -69,6 +69,8 @@ export function gradeLines(text = '') {
 }
 
 const placeholder = v => /^<[^>]*>$/.test(plain(v)) || /^_?ex\./i.test(plain(v));
+// Le premier mot d'une valeur, comme AIOS et l'écran la lisent : ce qui suit (virgule, date, parenthèse) est libre.
+export const firstWord = v => plain(v).toLowerCase().match(/^non évaluée(?![\p{L}])|^[\p{L}-]+/u)?.[0] || '';
 const date = v => /^\d{2}\/\d{2}\/\d{4}$/.test(plain(v));
 
 // Ce que le Docteur contrôle à partir de la 0.54.0. Chaque constat : { file, line, detail, evidence }.
@@ -98,11 +100,10 @@ export function formFindings(records, parseTables) {
       if (!values) { if (/\b(?:stagiaire|junior|m[eé]dior|senior|expert)\b/i.test(t)) push('capabilities.md', l.line, 'Grade écrit hors de la forme fixe « Compétence : … · Grade : … · Depuis le : … · Accordé par : … ».', l.text); continue; }
       if (Object.values(values).some(placeholder)) continue;
       const missing = GRADE_KEYS.filter(k => !Object.hasOwn(values, k));
-      const grade = plain(values.Grade).toLowerCase();
+      const grade = firstWord(values.Grade);
       if (missing.length) push('capabilities.md', l.line, `Clé absente ou mal écrite : ${missing.join(', ')}.`, l.text);
       else if (!GRADES.includes(grade)) push('capabilities.md', l.line, `Grade « ${values.Grade} » hors du vocabulaire : ${GRADES.filter(g => g !== 'médior').join(', ')}.`, l.text);
       else if (!date(values['Depuis le'])) push('capabilities.md', l.line, `« Depuis le » doit être une date jj/mm/aaaa (lu : « ${values['Depuis le']} »).`, l.text);
-      else if (/[*`]/.test(values.Grade)) push('capabilities.md', l.line, 'Le grade s’écrit en clair, sans gras ni accent grave.', l.text);
     }
   }
 
@@ -132,7 +133,7 @@ export function formFindings(records, parseTables) {
   }
   for (const row of rows('equipe.md', /^Les membres$/i)) for (const key of ['Relançable', 'Décisions', 'Consignes']) {
     if (!row.values.Membre || !Object.hasOwn(row.values, key)) continue;
-    if (!['oui', 'non'].includes(row.values[key])) push('equipe.md', row.line, `« ${key} » de ${row.values.Membre} vaut « ${row.values[key]} » : seuls « oui » et « non » sont lus.`, raw('equipe.md', row.line));
+    if (!['oui', 'non'].includes(plain(row.values[key]).toLowerCase())) push('equipe.md', row.line, `« ${key} » de ${row.values.Membre} vaut « ${row.values[key]} » : seuls « oui » et « non » sont lus.`, raw('equipe.md', row.line));
   }
   for (const row of rows('paire.md', /^Mes paires$/i)) {
     if (!row.values['Collègue'] || !Object.hasOwn(row.values, 'Mon rôle')) continue;
@@ -146,7 +147,7 @@ export function formFindings(records, parseTables) {
     const statuses = [...match[2].matchAll(/^Statut\s*:\s*(.*)$/gim)].map(m => m[1]);
     const id = match[1].match(/^M\d+/)[0];
     if (statuses.length !== 1) push('mistakes.md', line, `${id} porte ${statuses.length} ligne${statuses.length > 1 ? 's' : ''} « Statut : » en début de ligne ; il en faut une, et une seule.`, `## ${match[1]}`);
-    else if (!/^(?:ouverte|corrigée|résolue)(?:\s|$)/.test(plain(statuses[0]))) push('mistakes.md', line, `Statut de ${id} : « ${statuses[0].trim()} ». Le premier mot doit être « ouverte », « corrigée » ou « résolue ».`, `## ${match[1]}`);
+    else if (!['ouverte', 'corrigée', 'résolue'].includes(firstWord(statuses[0]))) push('mistakes.md', line, `Statut de ${id} : « ${statuses[0].trim()} ». Le premier mot doit être « ouverte », « corrigée » ou « résolue ».`, `## ${match[1]}`);
   }
   return out;
 }

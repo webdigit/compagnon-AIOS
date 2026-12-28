@@ -54,3 +54,10 @@ test('Docteur : la forme fixe n’est contrôlée qu’à partir de la 0.54, en 
   assert.deepEqual(found.map(f => [f.file, f.severity]), [['VERSION.md', 'confirmed']]);
   assert.match(found[0].action, /Proposer un correctif avec l’IA/);
 });
+test('Docteur 0.54 : le premier mot fait foi, comme pour la lecture (virgule, parenthèse, gras)', () => {
+  const mistakes = '## M016 : Onze décisions\nStatut : corrigée, depuis le 20/12/2026 (onze reçus ; PR012, non prouvée) ← journal/x.md\n## M017 : Autre\nStatut : **résolue** (le 21/12/2026)\n## M018 : Encore\nStatut : en cours\n';
+  const grades = '### Grades actuels\nCompétence : C01 · Grade : **junior** (depuis la revue) · Depuis le : 01/12/2026 · Accordé par : JC\nCompétence : C02 · Grade : non évaluée, première évaluation due · Depuis le : 01/12/2026 · Accordé par : migration\n';
+  const out = findings({ 'mistakes.md': mistakes, 'capabilities.md': grades });
+  assert.deepEqual(out.map(f => `${f.file}:${f.line}`), ['mistakes.md:5']);
+  assert.equal(parse({ 'mistakes.md': mistakes }).items.filter(i => i.file === 'mistakes.md').length, 1);
+});
