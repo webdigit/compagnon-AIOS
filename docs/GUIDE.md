@@ -175,13 +175,25 @@ Ouvrir un compagnon affiche, sous les boutons du CLI, les tâches planifiées li
 
 Une tâche Codex est rattachée au compagnon dans lequel sa conversation est ouverte. Une tâche Claude est rattachée si son dossier est celui du compagnon, ou si ce dossier porte exactement le même nom et qu’un seul compagnon porte ce nom. Le chemin affiché reste celui qui est visé, même lorsqu’il ne s’agit pas du dossier suivi par AIOS.
 
-Une tâche dont la copie locale est arrêtée après un envoi vers le cloud reste visible. La suite qui tourne encore là-bas n’est pas lisible depuis ce PC. AIOS ne crée, ne décale et ne lance aucune de ces tâches.
+Une tâche dont la copie locale est arrêtée après un envoi vers le cloud reste visible. La suite qui tourne encore là-bas n’est pas lisible depuis ce PC. AIOS ne modifie et ne lance aucune tâche de Claude ou de Codex. Il a les siennes, décrites plus bas.
 
 ### Dans la Carte
 
 **Tâches planifiées** figure sous **Mémoire**, dans la colonne de droite de l’équipe, d’un département et de chaque agent. Depuis l’équipe ou un département, toutes les tâches s’affichent d’un coup, reliées à leur agent, avec leur horaire (plusieurs fois par jour, par semaine, par mois) et leur état : activée, désactivée, en pause, dans le cloud ou passée. Les agents sans tâche lisible sont nommés dessous. Un clic sur une tâche ouvre sa fiche.
 
-La tournée du pilote et la réunion d’équipe y figurent aussi : AIOS les lance lui-même, elles se règlent donc sur place. Les autres se changent dans l’app de l’IA. Un horaire qu’AIOS ne sait pas dire exactement est montré tel quel.
+La tournée du pilote, la réunion d’équipe et les tâches d’AIOS y figurent aussi : AIOS les lance lui-même, elles se règlent donc sur place. Les autres se changent dans l’app de l’IA. Un horaire qu’AIOS ne sait pas dire exactement est montré tel quel.
+
+### Les tâches d’AIOS
+
+Dans la Carte, ouvrir un agent, puis **Tâches planifiées**, puis **Nouvelle tâche**. Une phrase dit ce qu’il doit faire, un horaire dit quand : chaque jour, certains jours de la semaine ou un jour du mois, à une ou plusieurs heures. Un jour du mois qui n’existe pas (le 31 en avril) devient le dernier jour. La fiche de la tâche permet ensuite de la mettre en pause, de la lancer tout de suite, de la changer ou de la supprimer, et montre le prochain et le dernier passage.
+
+- **Qui travaille** : l’agent, dans son terminal, avec son IA, son modèle et ses droits habituels. Une tâche n’ouvre aucun droit de plus. S’il a besoin d’un accord, il attend dans son terminal.
+- **Quand** : cet ordinateur doit être allumé et AIOS ouvert. Au retour, un passage manqué est rattrapé une seule fois, même si plusieurs l’ont été. Si l’agent a déjà un terminal ouvert, la tâche attend.
+- **Où** : la tâche est rangée dans la configuration d’AIOS de l’ordinateur où elle a été créée. Un autre ordinateur ne la montre pas et ne la lance pas.
+- **À la fin** : l’agent annonce qu’il a terminé, et AIOS referme la session une minute plus tard, sauf si quelqu’un y a tapé. Sans annonce, la session reste ouverte ; muette depuis 30 minutes, elle laisse la place au passage suivant.
+- **En cas d’échec au lancement** : trois essais espacés de dix minutes, puis la fiche le dit. Le passage suivant repart normalement.
+
+**Reprendre une tâche de Claude ou de Codex** : sur sa fiche, **Reprendre dans AIOS** copie la consigne et l’horaire. AIOS ne peut pas arrêter l’ancienne : c’est à faire dans l’app de l’IA. La nouvelle attend tant que l’ancienne est activée, puis part au passage suivant. Quand AIOS ne peut pas lire l’état de l’ancienne (partie dans le cloud, ou supprimée), un bouton permet de dire qu’elle est arrêtée.
 
 ## Ouvrir Claude CLI depuis un compagnon
 

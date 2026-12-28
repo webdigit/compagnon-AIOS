@@ -26,7 +26,8 @@ async function createWindow() {
   const { pilotRoundPrompt } = await import('../pilot-round.mjs');
   const { pendingMemberUpdates, memberUpdatePrompt, teamMembersOf } = await import('../member-updates.mjs');
   const { creationDestination, creationPrompt, installCompanion, installPublishedCompanion } = await import('../companion-create.mjs');
-  const { withSchedules } = await import('../schedules.mjs');
+  const { withSchedules, scheduleLocations } = await import('../schedules.mjs');
+  const { createAgentTasks, readSourceText, whenFromRule } = await import('../agent-tasks.mjs');
   const { applyDepartments, departmentNames, saveDepartmentName } = await import('../departments.mjs');
   const { createReleaseChecker, updateStatus } = await import('../releases.mjs');
   const checkRelease = smoke ? async () => ({ version: '0.41.0', checkedAt: new Date().toISOString(), error: null }) : createReleaseChecker();
@@ -180,7 +181,7 @@ async function createWindow() {
       if (action === 'prepare') return { ok: true, ...(await deletion.prepare(agent, [...roots], [...knownAgents.values()])) };
       if (action !== 'confirm') throw Error('Action inconnue.');
       saving = true;
-      try { const done = await deletion.confirm(agent, [...roots], token, folder, code); knownAgents.delete(path.resolve(agent.path).toLowerCase()); pending = null; return { ok: true, ...done }; }
+      try { const done = await deletion.confirm(agent, [...roots], token, folder, code); knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); pending = null; return { ok: true, ...done }; }
       finally { saving = false; }
     } catch (e) { return { ok: false, error: e.message }; }
   });
@@ -368,6 +369,28 @@ async function createWindow() {
       return { ok: true, session };
     }); } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
   });
+  // Les tâches planifiées d'AIOS (agent-tasks.mjs) : même logique que app-claude/src/backend.mjs.
+  const tasks = createAgentTasks({ file: smoke ? `${configFile}.taches.json` : path.join(app.isPackaged ? app.getPath('userData') : path.join(base, '.local'), 'taches-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => terminals.start(agent, 'task', prompt, await transmissions.provider(agent))) });
+  const taskActions = {
+    save: (agent, task) => tasks.save(agent, task), enable: (agent, id, enabled) => tasks.setEnabled(agent, id, enabled), confirm: (agent, id) => tasks.confirmSource(agent, id),
+    remove: (agent, id) => tasks.remove(agent, id), run: (agent, id) => tasks.runNow(agent, id),
+    source: async (agent, source) => {
+      const found = (agent.schedules || []).find(s => s.host === source?.host && s.id === source?.id); if (!found) throw Error('La tâche à reprendre n’est plus lisible. Actualisez la vue.');
+      return { name: found.name, when: whenFromRule(found.rule), text: await readSourceText(found, scheduleLocations()) };
+    }
+  };
+  ipcMain.handle('aios:task', async (event, action, directory, ...rest) => {
+    checkSender(event);
+    try {
+      if (!Object.hasOwn(taskActions, action)) throw Error('Action non reconnue.');
+      return { ok: true, ...(await taskActions[action](decisionAgent(directory), ...rest)) };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { if (action !== 'source') pending = null; }
+  });
+  ipcMain.handle('aios:start-due-task', async event => {
+    checkSender(event);
+    try { return { ok: true, started: await tasks.tick(knownAgents.values()) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('aios:team-meeting-settings', async (event, directory, patch) => {
     checkSender(event);
     try {
@@ -417,7 +440,7 @@ async function createWindow() {
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data);
-        await withSchedules(data);
+        await withSchedules(data); await tasks.attach(data);
         applyDepartments(data, namedDepartments);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }
         return data;

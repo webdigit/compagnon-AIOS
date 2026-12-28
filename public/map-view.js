@@ -65,8 +65,17 @@
   const THEMES = { rules: ['Règles', '§', 'ce qu’il a appris de toi'], procs: ['Procédures', '≡', 'ses modes d’emploi'], autonomy: ['Autonomie', '▸', 'ce qu’il fait seul'], skills: ['Droits et grades', '✓', 'ce qui lui est permis'], memory: ['Mémoire', '▤', 'ses fichiers'], rhythm: ['Tâches planifiées', '◷', 'quand il travaille seul'], team: ['Son équipe', '⌘', 'ce qu’il fait pour elle'] };
   const OWN = ['rules', 'procs', 'autonomy', 'skills', 'memory', 'rhythm'];
   // L'état d'une tâche, en un mot sur sa case. « Dans le cloud » n'est pas « désactivée » : elle tourne ailleurs, AIOS ne la voit plus.
+  const AIOS_STATES = { active: 'activée', running: 'en cours', paused: 'en pause', waiting: 'en attente' };
   const TASK_STATES = { Active: 'activée', 'En pause': 'en pause', 'Partie dans le cloud': 'dans le cloud', Désactivée: 'désactivée', 'Déjà passée': 'passée' };
   const CONFIG = 'Configuration d’AIOS, sur cet ordinateur';
+  // L'horaire d'une tâche d'AIOS (agent-tasks.mjs), dit comme celui des tâches de l'IA (schedules.mjs).
+  const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  const listed = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`;
+  const hour = t => { const [h, m] = t.split(':'); return `${Number(h)} h${m === '00' ? '' : ` ${m}`}`; };
+  function describeWhen(w) {
+    const id = (w.days || []).join(), days = w.every === 'month' ? w.day > 28 ? `Le ${w.day} de chaque mois, ou le dernier jour,` : `Le ${w.day === 1 ? '1er' : w.day} de chaque mois` : w.every === 'day' || id === '1,2,3,4,5,6,7' ? 'Tous les jours' : id === '1,2,3,4,5' ? 'Du lundi au vendredi' : id === '6,7' ? 'Le week-end' : `Chaque ${listed(w.days.map(d => DAYS[d - 1]))}`;
+    return w.times.length > 6 ? `${days}, ${w.times.length} fois entre ${hour(w.times[0])} et ${hour(w.times[w.times.length - 1])}` : `${days} ${listed(w.times.map(t => `à ${hour(t)}`))}`;
+  }
 
   // ---------- Une règle pour toute l'équipe, et ses exceptions. Rien n'est noté à part : tout se lit chez les agents.
   // Un accord : le dernier reçu de chaque membre. Repris alors que l'équipe suit la règle : exception. Sans reçu : à régler.
@@ -155,10 +164,16 @@
         item('name', 'Nom affiché', agent.name, 'you', 'Le nom que tu vois dans AIOS. Le dossier et les fichiers ne changent pas.', { ownValue: true, set: true, control: { kind: 'name', agent }, where: CONFIG }),
         item('files', 'Ses fichiers', plural(Object.keys(agent.texts || {}).length, 'fichier', 'fichiers'), 'self', 'Tout ce que l’agent sait, en fichiers texte dans son dossier ai-memory.', { control: { kind: 'files', agent }, where: 'Dossier ai-memory' })
       ], agent.version ? `gabarit ${agent.version}` : 'version non renseignée', 'Les fichiers de l’agent, et la version du modèle qui les organise.', ''));
+      const date = v => new Date(v).toLocaleString(api.language === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+      const mine = (agent.tasks || []).map(t => item(`aios:${t.id}`, t.name, describeWhen(t.when), 'aios', 'AIOS la lance dans le terminal de l’agent, avec son IA, son modèle et ses droits habituels.', { own: true, tag: AIOS_STATES[t.state], on: ['active', 'running'].includes(t.state), extra: t.next ? `Prochain passage : ${date(t.next)}` : '', set: true, control: { kind: 'task', agent, task: t }, where: CONFIG }));
+      const taken = t => (agent.tasks || []).find(x => x.takeover?.host === t.host && x.takeover.id === t.id), hidden = [];
+      if (api.tasks) hidden.push(item('new', 'Nouvelle tâche', 'à remplir', 'you', 'Une phrase et un horaire. Le reste est déjà réglé.', { set: true, control: { kind: 'newTask', agent }, where: CONFIG }));
       const tasks = (Array.isArray(agent.schedules) ? agent.schedules : []).map((t, i) => {
-        const on = t.state === 'Active', ran = t.lastRunAt && new Date(t.lastRunAt).toLocaleString(api.language === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-        return item(`t${i}`, t.name || 'Tâche sans nom', t.schedule || 'Horaire non lisible', 'ia', 'Tâche créée dans l’app de ton IA. AIOS la lit seulement : pour la changer, l’arrêter ou la relancer, passe par cette app.', { own: !!t.name, tag: TASK_STATES[t.state] || 'état non lu', on, extra: [t.host, ran && `Dernier passage : ${ran}`].filter(Boolean).join(' · '), note: t.detail || '', where: 'Tâches programmées de l’IA' });
+        if (api.tasks && t.id && !taken(t)) hidden.push(item(`take:${t.host}:${t.id}`, 'Reprendre dans AIOS', t.name, 'you', 'La consigne et l’horaire sont copiés dans AIOS. La nouvelle tâche attend que l’ancienne soit arrêtée : elle ne part donc jamais deux fois.', { twin: true, ownValue: true, set: true, control: { kind: 'takeTask', agent, source: { host: t.host, id: t.id, name: t.name, schedule: t.schedule } }, where: CONFIG }));
+        const on = t.state === 'Active', ran = t.lastRunAt && date(t.lastRunAt);
+        return item(`t${i}`, t.name || 'Tâche sans nom', t.schedule || 'Horaire non lisible', 'ia', 'Tâche créée dans l’app de ton IA. AIOS la lit seulement : pour la changer, l’arrêter ou la relancer, passe par cette app.', { own: !!t.name, tag: TASK_STATES[t.state] || 'état non lu', on, extra: [t.host, ran && `Dernier passage : ${ran}`].filter(Boolean).join(' · '), note: t.detail || '', control: api.tasks && t.id ? { kind: 'taskSource', agent, source: `take:${t.host}:${t.id}`, taken: taken(t)?.id || '' } : null, where: 'Tâches programmées de l’IA' });
       });
+      tasks.unshift(...mine);
       // Ce qu'AIOS lance lui-même est aussi une tâche planifiée : même réglage que sous « Son équipe ».
       const own = (id, title, on, when, desc) => item(id, title, when || 'automatique', 'aios', desc, { tag: on ? 'activée' : 'désactivée', on, twin: true, set: true, control: { kind: id, agent }, where: CONFIG });
       if (coordinators.includes(agent)) {
@@ -167,7 +182,8 @@
       }
       tasks.sort((x, y) => y.on - x.on);
       const running = tasks.filter(t => t.on).length, away = tasks.filter(t => t.tag === 'dans le cloud').length;
-      list.push(theme('rhythm', tasks, tasks.length ? [(running || !away) && `${plural(running, 'activée', 'activées')} sur ${tasks.length}`, away && `${away} dans le cloud`].filter(Boolean).join(' · ') : 'aucune tâche lisible', 'Quand l’agent travaille sans que tu le lances.', 'Aucune tâche planifiée lisible sur cet ordinateur.', agent.schedulesNote || ''));
+      list.push(theme('rhythm', tasks, tasks.length ? [(running || !away) && `${plural(running, 'activée', 'activées')} sur ${tasks.length}`, away && `${away} dans le cloud`].filter(Boolean).join(' · ') : 'aucune tâche lisible', 'Quand l’agent travaille sans que tu le lances.', 'Aucune tâche planifiée lisible sur cet ordinateur.', [agent.schedulesNote, agent.tasksError].filter(Boolean).join(' ')));
+      list[list.length - 1].hidden = hidden;
       if (coordinators.includes(agent)) list.push(theme('team', [
         item('round', 'Tournée du pilote', agent.pilotRound?.enabled === false ? 'à la main' : 'automatique', 'you', 'Il lit les rapports de l’équipe et relance ce qui traîne.', { set: true, control: { kind: 'round', agent }, where: CONFIG }),
         item('meeting', 'Réunion d’équipe', agent.meeting?.enabled === false ? 'à la main' : 'automatique', 'you', 'L’équipe partage ce qui marche. Tu ne reçois qu’un résumé à lire.', { set: true, control: { kind: 'meeting', agent }, where: CONFIG })
@@ -249,13 +265,13 @@
       for (const [i, id] of path.entries()) {
         if (i === 0 && id.startsWith('dept:')) { dept = departments.find(d => d.id === id); node = deptNode(dept); }
         else if (i === (dept ? 1 : 0)) node = top(id, dept) || node?.items?.find(x => x.id === id) || null;
-        else node = node.items?.find(x => x.id === id) || null;
+        else node = [...node.items || [], ...node.hidden || []].find(x => x.id === id) || null;
         if (!node) break; chain.push({ ...node, path: path.slice(0, i + 1) });
       }
       return chain;
     };
     const leaves = () => {
-      const out = [], walk = (n, path, where) => { for (const x of n.items || []) { const p = [...path, x.id]; if (x.twin) continue; if (x.kind === 'item') out.push({ item: x, path: p, where }); else walk(x, p, [...where, { t: x.title }]); } };
+      const out = [], walk = (n, path, where) => { for (const x of [...n.items || [], ...n.hidden || []]) { const p = [...path, x.id]; if (x.twin) continue; if (x.kind === 'item') out.push({ item: x, path: p, where }); else walk(x, p, [...where, { t: x.title }]); } };
       walk(app, ['app'], [{ t: app.title }]); walk(common, ['common'], [{ t: common.title }]); const shared = teamFor(agents); walk(shared, ['team'], [{ t: shared.title }]);
       if (api.createAgent) out.push({ item: newAgent(null), path: ['new'], where: [{ t: departments.length ? 'Mon entreprise' : 'Mon équipe' }] });
       for (const d of departments) walk(deptNode(d), [d.id], [{ t: d.name, own: true }]);
@@ -422,7 +438,7 @@
     draw.head(0, themeW, 'Le thème'); draw.head(agentX, agentW, 'Chez chaque agent'); draw.head(taskX, taskW, 'Ses tâches', 'horaire et état');
     const total = rows.reduce((n, r) => n + r.theme.items.length * 62 + 16, 0), H = Math.max(480, total + 90), cy = Math.min(H / 2 + 20, 260);
     draw.node(0, cy - 52, themeW, 104, { t: THEMES.rhythm[0], s: THEMES.rhythm[2], icon: THEMES.rhythm[1], c: 'own', cls: 'is-center' });
-    const desc = mk('p', 'map-desc', 'AIOS lit les tâches de Claude et de Codex créées sur cet ordinateur. Celles parties dans le cloud restent affichées, mais leur suite n’est pas lisible ici.'); Object.assign(desc.style, { left: '0px', top: `${cy + 62}px`, width: `${themeW}px` }); draw.stage.append(desc);
+    const desc = mk('p', 'map-desc', 'Les tâches d’AIOS se règlent ici. AIOS lit aussi celles de Claude et de Codex créées sur cet ordinateur. Celles parties dans le cloud restent affichées, mais leur suite n’est pas lisible ici.'); Object.assign(desc.style, { left: '0px', top: `${cy + 62}px`, width: `${themeW}px` }); draw.stage.append(desc);
     const warnings = [...new Set(all.map(r => r.theme.warning).filter(Boolean))]; if (warnings.length) desc.append(mk('span', 'map-warning', warnings.join(' ')));
     let y = Math.max(74, (H - total) / 2 + 28);
     for (const { agent: a, theme } of rows) {
@@ -463,15 +479,17 @@
     return draw.node(x, y, w, 62, { t: self ? agent.name : t, own: !!self, s, icon: self ? initials(agent.name) : icon, c: src, key: `src:${src}`, go: src === 'base' && agent ? () => go([...model.pathOf(agent).slice(0, -1), 'common']) : null });
   }
   function drawTheme(draw, model, chain, go) {
-    const { side, midX, midW, rightX } = draw, t = chain[chain.length - 1], agent = chain.find(n => n.agent)?.agent, dept = ['config', 'team'].includes(t.id) ? chain[1].dept || null : null, srcs = [...new Set(t.items.map(i => i.src))], items = srcs.flatMap(s => t.items.filter(i => i.src === s)), H = Math.max(480, items.length * 70 + 90), long = items.length > 8, cy = long ? 260 : H / 2 + 20;
+    const adds = chain[chain.length - 1].hidden?.some(x => x.id === 'new');
+    const { side, midX, midW, rightX } = draw, t = chain[chain.length - 1], agent = chain.find(n => n.agent)?.agent, dept = ['config', 'team'].includes(t.id) ? chain[1].dept || null : null, srcs = [...new Set(t.items.map(i => i.src))], items = srcs.flatMap(s => t.items.filter(i => i.src === s)), H = Math.max(480, (items.length + (adds ? 1 : 0)) * 70 + 90), long = items.length > 8, cy = long ? 260 : H / 2 + 20;
     draw.heads('D’où ça vient', agent ? 'Chez l’agent' : dept ? 'Le département' : t.id === 'app' ? 'AIOS' : 'Pour toute l’équipe', 'Ce que ça contient');
-    const sy = draw.column(srcs.length, 62, 36, long ? 480 : H), ry = draw.column(items.length, 58, 12, H), at = s => cy + (srcs.indexOf(s) - (srcs.length - 1) / 2) * 20;
+    const sy = draw.column(srcs.length, 62, 36, long ? 480 : H), ry = draw.column(items.length + (adds ? 1 : 0), 58, 12, H), at = s => cy + (srcs.indexOf(s) - (srcs.length - 1) / 2) * 20;
     srcs.forEach((s, i) => { const n = sourceNode(draw, s, agent, 0, sy(i), side, go, model); draw.link(side, n.my, midX, at(s), s); });
     const mid = draw.node(midX, cy - 52, midW, 104, { t: t.title, s: (agent || dept)?.name || '', ownS: true, icon: t.icon, c: 'own', cls: 'is-center' });
     const desc = mk('p', 'map-desc', t.desc); Object.assign(desc.style, { left: `${midX}px`, top: `${mid.y + mid.h + 10}px`, width: `${midW}px` }); draw.stage.append(desc);
     if (t.warning) desc.append(mk('span', 'map-warning', t.warning));
     items.forEach((x, i) => { const n = x.tag ? taskNode(draw, x, rightX - 70, ry(i), side + 70, 58, x.id, () => go([...t.path, x.id])) : draw.node(rightX, ry(i), side, 58, { t: x.title, own: x.own, s: x.value, ownS: x.ownValue, icon: SOURCES[x.src][2], c: x.src, tag: x.set ? 'réglable' : '', key: x.id, go: () => go([...t.path, x.id]) }); draw.link(midX + midW, at(x.src), n.x, n.my, x.tag ? x.on ? 'own' : 'plain' : x.src); });
-    if (!items.length) { const p = mk('p', 'map-desc is-empty', t.empty); Object.assign(p.style, { left: `${rightX}px`, top: `${cy - 20}px`, width: `${side}px` }); draw.stage.append(p); }
+    if (adds) draw.node(rightX - 70, ry(items.length), side + 70, 58, { t: 'Nouvelle tâche', s: 'une phrase et un horaire', icon: '+', c: 'you', key: 'new', cls: 'is-new', go: () => go([...t.path, 'new']) });
+    if (!items.length && !adds) { const p = mk('p', 'map-desc is-empty', t.empty); Object.assign(p.style, { left: `${rightX}px`, top: `${cy - 20}px`, width: `${side}px` }); draw.stage.append(p); }
     draw.height = Math.max(draw.height, H);
   }
   function drawItem(draw, model, chain, go, api) {
@@ -496,5 +514,5 @@
 
   // Relecture des dossiers : ne pas effacer une valeur en cours de saisie dans la fiche ouverte.
   const typing = host => [...host.querySelectorAll('.map-card input,.map-card textarea')].some(i => ['text', 'number', 'textarea'].includes(i.type) && i.value !== i.defaultValue);
-  window.aiosMap = Object.freeze({ typing, render, buildModel, search, parseRules, parsePrinciples, parseProcedures, teamAccord, teamDelegations, teamModels, open: path => { state.path = path; state.query = ''; }, openAgent: path => { state.path = [`agent:${path}`]; state.query = ''; } });
+  window.aiosMap = Object.freeze({ describeWhen, typing, render, buildModel, search, parseRules, parsePrinciples, parseProcedures, teamAccord, teamDelegations, teamModels, open: path => { state.path = path; state.query = ''; }, openAgent: path => { state.path = [`agent:${path}`]; state.query = ''; } });
 })();

@@ -548,6 +548,15 @@ async function autoPilotCare() {
   } catch (e) { pilotMessages.set(pilotPath, { error: true, text: `${agent.name} : ${e.message}` }); }
   finally { startingCare = false; if (companionSettings.open) renderCompanionPilot(); }
 }
+// Les tâches planifiées d'AIOS (agent-tasks.mjs) : l'horaire, le rattrapage et l'attente se décident là-bas, ici on montre.
+let startingTask = false;
+async function autoTasks() {
+  if (!window.aios?.startDueTask || startingTask) return;
+  startingTask = true;
+  try { const { started } = await window.aios.startDueTask(); if (started) { await window.aiosTerminal.open(started.session, { background: true }); load(); } }
+  catch { /* un échec est noté sur la fiche de la tâche */ }
+  finally { startingTask = false; }
+}
 // Une réparation simple n'attend rien de personne : sa session se ferme quand le Docteur ne signale plus rien et
 // que l'agent n'écrit plus. Dès que quelqu'un y a tapé, elle reste ouverte.
 async function closeFinishedCare() {
@@ -1777,6 +1786,7 @@ async function load(forceRelease = false) {
     setTimeout(autoMemberUpdates, 6000);
     setTimeout(autoPilotCare, 9000);
     setTimeout(closeFinishedCare, 1000);
+    setTimeout(autoTasks, 4500);
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }
 }

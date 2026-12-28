@@ -41,7 +41,9 @@ can be changed there, with the same approvals as elsewhere.
 
 **Scheduled tasks**, under the memory, shows the Claude and Codex tasks created on this computer, agent by
 agent: their schedule, and whether they are on, off or moved to the cloud. AIOS reads them, it does not
-change them.
+change them. AIOS also has **its own scheduled tasks**: a sentence and a schedule, and it starts the agent in its
+terminal, whatever its AI, as long as the computer is on and AIOS is open. A Claude or Codex task can be copied
+into AIOS; the copy waits until the old one is stopped.
 
 Clicking “You” (*Toi*) opens the **settings for everyone**: one rule for the whole team or a whole
 department (model, maintenance, updates, best practices, delegations), and the agents that are exceptions.
