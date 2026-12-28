@@ -178,7 +178,7 @@
   function refresh() {
     tabs.replaceChildren();
     for (const s of sessions.values()) {
-      const b = control(`${s.name} · ${s.toolName || 'CLI'}${s.mode === 'update' ? ' · Mise à jour' : s.mode === 'decision' ? ' · Accord' : s.mode === 'health' ? ' · Soin' : s.mode === 'recos' ? ' · Entretien' : s.mode === 'install' ? (s.running ? ' · En cours' : s.exitCode === 0 ? ' · Terminée' : ' · Échec') : ''}${s.running || s.mode === 'install' ? '' : ' · Arrêtée'}`, '', () => show(s.id));
+      const b = control(`${s.name} · ${s.toolName || 'CLI'}${s.mode === 'update' ? ' · Mise à jour' : s.mode === 'decision' ? ' · Accord' : s.mode === 'health' ? ' · Soin' : s.mode === 'recos' ? ' · Entretien' : s.mode === 'task' ? ' · Tâche planifiée' : s.mode === 'install' ? (s.running ? ' · En cours' : s.exitCode === 0 ? ' · Terminée' : ' · Échec') : ''}${s.running || s.mode === 'install' ? '' : ' · Arrêtée'}`, '', () => show(s.id));
       b.className = s.id === active ? 'active' : ''; b.setAttribute('aria-pressed', String(s.id === active)); tabs.append(b);
     }
     const s = sessions.get(active);

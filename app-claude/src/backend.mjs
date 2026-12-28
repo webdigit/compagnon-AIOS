@@ -15,6 +15,7 @@ import { creationDestination, creationPrompt, installCompanion } from '../../com
 import { applyDepartments, departmentNames, saveDepartmentName } from '../../departments.mjs';
 import { withSchedules, loadScheduleSources, scheduleLocations } from '../../schedules.mjs';
 import { createReleaseChecker, updateStatus } from '../../releases.mjs';
+import { createAgentTasks, readSourceText, whenFromRule } from '../../agent-tasks.mjs';
 import { createDoctorCare } from '../../doctor-care.mjs';
 import { attachPilotCare } from '../../pilot-care.mjs';
 import { attachPilotRecos } from '../../pilot-recos.mjs';
@@ -76,6 +77,9 @@ export async function createBackend({ copyText }) {
   const deletion = createAgentDeletion({ trash: moveToTrash, findRunning: directory => terminals.findRunning(directory) });
   const transmissions = createTransmissions({ engines: { terminal: createTerminalEngine(terminals) }, checkTools, getPreferredTool: () => preferredTool, getAgentTool: agent => agentTool(agentTools, agent.path), getRoots: () => roots, doctor, journal });
   const schedules = () => loadScheduleSources(scheduleLocations(host.env, host.homedir), { openThreads: codexThreadCwds });
+
+  const tasks = createAgentTasks({ file: path.join(base, 'taches-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => terminals.start(agent, 'task', prompt, await transmissions.provider(agent))) });
+  const taskChange = work => result(work).finally(() => { pending = null; });
 
   const proposal = (kind, prepare, refName, previewFirst) => async (action, directory, reference, revision) => {
     if (!['preview', 'start', 'copy'].includes(action)) return { ok: false, error: 'Action inconnue.' };
@@ -186,7 +190,7 @@ export async function createBackend({ copyText }) {
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
-        await withSchedules(data, schedules);
+        await withSchedules(data, schedules); await tasks.attach(data);
         applyDepartments(data, namedDepartments);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }
         return data;
@@ -238,7 +242,7 @@ export async function createBackend({ copyText }) {
     prepareAgentDeletion: directory => result(async () => deletion.prepare(agentFor(directory), [...roots], [...knownAgents.values()])),
     deleteAgent: (directory, token, folder, code) => serial(async () => {
       const agent = agentFor(directory), done = await deletion.confirm(agent, [...roots], token, folder, code);
-      knownAgents.delete(path.resolve(agent.path).toLowerCase()); pending = null; return done;
+      knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); pending = null; return done;
     }),
     openClaude: directory => openClaude(directory),
     startNewCompanion: (directory, creation) => openClaude(directory, 'create', creation),
@@ -254,6 +258,17 @@ export async function createBackend({ copyText }) {
       if (!agent?.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
       const clean = {}; if (typeof patch?.enabled === 'boolean') clean.enabled = patch.enabled; if (patch && 'hours' in patch) clean.hours = Number(patch.hours); if (typeof patch?.care === 'boolean') clean.care = patch.care; if (typeof patch?.repair === 'boolean') clean.repair = patch.repair; if (typeof patch?.recos === 'boolean') clean.recos = patch.recos;
       pilotRounds = await savePilotRound(configFile, agent.path, clean, roots); pending = null;
+    }),
+    // Les tâches planifiées d'AIOS (agent-tasks.mjs).
+    saveTask: (directory, task) => taskChange(() => tasks.save(agentFor(directory), task)),
+    enableTask: (directory, id, enabled) => taskChange(() => tasks.setEnabled(agentFor(directory), id, enabled)),
+    confirmTaskSource: (directory, id) => taskChange(() => tasks.confirmSource(agentFor(directory), id)),
+    removeTask: (directory, id) => taskChange(() => tasks.remove(agentFor(directory), id)),
+    runTask: (directory, id) => taskChange(() => tasks.runNow(agentFor(directory), id)),
+    startDueTask: () => result(async () => ({ started: await tasks.tick(knownAgents.values()) })),
+    readTaskSource: (directory, source) => result(async () => {
+      const found = (agentFor(directory).schedules || []).find(s => s.host === source?.host && s.id === source?.id); if (!found) throw Error('La tâche à reprendre n’est plus lisible. Actualisez la vue.');
+      return { name: found.name, when: whenFromRule(found.rule), text: await readSourceText(found, scheduleLocations(host.env, host.homedir)) };
     }),
     teamMeeting: (directory, step) => teamMeeting(directory, step),
     saveTeamMeeting: (directory, patch) => result(async () => {

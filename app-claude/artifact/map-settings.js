@@ -12,7 +12,7 @@ function renderMap(force = true) {
   if (!force && window.aiosMap.typing(host)) return;
   // « Au travail » veut dire la même chose ici et sur le Plateau.
   const running = window.aiosTerminal?.runningSessions?.() || [], working = a => officeState(a, running).state === 'work';
-  window.aiosMap.render(host, snapshot, { working, theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, agentModel: !!window.aios?.saveAgentModel, createAgent: !!window.aios?.createCompanion, agentNews: mapAgentNews, every: { round: Object.fromEntries(ROUND_CHOICES), meeting: Object.fromEntries(MEETING_CHOICES) }, canMeet: a => versionAtLeast(a.version, 53), control: mapControl, openFile: source });
+  window.aiosMap.render(host, snapshot, { working, theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, agentModel: !!window.aios?.saveAgentModel, createAgent: !!window.aios?.createCompanion, tasks: !!window.aios?.saveTask, agentNews: mapAgentNews, every: { round: Object.fromEntries(ROUND_CHOICES), meeting: Object.fromEntries(MEETING_CHOICES) }, canMeet: a => versionAtLeast(a.version, 53), control: mapControl, openFile: source });
 }
 window.addEventListener('aios-theme-changed', () => renderMap());
 window.addEventListener('aios-terminal-sessions-changed', () => renderMap(false));
@@ -181,6 +181,81 @@ function mapAgentNews(agent) {
   if (waiting) { const start = mapButton('new-start', launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Ouvrir sa première session', () => { launchSession(agent, 'create'); renderMap(); }, 'primary'); start.disabled = !!launchingAgent; box.append(start); }
   mapNote('', box, message); return box;
 }
+// ---------- Les tâches planifiées d'AIOS (agent-tasks.mjs) : une phrase et un horaire.
+// Le brouillon reste ici, par agent et par tâche : une relecture ne l'efface pas.
+const taskDrafts = new Map(), taskAsks = new Set();
+const freshTask = () => ({ text: '', name: '', when: { every: 'day', days: [1], day: 1, times: ['08:00'] } });
+const TASK_DAYS = [['lun', 'lundi'], ['mar', 'mardi'], ['mer', 'mercredi'], ['jeu', 'jeudi'], ['ven', 'vendredi'], ['sam', 'samedi'], ['dim', 'dimanche']];
+const mapOpenTask = (agent, id) => { window.aiosMap.open([`agent:${agent.path}`, 'rhythm', ...id ? [id] : []]); renderMap(); };
+const wholeWhen = when => ({ ...freshTask().when, ...when });
+function mapTaskForm(agent, id, initial, task, source = null) {
+  const key = `${id}|${agent.path}`; if (!taskDrafts.has(key)) taskDrafts.set(key, initial());
+  const draft = taskDrafts.get(key), { when } = draft, box = el('div', undefined, 'map-control map-new map-task'), redraw = () => renderMap();
+  const field = (text, control, hint) => { const label = el('label', undefined, 'map-field'); label.append(el('span', text), control); if (hint) label.append(el('small', hint, 'muted')); box.append(label); };
+  const input = el('textarea'); input.rows = 3; input.maxLength = 6000; input.value = draft.text; input.disabled = mapBusy; input.dataset.key = 'task-text'; input.placeholder = mapSay('Trie les e-mails arrivés depuis ton dernier passage et prépare les réponses. N’envoie rien.');
+  const ready = () => { ok.disabled = mapBusy || !draft.text.trim() || (when.every === 'week' && !when.days.length); };
+  input.oninput = () => { draft.text = input.value; ready(); }; field('Que doit-il faire ?', input, 'Écris-le comme tu le lui dirais.');
+  const pick = (name, label, on, act, full) => { const b = mapButton(`task-${name}`, label, () => { act(); redraw(); }, 'map-choice'); b.setAttribute('aria-pressed', String(on)); b.disabled = mapBusy; if (full) b.setAttribute('aria-label', mapSay(full)); return b; };
+  const group = (label, ...nodes) => { const line = el('div', undefined, 'map-line'); line.setAttribute('role', 'group'); line.setAttribute('aria-label', mapSay(label)); line.append(...nodes); box.append(line); return line; };
+  box.append(el('strong', 'Quand ?', 'map-task-title'));
+  group('Rythme', ...[['day', 'Chaque jour'], ['week', 'Par semaine'], ['month', 'Par mois']].map(([every, label]) => pick(every, label, when.every === every, () => { when.every = every; })));
+  if (when.every === 'week') group('Jours', ...TASK_DAYS.map(([short, full], i) => pick(`day${i + 1}`, short, when.days.includes(i + 1), () => { when.days = when.days.includes(i + 1) ? when.days.filter(d => d !== i + 1) : [...when.days, i + 1].sort(); }, full)));
+  if (when.every === 'month') { const select = el('select'); select.setAttribute('data-no-i18n', ''); select.setAttribute('aria-label', mapSay('Jour du mois')); select.dataset.key = 'task-monthday'; select.disabled = mapBusy; for (let d = 1; d <= 31; d++) select.append(new Option(String(d), String(d))); select.value = String(when.day); select.onchange = () => { when.day = Number(select.value); redraw(); }; group('Jour du mois', el('span', 'Le', 'muted'), select, el('span', 'de chaque mois', 'muted')); }
+  // Une heure se change sur place ; vidée, elle s'enlève. Plusieurs heures : plusieurs passages par jour.
+  const times = when.times.map((t, i) => { const time = el('input'); time.type = 'time'; time.value = t; time.disabled = mapBusy; time.dataset.key = `task-time${i}`; time.setAttribute('aria-label', mapSay('Heure')); time.onchange = () => { const next = when.times.filter((_, k) => k !== i); if (time.value) next.push(time.value); when.times = next.length ? [...new Set(next)].sort() : when.times; redraw(); }; const cell = el('span', undefined, 'map-time'); cell.append(time); if (when.times.length > 1) { const off = mapButton(`task-off${i}`, '✕', () => { when.times = when.times.filter((_, k) => k !== i); redraw(); }); off.setAttribute('aria-label', mapSay('Enlever cette heure')); off.disabled = mapBusy; cell.append(off); } return cell; });
+  const add = mapButton('task-addtime', '+ Une heure', () => { const last = Number(when.times[when.times.length - 1].slice(0, 2)); for (let n = 1; n <= 24; n++) { const t = `${String((last + n * (n === 1 ? 4 : 1)) % 24).padStart(2, '0')}:00`; if (!when.times.includes(t)) { when.times = [...when.times, t].sort(); break; } } redraw(); }); add.disabled = mapBusy || when.times.length >= 24;
+  group('Heures', ...times, add);
+  if (when.every !== 'week' || when.days.length) { const phrase = el('p', window.aiosMap.describeWhen(when), 'map-value is-on map-phrase'); box.append(phrase); }
+  const name = el('input'); name.type = 'text'; name.maxLength = 80; name.value = draft.name; name.disabled = mapBusy; name.dataset.key = 'task-name'; name.placeholder = mapSay('Tri des e-mails'); name.oninput = () => { draft.name = name.value; }; field('Son nom, facultatif', name);
+  const ok = mapButton('task-save', task ? 'Enregistrer' : source ? 'Copier dans AIOS' : 'Créer la tâche', () => mapSave(key, async () => {
+    const saved = mapChecked(await window.aios.saveTask(agent.path, { ...task && { id: task.id }, ...source && { source: { host: source.host, id: source.id } }, name: draft.name, text: draft.text, when: { every: when.every, days: when.days, day: when.day, times: when.times } }));
+    taskDrafts.delete(key); await mapReload(); if (!task) { window.aiosMap.open([`agent:${agent.path}`, 'rhythm', `aios:${saved.id}`]); mapMessages.set(`task:${saved.id}|${agent.path}`, { error: false, text: source ? 'Copiée. Il reste une étape.' : 'Tâche créée.' }); }
+    return 'Enregistré.';
+  }), 'primary'); ready(); box.append(ok);
+  if (!task) box.append(el('p', 'Elle utilise l’IA, le modèle et les droits de l’agent. Elle part si cet ordinateur est allumé et AIOS ouvert. Un passage manqué est rattrapé une seule fois, au retour.', 'muted'));
+  if (!task && mapMessages.get(key)?.error) mapNote(key, box); return box;
+}
+function mapTakeTask({ agent, source }) {
+  const id = `take:${source.host}:${source.id}`, key = `${id}|${agent.path}`, known = taskAsks.has(key);
+  if (!taskDrafts.has(key)) {
+    if (!known) { taskAsks.add(key); window.aios.readTaskSource(agent.path, { host: source.host, id: source.id }).catch(e => ({ ok: false, error: e.message })).then(r => { taskAsks.delete(key); taskDrafts.set(key, { text: r.text || '', name: source.name, when: wholeWhen(r.when), read: !!r.text, timed: !!r.when }); renderMap(); }); }
+    return el('p', 'Lecture de la tâche…', 'muted');
+  }
+  const draft = taskDrafts.get(key), box = el('div');
+  if (!draft.read) box.append(el('p', 'AIOS n’a pas pu lire la consigne de cette tâche : copie-la depuis l’app de ton IA.', 'warning'));
+  if (!draft.timed) { const p = el('p', '', 'warning'); p.append(el('span', 'Horaire à choisir. Celui de l’ancienne :'), ' ', el('span', source.schedule)); box.append(p); }
+  box.append(mapTaskForm(agent, id, freshTask, null, source)); return box;
+}
+const TASK_LAST = { running: 'en cours', done: 'terminé', stopped: 'terminal fermé avant la fin', interrupted: 'AIOS fermé avant la fin', failed: 'pas parti' };
+function mapTask({ agent, task }) {
+  const box = el('div', undefined, 'map-control'), id = `task:${task.id}`, key = `${id}|${agent.path}`, { takeover, last } = task, old = takeover?.name;
+  box.append(el('p', window.aiosMap.describeWhen(task.when), 'map-value map-phrase'));
+  const act = (name, label, work, done, cls) => { const b = mapButton(`task-${name}`, label, () => mapSave(key, async () => { const r = mapChecked(await work()); if (r.session) await window.aiosTerminal.open(r.session, { background: true }); await mapReload(); return done; }), cls); b.disabled = mapBusy; return b; };
+  if (task.enabled && takeover && !takeover.open) {
+    const steps = el('ol', undefined, 'map-steps'), step = (text, state) => { const li = el('li'); li.append(el('span', text), el('small', state, state === 'à toi' ? 'warning' : 'muted')); steps.append(li); };
+    const cut = { active: `Dans l’app ${takeover.host}, désactive l’ancienne tâche. AIOS ne peut pas le faire à ta place.`, cloud: `L’ancienne tourne dans le cloud, où AIOS ne la voit pas : arrête-la dans l’app ${takeover.host}, puis dis-le ici.`, missing: 'AIOS ne trouve plus l’ancienne tâche. Si tu l’as supprimée, dis-le ici.', unread: 'AIOS n’arrive pas à lire l’état de l’ancienne tâche. Si elle est arrêtée, dis-le ici.' };
+    if (old && old !== task.name) { const title = el('p', old, 'map-task-title'); title.setAttribute('data-no-i18n', ''); box.append(title); }
+    step('La tâche est copiée dans AIOS.', 'fait'); step(cut[takeover.status] || cut.unread, 'à toi'); step('AIOS prend le relais.', takeover.status === 'active' ? 'automatique' : 'ensuite'); box.append(steps);
+    if (takeover.status !== 'active') box.append(act('confirm', 'L’ancienne est arrêtée', () => window.aios.confirmTaskSource(agent.path, task.id), 'AIOS a pris le relais.', 'primary'));
+  }
+  if (last) {
+    const p = el('p', undefined, 'muted'); p.append(el('span', 'Dernier passage :'), ' ', el('span', new Date(last.at).toLocaleString(window.aiosI18n?.locale || 'fr-FR', { dateStyle: 'medium', timeStyle: 'short' })), ', ', el('span', TASK_LAST[last.state] || 'état non lu'));
+    if (last.late) p.append(', ', el('span', 'rattrapé')); box.append(p);
+  } else box.append(el('p', 'Aucun passage pour le moment.', 'muted'));
+  if (task.error || last?.error) box.append(el('p', task.error || last.error, 'warning'));
+  if (task.state === 'running') box.append(el('p', 'Le terminal de l’agent est ouvert. S’il a besoin de ton accord, il t’y attend.', 'muted'));
+  const line = el('div', undefined, 'map-line');
+  line.append(act('toggle', task.enabled ? 'Mettre en pause' : 'Activer', () => window.aios.enableTask(agent.path, task.id, !task.enabled), task.enabled ? 'En pause.' : 'Activée.', task.enabled ? '' : 'primary'));
+  if (task.state !== 'waiting') { const run = act('run', 'Lancer maintenant', () => window.aios.runTask(agent.path, task.id), 'Lancée dans le terminal de l’agent.'); run.disabled ||= task.state === 'running'; line.append(run); }
+  const sure = taskAsks.has(key), drop = mapButton('task-remove', sure ? 'Confirmer la suppression' : 'Supprimer', () => {
+    if (!sure) { taskAsks.add(key); renderMap(); return; }
+    taskAsks.delete(key); mapSave(key, async () => { mapChecked(await window.aios.removeTask(agent.path, task.id)); taskDrafts.delete(key); await mapReload(); mapOpenTask(agent, ''); });
+  }); drop.disabled = mapBusy; line.append(drop); box.append(line); mapNote(key, box);
+  const more = el('details', undefined, 'map-more'), summary = el('summary', 'Changer la consigne ou l’horaire'); summary.dataset.key = 'task-more';
+  more.open = taskDrafts.has(key); more.ontoggle = () => { if (more.open === taskDrafts.has(key)) return; if (more.open) { more.append(mapTaskForm(agent, id, () => ({ text: task.text, name: task.name, when: wholeWhen(task.when) }), task)); } else { taskDrafts.delete(key); more.replaceChildren(summary); } };
+  more.append(summary); if (more.open) more.append(mapTaskForm(agent, id, null, task)); else { const said = el('p', task.text, 'map-said'); said.setAttribute('data-no-i18n', ''); box.append(said); }
+  box.append(more); return box;
+}
 // Les blocs repris de la roue ⚙ portent des identifiants : la carte n'en garde pas, ils restent uniques.
 const mapBorrow = box => { const out = el('div', undefined, 'map-control map-borrowed'); if (box) { box.removeAttribute('id'); box.querySelectorAll('[id]').forEach(n => n.removeAttribute('id')); out.append(box); } return out; };
 
@@ -327,6 +402,10 @@ function mapControl(c) {
       return mapToolSelect(`tool:${agent.path}`, standard ? `Par défaut (${standard.name})` : 'Par défaut', agent.tool, async next => { agent.tool = mapChecked(await window.aios.saveAgentTool(agent.path, next)).tool; return 'Enregistré pour les prochaines ouvertures. Une session déjà ouverte garde son IA.'; });
     }
     case 'newAgent': return mapNewAgent(c);
+    case 'newTask': return mapTaskForm(agent, 'task:new', freshTask, null);
+    case 'takeTask': return mapTakeTask(c);
+    case 'task': return mapTask(c);
+    case 'taskSource': return mapButton('task-take', c.taken ? 'Voir la tâche d’AIOS' : 'Reprendre dans AIOS', () => mapOpenTask(agent, c.taken ? `aios:${c.taken}` : c.source));
     case 'agentModel': return mapAgentModel(c);
     case 'teamModel': return mapTeamModel(c);
     case 'defaultTool': return window.aios?.saveTool ? mapToolSelect('defaultTool', snapshot.preferredTool ? '' : 'Choisir un outil disponible', snapshot.preferredTool, async next => { if (next) snapshot.preferredTool = mapChecked(await window.aios.saveTool(next)).preferredTool; return 'Outil enregistré pour les prochaines ouvertures et mises à jour.'; }) : null;

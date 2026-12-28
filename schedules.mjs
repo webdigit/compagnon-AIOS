@@ -17,6 +17,7 @@ export function scheduleLocations(env = process.env, home = os.homedir(), platfo
     claudeRoots: [path.join(appData, 'Claude', 'local-agent-mode-sessions'), path.join(appData, 'Claude', 'claude-code-sessions')],
     claudeFiles: [path.join(home, '.claude', 'scheduled_tasks.json')],
     claudeProjects: path.join(home, '.claude', 'projects'),
+    claudeTasks: [...(env.CLAUDE_CONFIG_DIR ? [path.join(env.CLAUDE_CONFIG_DIR, 'scheduled-tasks')] : []), path.join(home, '.claude', 'scheduled-tasks')],
     codexAutomations: path.join(home, '.codex', 'automations'),
     codexState: path.join(home, '.codex', 'state_5.sqlite')
   };
@@ -136,6 +137,8 @@ function taskId(value) {
 
 function present(task) {
   return {
+    id: task.id || '',
+    rule: task.rule || '',
     host: task.host,
     name: task.name,
     schedule: task.schedule,
@@ -152,7 +155,7 @@ export function claudeTasksFromDocument(doc, now = Date.now()) {
   return doc.scheduledTasks.slice(0, 200).flatMap(item => {
     const id = taskId(item?.id);
     if (!id || !item || typeof item !== 'object') return [];
-    const targets = [...new Set((Array.isArray(item.userSelectedFolders) ? item.userSelectedFolders : []).slice(0, 20).map(normalizeSchedulePath).filter(Boolean))];
+    const targets = [...new Set((Array.isArray(item.userSelectedFolders) && item.userSelectedFolders.length ? item.userSelectedFolders : [item.cwd]).slice(0, 20).map(normalizeSchedulePath).filter(Boolean))];
     if (!targets.length) return [];
     const schedule = typeof item.cronExpression === 'string' && item.cronExpression.trim() && item.cronExpression.length < 80
       ? describeCron(item.cronExpression)
@@ -163,7 +166,7 @@ export function claudeTasksFromDocument(doc, now = Date.now()) {
     else if (cloud) { state = 'Partie dans le cloud'; detail = cloudDetail; }
     else if (Number.isFinite(item.fireAt) && item.fireAt <= now) state = 'Déjà passée';
     const lastRunAt = typeof item.lastRunAt === 'string' && formatWhen(item.lastRunAt) ? item.lastRunAt : '';
-    return [{ id, host: 'Claude', name: cleanName(item.displayName, id), schedule, state, detail, lastRunAt, targets }];
+    return [{ id, rule: typeof item.cronExpression === 'string' && item.cronExpression.length < 80 ? item.cronExpression : '', host: 'Claude', name: cleanName(item.displayName, id), schedule, state, detail, lastRunAt, targets }];
   });
 }
 
@@ -180,7 +183,7 @@ export function codexTaskFromToml(text) {
   const status = tomlValue(text, 'status');
   const state = status === 'ACTIVE' ? 'Active' : status === 'PAUSED' ? 'En pause' : 'État non reconnu';
   const rule = tomlValue(text, 'rrule');
-  return { id, threadId, host: 'Codex', name: cleanName(tomlValue(text, 'name'), id), schedule: rule ? describeRRule(rule) : 'Horaire non lisible', state, detail: '', lastRunAt: '' };
+  return { id, threadId, rule, host: 'Codex', name: cleanName(tomlValue(text, 'name'), id), schedule: rule ? describeRRule(rule) : 'Horaire non lisible', state, detail: '', lastRunAt: '' };
 }
 
 function preferTask(current, next) {

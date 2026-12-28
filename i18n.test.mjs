@@ -41,3 +41,11 @@ test('i18n : les répliques du Docteur et du Responsable qualité ont leur versi
     for (const q of list) assert.ok(AIOS_EN[q], q);
   }
 });
+
+test('i18n : les horaires et les refus des tâches d’AIOS se disent en anglais', async () => {
+  const window = await load('en'), en = window.aiosI18n; vm.runInContext(await readFile(new URL('public/map-view.js', import.meta.url), 'utf8'), vm.createContext({ window, document: { addEventListener() {} }, addEventListener() {} }));
+  const say = w => en.t(window.aiosMap.describeWhen(w)), two = ['08:00', '14:30'];
+  assert.equal(say({ every: 'day', times: ['08:00'] }), 'Every day at 8 h'); assert.equal(say({ every: 'day', times: two }), 'Every day at 8 h and at 14 h 30'); assert.equal(say({ every: 'week', days: [1, 2, 3, 4, 5], times: two }), 'Monday to Friday at 8 h and at 14 h 30');
+  for (const w of [{ every: 'week', days: [6, 7], times: two }, { every: 'week', days: [1, 3, 5], times: [...two, '18:00'] }, { every: 'week', days: [2], times: two }, { every: 'month', day: 1, times: two }, { every: 'month', day: 31, times: two }, { every: 'day', times: Array.from({ length: 12 }, (_, i) => `${String(i * 2).padStart(2, '0')}:00`) }]) assert.doesNotMatch(` ${say(w)} `, / (à|et|le|chaque|fois|entre|de|du|au|tous|les|lundi|mardi|mercredi|vendredi) /i, say(w));
+  const src = await readFile(new URL('agent-tasks.mjs', import.meta.url), 'utf8'); for (const [, text] of src.matchAll(/Error\(['`]([^'`]+)['`]\)/g)) assert.notEqual(en.t(text), text, text);
+});
