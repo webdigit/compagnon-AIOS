@@ -91,7 +91,7 @@ async function start() {
   if (state === 'granted') return go();
   if (state === 'denied') return say('Accès refusé', 'AIOS a besoin de l’accès complet pour lire vos compagnons et ouvrir le terminal.', [['Gérer les permissions', async () => { await desktop.permissions.manage(); location.reload(); }]]);
   if (state === 'unavailable') return say('Accès complet indisponible', 'Claude n’accorde l’accès complet qu’aux apps publiées dans votre propre organisation. Si cette copie vient de quelqu’un d’autre, publiez la vôtre depuis votre compte Claude (voir le guide d’installation d’AIOS). Si l’app vient de démarrer, réessayez dans un instant.', [['Réessayer', () => location.reload()]]);
-  say('Compagnon AIOS', 'AIOS va lire vos dossiers de compagnons, écrire ses reçus d’accord et ouvrir un terminal pour Claude CLI ou Codex. Claude vous demande d’abord votre accord.', [['Autoriser et démarrer', async () => {
+  say('Compagnon AIOS', 'AIOS va lire vos dossiers de compagnons, écrire ses reçus d’accord et ouvrir un terminal pour Claude CLI, Codex ou Gemini. Claude vous demande d’abord votre accord.', [['Autoriser et démarrer', async () => {
     const r = await desktop.permissions.request(['full-access']).catch(() => ({}));
     if (r['full-access'] === 'granted') go(); else start();
   }]]);

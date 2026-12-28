@@ -1,12 +1,12 @@
 // macOS et Linux : Electron d'AIOS ne vise que Windows (PowerShell). Dans l'app Claude, on lance le CLI
 // par le shell de l'utilisateur, avec un PATH complet : celui du shell de connexion, celui du shell
 // interactif (~/.zshrc, où l'installeur officiel de Claude ajoute ~/.local/bin) et les dossiers où les
-// installeurs posent claude et codex (Homebrew, npm, nvm, bun, volta...). Une app lancée depuis le Dock
+// installeurs posent claude, codex et agy (Homebrew, npm, nvm, bun, volta...). Une app lancée depuis le Dock
 // ne reçoit qu'un PATH minimal (/usr/bin:/bin:/usr/sbin:/sbin) : sans ce travail, rien n'est trouvé.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { host } from './host.js';
-import { cliDefinitions } from '../../cli-tools.mjs';
+import { cliDefinitions, isSupportedCli, promptArguments, recognizedVersion } from '../../cli-tools.mjs';
 import { qualityArguments } from '../../team-meeting.mjs';
 
 const run = promisify(execFile);
@@ -67,33 +67,33 @@ export function terminalEnv(env = host.env) {
 }
 
 export async function posixCommand({ agent, mode, prompt, provider }) {
-  if (!cliDefinitions.some(t => t.id === provider && t.supported)) throw Error('CLI non pris en charge.');
+  if (!isSupportedCli(provider)) throw Error('CLI non pris en charge.');
   await ensurePath();
   // Le shell de connexion garde l'environnement habituel de l'utilisateur ; le PATH résolu est remis ensuite.
   // Arguments fixes, écrits par AIOS : des mots simples, sans caractère de shell.
-  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...(prompt ? ['"$AIOS_PROMPT"'] : [])].join(' ');
+  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...promptArguments(provider, prompt), ...(prompt ? ['"$AIOS_PROMPT"'] : [])].join(' ');
   const script = `PATH="$AIOS_PATH"; export PATH\ncd "$AIOS_AGENT_DIRECTORY" || exit 1\nunset AIOS_PATH AIOS_AGENT_DIRECTORY\n${launch}`;
   return {
     executable: shell(),
     args: ['-l', '-c', script],
-    options: { cwd: agent.path, env: { ...terminalEnv(), AIOS_PATH: host.env.PATH, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: provider, AIOS_PROMPT: prompt || '' } }
+    options: { cwd: agent.path, env: { ...terminalEnv(), AIOS_PATH: host.env.PATH, AIOS_AGENT_DIRECTORY: agent.path, AIOS_CLI: cliDefinitions.find(t => t.id === provider).command, AIOS_PROMPT: prompt || '' } }
   };
 }
 
-export const notFoundReason = name => `${name} introuvable sur ce poste. AIOS a cherché dans le PATH de votre shell (connexion et ~/.zshrc), ~/.local/bin, /opt/homebrew/bin, /usr/local/bin et les dossiers npm, nvm, bun et volta. Dans un Terminal, « command -v ${name.split(' ')[0].toLowerCase()} » donne son emplacement.`;
+export const notFoundReason = ({ name, command }) => `${name} introuvable sur ce poste. AIOS a cherché dans le PATH de votre shell (connexion et ~/.zshrc), ~/.local/bin, /opt/homebrew/bin, /usr/local/bin et les dossiers npm, nvm, bun et volta. Dans un Terminal, « command -v ${command} » donne son emplacement.`;
 
 export async function detectTool(tool, env = host.env, platform = host.platform) {
   if (!tool.supported) return { ...tool, detected: false, available: false, executable: null, reason: 'Intégration pas encore développée.' };
-  const script = `PATH="$AIOS_PATH"; export PATH\nexe=$(command -v ${tool.id}) || exit 127\nprintf '${MARK}%s\\n' "$exe"\n"$exe" --version`;
+  const script = `PATH="$AIOS_PATH"; export PATH\nexe=$(command -v ${tool.command}) || exit 127\nprintf '${MARK}%s\\n' "$exe"\n"$exe" --version`;
   let stdout = '', stderr = '', error = null;
   try { ({ stdout, stderr } = await run(shell(env, platform), ['-c', script], { env: { ...env, AIOS_PATH: env.PATH || '' }, timeout: 20000, input: '' })); }
   catch (e) { error = e; stdout = e.stdout || ''; stderr = e.stderr || ''; }
   const executable = markedValue(stdout);
-  if (!executable) return { ...tool, detected: false, available: false, executable: null, reason: error && error.code !== 127 && !/\(127\)/.test(error.message) ? `Détection de ${tool.name} impossible : ${error.message}` : notFoundReason(tool.name) };
+  if (!executable) return { ...tool, detected: false, available: false, executable: null, reason: error && error.code !== 127 && !/\(127\)/.test(error.message) ? `Détection de ${tool.name} impossible : ${error.message}` : notFoundReason(tool) };
   const after = stdout.slice(stdout.indexOf(MARK)).split(/\r?\n/).slice(1).join('\n');
   const version = (after.trim() || stderr.trim()).split(/\r?\n/)[0].slice(0, 150);
   if (error) return { ...tool, detected: true, available: false, executable, version, reason: error.code === 'ETIMEDOUT' ? 'Trouvé, mais la commande --version dépasse 20 secondes.' : 'Trouvé, mais la commande --version échoue.' };
-  const recognized = tool.id === 'codex' ? /^codex-cli\s+\d/i.test(version) : /Claude Code/i.test(version) && /\d/.test(version);
+  const recognized = recognizedVersion(tool.id, version);
   return { ...tool, detected: true, available: recognized, executable, version, ...(recognized ? {} : { reason: 'La réponse --version n’identifie pas un CLI compatible.' }) };
 }
 

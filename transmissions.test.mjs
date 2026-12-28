@@ -153,3 +153,17 @@ test('transmissions : tous les accords d’un compagnon partent dans un seul mes
   await assert.rejects(transmissions.deliver({ agent, kind: 'decisions', ref }), /terminal est déjà ouvert/);
   await assert.rejects(transmissions.deliver({ agent, kind: 'decisions', ref: { items: [] } }), /Aucun accord/);
 });
+
+test('transmissions : chaque compagnon part avec son IA, sans bascule silencieuse', async () => {
+  const list = [{ id: 'claude', name: 'Claude CLI', available: true, supported: true }, { id: 'codex', name: 'Codex CLI', available: false, supported: true }, { id: 'gemini', name: 'Gemini (Antigravity)', available: true, supported: true }];
+  let own = 'gemini', standard = 'claude';
+  const t = await setup({ checkTools: async () => list, getPreferredTool: () => standard, getAgentTool: agent => agent.name === 'Test' ? own : '' });
+  await t.transmissions.deliver({ agent: t.agent, kind: 'decision', ref: t.ref });
+  assert.equal(t.engine.starts[0].provider, 'gemini');
+  assert.equal(await t.transmissions.provider({ path: '/autre', name: 'Autre' }), 'claude');
+  own = 'codex'; await assert.rejects(t.transmissions.provider(t.agent), /Codex CLI est l’IA choisie/);
+  // Le Responsable qualité ne tourne que sous une IA dont AIOS sait limiter les droits.
+  standard = 'gemini'; const quality = { path: '/qualite', quality: true };
+  assert.equal(await t.transmissions.provider(quality), 'claude');
+  list[0].available = false; await assert.rejects(t.transmissions.provider(quality), /Responsable qualité a besoin/);
+});

@@ -53,14 +53,16 @@ function appendUpdateProgress(parent, agent) {
   progress.append(el('span', `Mise à jour interrompue avant la version ${target} (version relue : ${agent.version || 'inconnue'}).`));
   const resume = button(`Reprendre la mise à jour`, () => launchCompanionUpdate(agent), 'update-companion resume-update');
   resume.type = 'button';
-  resume.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion || !activeTool() || agent.updateStatus !== 'available';
-  resume.title = agent.updateStatus !== 'available' ? 'Aucune version plus récente confirmée : actualisez la vue.' : activeTool() ? `Rouvrir ${activeTool().name} pour terminer la mise à jour ; accord demandé avant écriture.` : 'Choisissez un CLI disponible dans Réglages.';
+  resume.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion || !activeTool(agent) || agent.updateStatus !== 'available';
+  resume.title = agent.updateStatus !== 'available' ? 'Aucune version plus récente confirmée : actualisez la vue.' : activeTool(agent) ? `Rouvrir ${activeTool(agent).name} pour terminer la mise à jour ; accord demandé avant écriture.` : toolMissing(agent);
   const forget = button('Ne plus suivre', () => { updateProgress.delete(agent.path); persistUpdateProgress(); render(); }, 'skills-source forget-update');
   forget.type = 'button'; forget.title = 'Retirer l’indicateur de mise à jour, sans rien changer dans le compagnon.';
   parent.append(progress, resume, forget);
 }
 const launchMessages = new Map();
-const activeTool = () => snapshot?.tools?.find(t => t.id === snapshot.preferredTool && t.available && t.supported);
+// L'IA d'un compagnon : la sienne (réglages ⚙), sinon l'outil par défaut. Rien si elle n'est pas disponible.
+const activeTool = agent => snapshot?.tools?.find(t => t.id === (agent?.tool || snapshot.preferredTool) && t.available && t.supported);
+const toolMissing = agent => agent?.tool ? 'L’IA choisie pour ce compagnon n’est pas disponible. Changez-la dans ses réglages (⚙).' : 'Choisissez un CLI disponible dans Réglages.';
 function updateTerminalIndicators() {
   const key = value => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
   const running = window.aiosTerminal?.runningSessions?.() || [];
@@ -86,13 +88,14 @@ companionReset.id = 'companionResetName';
 const companionSave = button('Enregistrer', () => {}); companionSave.type = 'submit';
 companionButtons.append(companionCancel, companionReset, companionSave);
 companionForm.append(companionTitle, companionLabel, companionName, companionFolder, el('p', 'Ce nom est propre à AIOS. Le dossier, les fichiers et les instructions du compagnon restent inchangés.', 'muted'), companionFeedback, companionButtons);
+const companionTool = el('section'); companionTool.id = 'companionTool';
 const companionUpdate = el('section'); companionUpdate.id = 'companionUpdate';
 const companionDelegations = el('section'); companionDelegations.id = 'companionDelegations';
 const companionInstructions = el('section'); companionInstructions.id = 'companionInstructions';
 const companionPilot = el('section'); companionPilot.id = 'companionPilot';
 const companionDelete = el('section', undefined, 'companion-delete'); companionDelete.id = 'companionDelete';
 const companionClose = button('×', () => companionSettings.close(), 'dialog-close'); companionClose.type = 'button'; companionClose.id = 'companionSettingsClose'; companionClose.title = 'Fermer'; companionClose.setAttribute('aria-label', 'Fermer les réglages du compagnon');
-companionSettings.append(companionClose, companionForm, companionUpdate, companionDelegations, companionPilot, companionInstructions, companionDelete); document.body.append(companionSettings);
+companionSettings.append(companionClose, companionForm, companionTool, companionUpdate, companionDelegations, companionPilot, companionInstructions, companionDelete); document.body.append(companionSettings);
 // Un clic hors de la fenêtre (sur le fond assombri) la ferme.
 companionSettings.addEventListener('click', event => {
   if (event.target !== companionSettings) return;
@@ -182,7 +185,7 @@ let settingsCompanion = null, renamingCompanion = false;
 const companionCog = button('⚙', () => {
   if (renamingCompanion) return;
   const agent = snapshot.agents.find(a => a.path === selected); if (!agent) return;
-  settingsCompanion = agent; deletingCompanion = null; companionName.value = agent.name; companionFeedback.textContent = '';
+  settingsCompanion = agent; deletingCompanion = null; companionToolFeedback = null; companionName.value = agent.name; companionFeedback.textContent = '';
   companionFolder.textContent = `Dossier : ${agent.folderName || agent.name}`;
   renderCompanionUpdate();
   companionSettings.showModal(); companionName.focus(); companionName.select();
@@ -245,21 +248,44 @@ function renderCompanionDelete() {
   companionDelete.append(codeLine, folderLabel, folderInput, codeLabel, codeInput, feedback, actions);
   folderInput.focus();
 }
+// L'IA de ce compagnon : propre à AIOS et à cet ordinateur, rien n'est écrit chez l'agent.
+let companionToolFeedback = null;
+function renderCompanionTool() {
+  const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
+  companionTool.replaceChildren(); if (!agent || !window.aios?.saveAgentTool) return;
+  const tools = snapshot.tools || [], standard = tools.find(t => t.id === snapshot.preferredTool);
+  const select = el('select'); select.id = 'companionToolChoice'; select.setAttribute('aria-label', 'IA de ce compagnon');
+  select.append(new Option(standard ? `Par défaut (${standard.name})` : 'Par défaut', ''));
+  for (const t of tools.filter(t => t.supported)) { const o = new Option(`${t.name}${t.available ? '' : ' · indisponible'}`, t.id); o.disabled = !t.available; select.append(o); }
+  select.value = agent.tool || '';
+  const note = el('p', companionToolFeedback?.path === agent.path ? companionToolFeedback.text : '', companionToolFeedback?.error ? 'warning' : 'muted'); note.setAttribute('role', 'status');
+  select.onchange = async () => {
+    select.disabled = true;
+    try {
+      const result = await window.aios.saveAgentTool(agent.path, select.value); if (!result.ok) throw Error(result.error);
+      agent.tool = result.tool; companionToolFeedback = { path: agent.path, text: 'Enregistré pour les prochaines ouvertures. Une session déjà ouverte garde son IA.' };
+    } catch (e) { companionToolFeedback = { path: agent.path, error: true, text: e.message }; }
+    if (settingsCompanion?.path === agent.path) renderCompanionUpdate();
+    renderAgentActions(snapshot.agents.find(a => a.path === selected));
+    companionTool.querySelector('select')?.focus();
+  };
+  companionTool.append(el('h3', 'IA de ce compagnon'), select, note, el('p', 'Sa mémoire et ses règles le suivent d’une IA à l’autre. Ses connecteurs, eux, se règlent dans chaque IA.', 'muted'));
+}
 function renderCompanionUpdate() {
-  renderCompanionDelegations(); renderCompanionInstructions(); renderCompanionPilot(); renderCompanionDelete();
+  renderCompanionTool(); renderCompanionDelegations(); renderCompanionInstructions(); renderCompanionPilot(); renderCompanionDelete();
   const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
   companionUpdate.replaceChildren(); if (!agent) return;
   companionUpdate.append(el('h3', 'Mise à jour du compagnon'), el('p', agent.version ? `Version installée : ${agent.version}` : 'Version installée non renseignée.', 'muted'));
   appendUpdateProgress(companionUpdate, agent);
   if (agent.updateStatus === 'available' && !updateProgress.has(agent.path)) {
     companionUpdate.append(el('p', `Version ${snapshot.release.version} disponible.`, 'update-hint'));
-    const action = button(updatingAgent === agent.path ? 'Ouverture…' : `Mettre à jour avec ${activeTool()?.name || 'le CLI'}`, async () => {
+    const action = button(updatingAgent === agent.path ? 'Ouverture…' : `Mettre à jour avec ${activeTool(agent)?.name || 'le CLI'}`, async () => {
       const opened = await launchCompanionUpdate(agent);
       if (opened && settingsCompanion?.path === agent.path) companionSettings.close();
     }, 'update-companion');
     action.id = 'companionUpdateButton'; action.type = 'button';
-    action.disabled = !!updatingAgent || !!launchingAgent || renamingCompanion || !window.aios?.updateCompanion || !activeTool();
-    companionUpdate.append(action, el('p', activeTool() ? 'Ouvre le terminal pour analyser la mise à jour. Accord demandé avant toute modification. Le changement de nom s’enregistre séparément.' : 'Choisissez un CLI disponible dans Réglages.', 'muted'));
+    action.disabled = !!updatingAgent || !!launchingAgent || renamingCompanion || !window.aios?.updateCompanion || !activeTool(agent);
+    companionUpdate.append(action, el('p', activeTool(agent) ? 'Ouvre le terminal pour analyser la mise à jour. Accord demandé avant toute modification. Le changement de nom s’enregistre séparément.' : toolMissing(agent), 'muted'));
   } else if (agent.updateStatus === 'available') companionUpdate.append(el('p', `Version ${snapshot.release.version} disponible. Le bouton revient quand la version cible est relue.`, 'update-hint'));
   else companionUpdate.append(el('p', updateStatusLabels[agent.updateStatus] || updateStatusLabels.unverified, 'update-state'));
   const message = updateMessages.get(agent.path);
@@ -275,7 +301,7 @@ function renderCompanionDelegations() {
   if (!list.length) { companionDelegations.append(el('p', 'Aucune délégation dans capabilities.md. Elles arrivent avec la version 0.46.0 du gabarit.', 'muted')); return; }
   companionDelegations.append(el('p', 'Décisions que l’agent prend seul au démarrage, puis annonce. AIOS n’écrit rien : chaque changement ouvre le terminal et demande à l’agent de modifier sa ligne.', 'muted'));
   const running = !!window.aiosTerminal?.runningSessions?.().some(s => samePath(s.directory, agent.path));
-  const canSend = !!window.aios?.changeDelegation && !!activeTool() && !running && !changingDelegation;
+  const canSend = !!window.aios?.changeDelegation && !!activeTool(agent) && !running && !changingDelegation;
   for (const d of list) {
     const row = el('div', undefined, 'delegation-row'); row.dataset.delegation = d.name;
     const head = el('div', undefined, 'delegation-head');
@@ -297,7 +323,7 @@ function renderCompanionDelegations() {
   }
   if (running) companionDelegations.append(el('p', 'Un terminal est ouvert pour ce compagnon : arrêtez-le pour envoyer une demande.', 'update-hint'));
   else if (!window.aios?.changeDelegation) companionDelegations.append(el('p', 'Disponible dans l’application de bureau et dans l’app Claude.', 'muted'));
-  else if (!activeTool()) companionDelegations.append(el('p', 'Choisissez un CLI disponible dans Réglages.', 'muted'));
+  else if (!activeTool(agent)) companionDelegations.append(el('p', toolMissing(agent), 'muted'));
   const message = delegationMessages.get(agent.path);
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionDelegations.append(note); }
 }
@@ -330,7 +356,7 @@ const channelClosed = m => m.decisions !== 'oui' || !m.address || /^(aucun|aucun
 let openingChannel = false;
 function channelButton(pilot, members, label, key, rerender) {
   const b = button(label, () => openTeamChannel(pilot, members, key, rerender)); b.type = 'button'; b.className = 'channel-open';
-  b.disabled = openingChannel || !window.aios?.openTeamChannel || !window.aios?.openMemberChannel || !activeTool() || !members.length;
+  b.disabled = openingChannel || !window.aios?.openTeamChannel || !window.aios?.openMemberChannel || !activeTool(pilot) || !members.length;
   return b;
 }
 async function openTeamChannel(pilot, members, key, rerender) {
@@ -451,9 +477,9 @@ const teamMembers = pilot => ((snapshot?.coordination?.groups || []).find(g => s
 const pilotHasAccord = pilot => teamMembers(pilot).some(m => Object.keys(PILOT_ACCORDS).some(kind => pilotGranted(m, pilot.path, kind) && m[PILOT_ACCORDS[kind].state].asMember.recorded !== false));
 const roundDue = (r, now = Date.now()) => !!r?.enabled && (!r.last || now - Date.parse(r.last) >= r.hours * 3600000);
 async function autoPilotRounds() {
-  if (!window.aios?.startPilotRound || !activeTool()) return;
+  if (!window.aios?.startPilotRound) return;
   const running = new Set((window.aiosTerminal?.runningSessions?.() || []).map(s => s.directory.toLowerCase()));
-  for (const pilot of (snapshot?.agents || []).filter(a => a.team && roundDue(a.pilotRound) && pilotHasAccord(a) && !running.has(a.path.toLowerCase()))) await startPilotRound(pilot, true);
+  for (const pilot of (snapshot?.agents || []).filter(a => a.team && activeTool(a) && roundDue(a.pilotRound) && pilotHasAccord(a) && !running.has(a.path.toLowerCase()))) await startPilotRound(pilot, true);
 }
 async function startPilotRound(pilot, auto = false) {
   if (startingRound) return;
@@ -474,12 +500,12 @@ async function startPilotRound(pilot, auto = false) {
 const memberUpdateAttempts = new Set();
 let startingMemberUpdate = false;
 async function autoMemberUpdates() {
-  if (!window.aios?.startMemberUpdate || !activeTool() || startingMemberUpdate) return;
+  if (!window.aios?.startMemberUpdate || startingMemberUpdate) return;
   const running = new Set((window.aiosTerminal?.runningSessions?.() || []).map(s => s.directory.toLowerCase()));
   for (const pilot of (snapshot?.agents || []).filter(a => a.team && a.pilotRound?.enabled !== false && a.memberUpdates?.length)) {
     for (const u of pilot.memberUpdates) {
       const attempt = `${u.member}|${u.mission}|${u.replyStamp || ''}`.toLowerCase();
-      if (running.has(u.member.toLowerCase()) || memberUpdateAttempts.has(attempt)) continue;
+      if (running.has(u.member.toLowerCase()) || !activeTool(snapshot.agents.find(a => samePath(a.path, u.member))) || memberUpdateAttempts.has(attempt)) continue;
       memberUpdateAttempts.add(attempt);
       startingMemberUpdate = true;
       try {
@@ -516,7 +542,7 @@ function pilotRoundControl(pilot) {
   if (!pilotHasAccord(pilot)) box.append(el('p', 'Elle ne part toute seule que si au moins un membre lui a été confié (cases ci-dessus).', 'muted'));
   if (pilot.memberUpdates?.length) box.append(el('p', `Mises à jour qui attendent une session sur le poste : ${pilot.memberUpdates.map(u => `${u.name} (${u.mission})`).join(', ')}. AIOS les ouvre dans le terminal de chacun.`, 'muted'));
   const now = button('Tournée maintenant', () => startPilotRound(pilot)); now.type = 'button'; now.id = 'pilotRoundNow';
-  now.disabled = startingRound || !window.aios?.startPilotRound || !activeTool();
+  now.disabled = startingRound || !window.aios?.startPilotRound || !activeTool(pilot);
   box.append(now);
   return box;
 }
@@ -547,8 +573,8 @@ function meetingBusy(pilot) {
   return pilotSession(pilot)?.mode === 'meeting';
 }
 async function autoMeetings() {
-  if (!window.aios?.teamMeeting || !activeTool() || startingMeeting) return;
-  for (const pilot of (snapshot?.agents || []).filter(a => a.team && a.meeting && versionAtLeast(a.version, 53))) {
+  if (!window.aios?.teamMeeting || startingMeeting) return;
+  for (const pilot of (snapshot?.agents || []).filter(a => a.team && a.meeting && activeTool(a) && versionAtLeast(a.version, 53))) {
     const m = pilot.meeting, active = MEETING_ACTIVE.includes(m.stage);
     if (active && m.date && Date.now() - Date.parse(`${m.date}T00:00:00`) > MEETING_STALE) { await startMeeting(pilot, 'abandon', true); continue; }
     const step = active ? meetingNext(m) : (meetingDue(m) && meetingReady(pilot) ? 'open' : null);
@@ -606,7 +632,7 @@ function meetingControl(pilot) {
   // Pendant que l'étape travaille, le bouton montre son terminal au lieu de la relancer par-dessus.
   const working = !paused && next ? (m.stage === 'review' ? qualitySession() : pilotSession(pilot)) : null;
   const now = working ? button('Voir la réunion', () => { window.aiosTerminal.open(working); if (companionSettings.open) companionSettings.close(); }) : button(next ? 'Reprendre la réunion' : 'Réunion maintenant', () => startMeeting(pilot, next || 'open')); now.type = 'button'; now.id = 'teamMeetingNow';
-  now.disabled = !working && (startingMeeting || !window.aios?.teamMeeting || !activeTool() || !teamMembers(pilot).length);
+  now.disabled = !working && (startingMeeting || !window.aios?.teamMeeting || !activeTool(pilot) || !teamMembers(pilot).length);
   box.append(now);
   return box;
 }
@@ -695,7 +721,7 @@ async function sendDelegation(agent, change) {
 async function launchCompanionUpdate(agent) {
   if (updatingAgent || launchingAgent || renamingCompanion) return false;
   const current = snapshot.agents.find(a => a.path === agent.path);
-  if (current?.updateStatus !== 'available' || !window.aios?.updateCompanion || !activeTool()) return false;
+  if (current?.updateStatus !== 'available' || !window.aios?.updateCompanion || !activeTool(current)) return false;
   const previousTarget = updateProgress.get(current.path), target = previousTarget || snapshot.release?.version;
   if (!/^\d+\.\d+\.\d+$/.test(target || '')) return false;
   const rollback = () => { if (!previousTarget) updateProgress.delete(current.path); persistUpdateProgress(); };
@@ -746,7 +772,7 @@ async function reviewRecommendation(item) {
     if (d.existing) feedback.textContent = 'Cet accord est déjà enregistré. Vous pouvez le transmettre au terminal.';
     confirm.disabled = !!d.existing;
     transmit.textContent = d.existing ? 'Transmettre l’accord au terminal' : 'Accepter et transmettre au terminal';
-    const canTransmit = !!window.aios.transmitDecision && !!window.aiosTerminal?.prepareDecision && (!!activeTool() || !!d.terminalSession);
+    const canTransmit = !!window.aios.transmitDecision && !!window.aiosTerminal?.prepareDecision && (!!activeTool(item.agent) || !!d.terminalSession);
     transmit.disabled = !canTransmit;
     if (d.terminalSession) content.append(el('p', 'Une session est déjà ouverte : le message sera préparé à côté du terminal, sans saisie ni envoi automatiques.', 'notice'));
     else if (!canTransmit) content.append(el('p', 'Choisissez un CLI disponible dans Réglages pour transmettre. Vous pouvez enregistrer l’accord seul.', 'muted'));
@@ -836,9 +862,9 @@ function renderAgentActions(agent) {
   if (!window.aios?.openClaude) {
     agentActions.append(el('p', 'L’ouverture d’un CLI est disponible dans l’application de bureau mise à jour.', 'muted')); return;
   }
-  const tool = activeTool();
+  const tool = activeTool(agent);
   const launchSession = async mode => {
-    if (!tool) { go('settings'); return; }
+    if (!tool) { if (agent.tool) companionCog.click(); else go('settings'); return; }
     if (launchingAgent) return;
     launchingAgent = agent.path; if (mode !== 'create') launchMessages.delete(agent.path); renderAgentActions(agent);
     try {
@@ -853,7 +879,7 @@ function renderAgentActions(agent) {
     start.id = 'startNewCompanion'; start.disabled = !!launchingAgent;
     agentActions.append(start);
   }
-  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : tool ? `Ouvrir avec ${tool.name} ↗` : 'Choisir un CLI dans Réglages', () => launchSession('session'), 'launch-claude');
+  const launch = button(launchingAgent === agent.path ? 'Ouverture du terminal…' : tool ? `Ouvrir avec ${tool.name} ↗` : agent.tool ? 'Changer l’IA de ce compagnon' : 'Choisir un CLI dans Réglages', () => launchSession('session'), 'launch-claude');
   launch.disabled = !!launchingAgent;
   agentActions.append(launch, el('p', 'Lance le CLI choisi dans le terminal intégré de ce dossier. Il conserve ses propres permissions ; AIOS n’écrit pas directement dans l’agent.', 'muted'));
   const message = launchMessages.get(agent.path);
@@ -1089,7 +1115,7 @@ async function reviewHealthRepair(agent, finding) {
     if (!result.ok) throw Error(result.error);
     proposal = result.proposal; prompt.value = proposal.message;
     context.textContent = `${agent.name} · ${proposal.finding.title} · ${proposal.finding.file}`;
-    const canLaunch = !!activeTool() || window.aiosTerminal?.runningSessions?.().some(s => s.directory === agent.path);
+    const canLaunch = !!activeTool(agent) || window.aiosTerminal?.runningSessions?.().some(s => s.directory === agent.path);
     feedback.textContent = canLaunch ? 'Anomalie toujours confirmée. Vérifiez la demande avant de la transmettre.' : 'Choisissez un CLI disponible dans Réglages pour demander le correctif.'; start.disabled = !canLaunch;
   } catch (e) { if (modal.open) feedback.textContent = e.message; }
 }
@@ -1137,7 +1163,7 @@ async function reviewMistakeProposal(item) {
     if (!modal.open) return;
     if (!result.ok) throw Error(result.error);
     proposal = result.proposal; prompt.value = proposal.message;
-    const canLaunch = !!activeTool() || window.aiosTerminal?.runningSessions?.().some(s => s.directory === item.agent.path);
+    const canLaunch = !!activeTool(item.agent) || window.aiosTerminal?.runningSessions?.().some(s => s.directory === item.agent.path);
     feedback.textContent = canLaunch ? 'Aucune recommandation écrite. Vérifiez la demande avant de la transmettre.' : 'Choisissez un CLI disponible dans Réglages pour demander l’analyse.';
     start.disabled = !canLaunch;
   } catch (e) { if (modal.open) feedback.textContent = e.message; }
@@ -1421,8 +1447,8 @@ function acceptAllButton(agent, items) {
   const n = items.length, armed = acceptAllArmed === agent.path;
   const label = acceptingAll ? 'Transmission…' : armed ? `Confirmer : suivre ${n} reco${n > 1 ? 's' : ''}` : `Accepter toutes les recos (${n})`;
   const b = button(label, () => armed ? acceptAll(agent, items) : (acceptAllArmed = agent.path, renderOffice()), `office-side-state dec office-accept-all${armed ? ' is-armed' : ''}`);
-  b.type = 'button'; b.disabled = acceptingAll || (!activeTool() && !armed);
-  b.title = activeTool() ? 'Enregistre ton accord pour chaque décision qui a une recommandation, puis ouvre le terminal avec un seul message.' : 'Choisissez un CLI disponible dans Réglages.';
+  b.type = 'button'; b.disabled = acceptingAll || (!activeTool(agent) && !armed);
+  b.title = activeTool(agent) ? 'Enregistre ton accord pour chaque décision qui a une recommandation, puis ouvre le terminal avec un seul message.' : toolMissing(agent);
   return b;
 }
 async function acceptAll(agent, items) {
@@ -1613,9 +1639,9 @@ function render() {
         skillButton.title = 'Consulter les grades par compétence'; card.append(skillButton);
         if (a.updateStatus === 'available' && !updateProgress.has(a.path)) {
           const update = button('Mettre à jour ↗', () => launchCompanionUpdate(a), 'update-companion');
-          update.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion || !activeTool();
-          update.title = window.aios?.updateCompanion ? activeTool() ? `Ouvrir ${activeTool().name} pour vérifier et préparer la mise à jour ; accord demandé avant écriture.` : 'Choisissez un CLI disponible dans Réglages.' : 'Disponible dans l’application de bureau mise à jour';
-          card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'), update, el('small', `${activeTool()?.name || 'CLI à choisir dans Réglages'} · accord avant écriture`, 'update-hint'));
+          update.disabled = !!updatingAgent || !!launchingAgent || !window.aios?.updateCompanion || !activeTool(a);
+          update.title = window.aios?.updateCompanion ? activeTool(a) ? `Ouvrir ${activeTool(a).name} pour vérifier et préparer la mise à jour ; accord demandé avant écriture.` : toolMissing(a) : 'Disponible dans l’application de bureau mise à jour';
+          card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'), update, el('small', `${activeTool(a)?.name || 'CLI à choisir dans Réglages'} · accord avant écriture`, 'update-hint'));
         } else if (a.updateStatus === 'available') {
           card.append(el('small', `Version ${snapshot.release.version} disponible`, 'update-hint'));
         } else {

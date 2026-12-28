@@ -8,6 +8,8 @@ const bin = path.join(home, 'bin'), root = path.join(home, 'Claude'), agent = pa
 await mkdir(bin, { recursive: true }); await mkdir(memory, { recursive: true });
 await writeFile(path.join(bin, 'claude'), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi\necho "FAUX-CLAUDE pret dans $(pwd)"\nwhile read line; do echo "recu: $line"; done\n');
 await chmod(path.join(bin, 'claude'), 0o755);
+await writeFile(path.join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "1.6.4"; exit 0; fi\necho "FAUX-AGY option=$1 dans $(pwd)"\nwhile read line; do echo "recu: $line"; done\n');
+await chmod(path.join(bin, 'agy'), 0o755);
 await writeFile(path.join(memory, 'VERSION.md'), '# Version\n\nLa version de cette instance de test reste volontairement non déclarée.\n\n[fin de VERSION.md]\n');
 await writeFile(path.join(memory, 'operational-state.md'), '# État\n## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 7 | Faut-il publier la note ? | Opérateur | décision | 01/12/2026 | Publier vendredi : relecture faite. |\n');
 for (const f of ['mistakes.md', 'objectives.md']) await writeFile(path.join(memory, f), `# ${f}\n`);
@@ -187,6 +189,26 @@ await step('accord inconnu du journal : bandeau, puis une seule confirmation', a
   if (await page.locator('#unrecordedAgreements li').count() !== 1) throw Error('un seul accord attendu');
   await page.locator('#agreementsConfirm').click();
   await page.waitForFunction(() => !document.querySelector('#agreementsConfirm') && document.querySelector('#unrecordedAgreements').textContent.includes('confirmés'), null, { timeout: 20000 });
+});
+await step('IA par compagnon : Gemini choisi pour Alice seule, terminal ouvert avec agy', async () => {
+  await page.locator('#navigation button', { hasText: 'Bureau' }).click();
+  await page.locator('.agent-card', { hasText: 'Alice' }).first().click();
+  await page.locator('#companionCog').click();
+  await page.selectOption('#companionToolChoice', 'gemini');
+  await page.waitForFunction(() => document.querySelector('#companionTool').textContent.includes('Enregistré'), null, { timeout: 10000 });
+  if (process.env.TOOL_SHOT) await page.locator('#companionSettings').screenshot({ path: process.env.TOOL_SHOT });
+  await page.locator('#companionSettingsClose').click();
+  const outputOf = async (open, expected) => {
+    const r = await open; if (!r.ok) throw Error(r.error);
+    let state; for (let i = 0; i < 80; i++) { state = await page.evaluate(id => window.aios.terminalState(id), r.session.id); if (state.output.includes(expected)) break; await page.waitForTimeout(100); }
+    await page.evaluate(id => window.aios.terminalStop(id), r.session.id);
+    for (let i = 0; i < 50 && (await page.evaluate(() => window.aiosTerminal.runningSessions().length)); i++) await page.waitForTimeout(100);
+    if (!state.output.includes(expected)) throw Error('sortie inattendue : ' + state.output);
+  };
+  await outputOf(page.evaluate(d => window.aios.openClaude(d), agent), 'FAUX-AGY option= dans');
+  await outputOf(page.evaluate(d => window.aios.changeDelegation(d, { name: 'Intégration', action: 'retire' }), agent), 'FAUX-AGY option=-i dans');
+  const plan = await page.evaluate(async d => (await window.aios.snapshot()).agents.find(a => a.path === d).tool, vincent); if (plan) throw Error('Vincent a changé d’IA : ' + plan);
+  const back = await page.evaluate(d => window.aios.saveAgentTool(d, ''), agent); if (!back.ok || back.tool) throw Error(JSON.stringify(back));
 });
 await step('sélecteur de dossier', async () => {
   const p = page.evaluate(() => window.aios.chooseDirectory());

@@ -52,7 +52,7 @@ export function createDecisionDelivery({ terminals, getProvider, preview = previ
         }
         const existing = terminals.findRunning(agent.path);
         if (existing) return { ...delivery, session: existing, status: 'prepared' };
-        const provider = await getProvider();
+        const provider = await getProvider(agent);
         const session = await terminals.start(agent, 'decision', delivery.message, provider);
         // A session might have appeared between preparation and launch. Never write into it.
         if (session.reused) return { ...delivery, session, status: 'prepared' };

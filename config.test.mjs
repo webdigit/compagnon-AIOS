@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { loadConfig, saveConfig, normalizeRoots, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, agentDisplayKey } from './config.mjs';
+import { loadConfig, saveConfig, normalizeRoots, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, agentDisplayKey, saveAgentTool, agentTool, applyAgentTools } from './config.mjs';
 
 test('nom du compagnon : persistance, affichage, restauration et fichiers de l’agent intacts', async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-name-')), agent = path.join(temp, 'Triage Email Siftbox'), config = path.join(temp, 'config.json');
@@ -94,4 +94,18 @@ test('langue : français par défaut, anglais persisté, valeur inconnue refusé
   assert.deepEqual((await loadConfig(file, [])).roots, [temp]);
   await assert.rejects(saveLanguage(file, 'de'));
   assert.equal((await loadConfig(file, [])).language, 'en');
+});
+
+test('IA par compagnon : choix gardé à part, retirable, illisible ignoré', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'aios-config-')), config = path.join(temp, 'config.json'), agent = path.join(temp, 'Atlas');
+  await savePreferredTool(config, 'claude', [temp]);
+  let tools = await saveAgentTool(config, agent, 'gemini', [temp]);
+  assert.equal(agentTool(tools, agent), 'gemini'); assert.equal(agentTool(tools, temp), '');
+  const reloaded = await loadConfig(config, [temp]); assert.equal(reloaded.preferredTool, 'claude');
+  assert.equal(applyAgentTools({ agents: [{ path: agent }] }, reloaded.agentTools).agents[0].tool, 'gemini');
+  for (const bad of ['autre', null, 42]) await assert.rejects(saveAgentTool(config, agent, bad, [temp]));
+  await assert.rejects(saveAgentTool(config, 'relatif', 'claude', [temp]));
+  tools = await saveAgentTool(config, agent, '', [temp]); assert.deepEqual(tools, {});
+  await writeFile(config, JSON.stringify({ roots: [temp], agentTools: { [agent]: 'autre', relatif: 'claude' } }));
+  assert.deepEqual((await loadConfig(config, [temp])).agentTools, {});
 });

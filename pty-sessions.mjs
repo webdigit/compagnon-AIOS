@@ -1,14 +1,14 @@
 import pty from 'node-pty';
 import { randomUUID } from 'node:crypto';
 import { terminalCommand } from './terminal.mjs';
-import { findCli, cliLaunch, cliDefinitions } from './cli-tools.mjs';
+import { findCli, cliLaunch, cliDefinitions, isSupportedCli, promptArguments } from './cli-tools.mjs';
 import { qualityArguments } from './team-meeting.mjs';
 
 export class TerminalSessions {
   sessions = new Map();
   constructor(notify, buildCommand) { this.notify = notify; this.buildCommand = buildCommand; }
   async start(agent, mode, prompt, provider = 'claude') {
-    if (!['claude', 'codex'].includes(provider)) throw Error('CLI non pris en charge.');
+    if (!isSupportedCli(provider)) throw Error('CLI non pris en charge.');
     const existing = [...this.sessions.values()].find(s => s.directory === agent.path && s.running);
     if (existing) {
       if (existing.provider !== provider) throw Error('Une session utilise déjà un autre CLI pour cet agent. Arrêtez-la avant de changer de CLI.');
@@ -29,11 +29,11 @@ export class TerminalSessions {
   }
   async windowsCommand(directory, mode, prompt, provider) {
     const cli = await cliLaunch(await findCli(provider));
-    return terminalCommand(directory, cli.executable, process.env, prompt, [...cli.args, ...qualityArguments(mode, provider)]);
+    return terminalCommand(directory, cli.executable, process.env, prompt, [...cli.args, ...qualityArguments(mode, provider), ...promptArguments(provider, prompt)]);
   }
   // Installation d'un CLI absent : la commande de l'installeur officiel (cli-install.mjs), dans un terminal visible.
   async startInstall(provider, command, directory) {
-    if (!['claude', 'codex'].includes(provider)) throw Error('CLI non pris en charge.');
+    if (!isSupportedCli(provider)) throw Error('CLI non pris en charge.');
     const existing = [...this.sessions.values()].find(s => s.mode === 'install' && s.provider === provider && s.running);
     if (existing) return { ...this.info(existing), reused: true };
     if (this.sessions.size >= 8) {

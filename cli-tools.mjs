@@ -3,21 +3,37 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const run = promisify(execFile);
-export const cliDefinitions = [{ id: 'claude', name: 'Claude CLI', supported: true }, { id: 'codex', name: 'Codex CLI', supported: true }, { id: 'gemini', name: 'Gemini CLI', supported: false }];
+// command : le nom du programme. Gemini passe par Antigravity CLI (agy), qui a remplacé Gemini CLI le 18/06/2026
+// pour les comptes gratuits et Google One : l'ancien programme « gemini » n'est donc pas cherché.
+export const cliDefinitions = [
+  { id: 'claude', command: 'claude', name: 'Claude CLI', supported: true },
+  { id: 'codex', command: 'codex', name: 'Codex CLI', supported: true },
+  { id: 'gemini', command: 'agy', name: 'Gemini (Antigravity)', supported: true }
+];
+export const isSupportedCli = id => cliDefinitions.some(t => t.id === id && t.supported);
+// Ce que la réponse --version doit contenir pour que le programme trouvé soit bien ce CLI. agy répond
+// par son seul numéro (vu en 1.6.4) : son nom de commande lui est propre, cela suffit.
+export function recognizedVersion(id, version) {
+  if (id === 'codex') return /^codex-cli\s+\d/i.test(version);
+  if (id === 'gemini') return /^\d+\.\d+\.\d+/.test(version);
+  return /Claude Code/i.test(version) && /\d/.test(version);
+}
+// Ce qui précède la demande de départ : claude et codex la prennent telle quelle, agy après -i (session interactive).
+export const promptArguments = (id, prompt) => prompt && id === 'gemini' ? ['-i'] : [];
 
 export async function findCli(id, env = process.env) {
   if (!cliDefinitions.some(t => t.id === id)) throw Error('CLI non reconnu.');
-  const dirs = [...(env.PATH || env.Path || '').split(path.delimiter), env.USERPROFILE && path.join(env.USERPROFILE, '.local/bin'), env.APPDATA && path.join(env.APPDATA, 'npm'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs/OpenAI/Codex/bin')].filter(Boolean).map(d => d.replace(/^"|"$/g, ''));
-  const candidates = [];
+  const dirs = [...(env.PATH || env.Path || '').split(path.delimiter), env.USERPROFILE && path.join(env.USERPROFILE, '.local/bin'), env.APPDATA && path.join(env.APPDATA, 'npm'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs/OpenAI/Codex/bin'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'agy/bin')].filter(Boolean).map(d => d.replace(/^"|"$/g, ''));
+  const { command } = cliDefinitions.find(t => t.id === id), candidates = [];
   for (const dir of dirs) {
     if (!path.isAbsolute(dir)) continue;
-    candidates.push(path.join(dir, `${id}.exe`));
+    candidates.push(path.join(dir, `${command}.exe`));
     if (id === 'codex') {
       const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
       candidates.push(path.join(dir, `node_modules/@openai/codex/node_modules/@openai/codex-win32-${process.arch}/vendor/${arch}-pc-windows-msvc/bin/codex.exe`));
     }
   }
-  candidates.push(...dirs.filter(d => path.isAbsolute(d)).map(d => path.join(d, `${id}.cmd`)));
+  candidates.push(...dirs.filter(d => path.isAbsolute(d)).map(d => path.join(d, `${command}.cmd`)));
   for (const candidate of candidates) { try { if ((await stat(candidate)).isFile()) return candidate; } catch {} }
   throw Error(`${cliDefinitions.find(t => t.id === id).name} introuvable sur ce PC.`);
 }
@@ -54,13 +70,13 @@ export function createToolDetector(env = process.env) {
       try {
         executable = await findCli(tool.id, env);
         if (!tool.supported) return { ...tool, detected: true, available: false, executable, reason: 'Détecté ; intégration pas encore développée.' };
-        const options = { env: { ...env, NoDefaultCurrentDirectoryInExePath: '1' }, windowsHide: true, timeout: 5000, maxBuffer: 100000 };
+        const options = { env: { ...env, NoDefaultCurrentDirectoryInExePath: '1' }, windowsHide: true, timeout: 15000, maxBuffer: 100000 };
         const command = await cliLaunch(executable, env);
         const result = await run(command.executable, [...command.args, '--version'], options);
         const version = (result.stdout || result.stderr).trim().split(/\r?\n/)[0].slice(0, 150);
-        const recognized = tool.id === 'codex' ? /^codex-cli\s+\d/i.test(version) : /Claude Code/i.test(version) && /\d/.test(version);
+        const recognized = recognizedVersion(tool.id, version);
         return { ...tool, detected: true, available: recognized, executable, version, ...(recognized ? {} : { reason: 'La réponse --version n’identifie pas un CLI compatible.' }) };
-      } catch (e) { return { ...tool, detected: !!executable, available: false, executable: executable || null, reason: !executable || /lanceur|Node\.js/.test(e.message) ? e.message : 'Trouvé, mais la commande --version échoue ou dépasse 5 secondes.' }; }
+      } catch (e) { return { ...tool, detected: !!executable, available: false, executable: executable || null, reason: !executable || /lanceur|Node\.js/.test(e.message) ? e.message : 'Trouvé, mais la commande --version échoue ou dépasse 15 secondes.' }; }
     })).then(tools => { cached = tools; expires = Date.now() + 30000; return tools; });
     try { return await pending; } finally { pending = null; }
   };
