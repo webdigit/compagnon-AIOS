@@ -200,7 +200,8 @@ export async function meetingLaunch({ step, pilot, settings, qualityDir, members
   if (step === 'quality') {
     if (state.stage !== 'review') throw Error(state.stage === 'proposals' ? 'Les propositions du pilote ne sont pas encore prêtes.' : 'Le verdict est déjà rendu.');
     const session = into(qualityDir, 'quality');
-    await prepareQualityFolder(qualityDir, [pilot.path, ...members.map(m => m.path)]);
+    const { folderNames } = await import('./folder-names.mjs'), folders = [pilot.path, ...members.map(m => m.path)];
+    await prepareQualityFolder(qualityDir, [...folders, ...(await Promise.all(folders.map(f => folderNames(f)))).flat()]);
     return { target: { path: qualityDir, name: 'Responsable qualité', quality: true }, mode: 'quality', send: session, prompt: qualityPrompt(pilot, s.date, paths, members, now), patch: null };
   }
   if (step === 'apply') {

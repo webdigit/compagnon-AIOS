@@ -11,12 +11,15 @@ import os from 'node:os';
 import { discover } from './lib.mjs';
 import { fingerprint } from './decision-format.mjs';
 import { carePilot } from './pilot-care.mjs';
+import { editRules } from './folder-names.mjs';
 import { publishReceipt } from './pilot-maintenance.mjs';
 
 export const RECOS_WAIT_MS = 10 * 60000;    // la recommandation doit tenir 10 min : l'agent est peut-être en train de l'écrire
 export const RECOS_EVERY_MS = 24 * 3600000; // une demande par membre et par jour, au plus
 export const RECOS_KEEP_MS = 7 * 86400000;  // une recommandation qui revient dans la semaine n'est pas redemandée
 export const RECOS_RETRY_MS = 60 * 60000;
+// Les demandes d'avant cette version ne pouvaient rien lire dans un dossier à deux noms (folder-names.mjs) : elles repartent.
+export const RECOS_REV = 2;
 export const RECOS_SCHEMA = 'compagnon-aios.pilot-recommendations.v1';
 const FILES = ['operational-state.md', 'report.md'];
 const MESSAGE_MAX = 7800; // terminalCommand refuse au-delà de 8 000 caractères
@@ -35,7 +38,7 @@ export function trackRecos(previous, agent, now = Date.now()) {
   for (const item of (agent.items || []).filter(isPilotReco)) {
     const key = recoKey(item), entry = before[key];
     if (!entry) { next[key] = { title: plain(item.title).slice(0, 300), seenAt: at }; continue; }
-    const { goneAt, ...kept } = entry; next[key] = kept;
+    const { goneAt, ...kept } = entry; if (kept.askedAt && kept.rev !== RECOS_REV) delete kept.askedAt; next[key] = kept;
   }
   // Encore là mais plus éligible (acceptée par l'opérateur, reformulée sans recommandation) : ni réglée, ni oubliée.
   const present = new Set((agent.items || []).map(recoKey));
@@ -71,11 +74,11 @@ export function attachPilotRecos(data, now = Date.now()) {
 // question (dontAsk), et les outils qui sortent du dossier ne sont pas là du tout.
 const WRITABLE = ['operational-state.md', 'report.md', 'learned-rules.md', 'mistakes.md', 'procedures.md', 'examples.md', 'VERSION.md'];
 const PROTECTED = ['capabilities.md', 'principles.md', 'objectives.md', 'equipe.md', 'paire.md', 'noyau-local.md', 'modele.md', 'NOYAU-instructions-projet.md', 'noyau/**', 'hotes/**', 'decisions-operateur-aios/**'];
-export function recosArguments() {
-  const edit = f => `Edit(ai-memory/${f})`;
+export function recosArguments(names = []) {
   return ['--permission-mode', 'dontAsk', '--settings', JSON.stringify({ permissions: {
-    allow: [...WRITABLE, 'procedures/**', 'journal/**', '_archive/**'].map(edit),
-    deny: [...PROTECTED.map(edit), 'Edit(handoff/**)', 'Bash', 'PowerShell', 'Monitor', 'WebFetch', 'WebSearch', 'Agent', 'Workflow', 'mcp__*']
+    allow: editRules([...WRITABLE, 'procedures/**', 'journal/**', '_archive/**'], names),
+    ...(names.length ? { additionalDirectories: names } : {}),
+    deny: [...editRules(PROTECTED), 'Edit(handoff/**)', 'Bash', 'PowerShell', 'Monitor', 'WebFetch', 'WebSearch', 'Agent', 'Workflow', 'mcp__*']
   } })];
 }
 // Ce qu'AIOS copie avant : les fichiers existants que la session peut réécrire.

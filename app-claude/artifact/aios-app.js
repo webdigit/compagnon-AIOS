@@ -26,9 +26,9 @@ var __export = (target, all) => {
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key2 of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key2) && key2 !== except)
-        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
+    for (let key3 of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key3) && key3 !== except)
+        __defProp(to, key3, { get: () => from[key3], enumerable: !(desc = __getOwnPropDesc(from, key3)) || desc.enumerable });
   }
   return to;
 };
@@ -3884,7 +3884,7 @@ var init_path = __esm({
     w = wrap(mod_exports);
     p = wrap(mod_exports2);
     current = () => host.platform === "win32" ? w : p;
-    path = new Proxy({}, { get: (_t, key2) => key2 === "win32" ? w : key2 === "posix" ? p : current()[key2] });
+    path = new Proxy({}, { get: (_t, key3) => key3 === "win32" ? w : key3 === "posix" ? p : current()[key3] });
     path_default = path;
     join3 = (...a) => current().join(...a);
     resolve3 = (...a) => current().resolve(...a);
@@ -4180,7 +4180,7 @@ function competencyDescription(memory, name, row, line) {
     while (i + 1 < state.length && state[i + 1].trim() && !/^\s*[-*#>]/.test(state[i + 1])) description += " " + state[++i];
     if (useful(description)) candidates2.push({ text: description, file: "operational-state.md", line: sourceLine, priority: 2 });
   }
-  for (const key2 of ["Résumé", "Description"]) if (useful(row[key2])) candidates2.push({ text: row[key2], file: "capabilities.md", line, priority: 0 });
+  for (const key3 of ["Résumé", "Description"]) if (useful(row[key3])) candidates2.push({ text: row[key3], file: "capabilities.md", line, priority: 0 });
   const label = name.match(/^[\w.-]+\s*[:·]\s*(.+)$/)?.[1] || name.replace(/^(?:C\d+|Compétence\s+\d+)\b\s*[:·—-]?\s*/i, "");
   if (label !== name && useful(label)) candidates2.push({ text: label, file: "capabilities.md", line, priority: 3 });
   candidates2.sort((a, b) => a.priority - b.priority);
@@ -4655,9 +4655,9 @@ async function readReceipts(agent) {
   }
   return result;
 }
-async function currentDecision(agent, key2, revision) {
+async function currentDecision(agent, key3, revision) {
   const { parse: parse4 } = await Promise.resolve().then(() => (init_lib(), lib_exports));
-  if (!/^[a-f0-9]{64}$/.test(key2 || "") || !/^[a-f0-9]{64}$/.test(revision || "")) throw Error("Référence de décision invalide.");
+  if (!/^[a-f0-9]{64}$/.test(key3 || "") || !/^[a-f0-9]{64}$/.test(revision || "")) throw Error("Référence de décision invalide.");
   const memory = await memoryPath(agent);
   const texts = {};
   for (const file of ["operational-state.md", "report.md", "capabilities.md", "mistakes.md"]) {
@@ -4669,7 +4669,7 @@ async function currentDecision(agent, key2, revision) {
       if (e.code !== "ENOENT") throw e;
     }
   }
-  const item = parse4(texts).items.find((i) => i.decisionKey === key2);
+  const item = parse4(texts).items.find((i) => i.decisionKey === key3);
   if (!item || item.revision !== revision) throw Error("La décision a changé ou disparu. Actualisez avant de décider.");
   return item;
 }
@@ -4681,8 +4681,8 @@ async function recordedReceipts(agent, receipts, journal) {
   const known = await Promise.all(receipts.map((r) => journal.knows(agent, r)));
   return receipts.filter((_, i) => known[i]);
 }
-async function previewDecision(agent, key2, revision, { journal } = {}) {
-  const item = await currentDecision(agent, key2, revision), memory = await memoryPath(agent);
+async function previewDecision(agent, key3, revision, { journal } = {}) {
+  const item = await currentDecision(agent, key3, revision), memory = await memoryPath(agent);
   if (item.acceptanceReason || !item.recommendation) throw Error(item.acceptanceReason || "Recommandation absente.");
   const receipts = await readReceipts(agent);
   let integrationReady = false;
@@ -4699,18 +4699,18 @@ function acceptanceOf(recorded, receipts, item) {
   const existing = findReceipt(recorded, item);
   return { existing, unrecorded: !existing && !!findReceipt(receipts, item) };
 }
-async function acceptDecision(agent, key2, revision, { journal } = {}) {
+async function acceptDecision(agent, key3, revision, { journal } = {}) {
   if (locks.has(agent)) throw Error("Un accord est déjà en cours d’enregistrement pour cet agent.");
   locks.add(agent);
   let temporary;
   try {
-    const item = await previewDecision(agent, key2, revision, { journal });
+    const item = await previewDecision(agent, key3, revision, { journal });
     if (item.existing) return item.existing;
     const memory = await memoryPath(agent), dir = path_default.join(memory, folder);
     await mkdir(dir, { recursive: true });
     await regular(dir, true);
     if (path_default.dirname(await realpath(dir)).toLowerCase() !== (await realpath(memory)).toLowerCase()) throw Error("Dossier des accords hors de la mémoire.");
-    const receipt = { schema, status: "accepted", id: randomUUID(), decisionKey: key2, acceptedAt: (/* @__PURE__ */ new Date()).toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", source: { file: item.file, section: item.sourceSection, sectionId: item.sourceId, line: item.line, sha256: revision }, question: item.title, recommendation: item.recommendation, agreementScope: item.agreementScope || "Accord sur le texte de la recommandation ; l’agent doit vérifier ses autorisations avant toute exécution.", operatorResponse: "Accepter la recommandation", execution: "not-started" };
+    const receipt = { schema, status: "accepted", id: randomUUID(), decisionKey: key3, acceptedAt: (/* @__PURE__ */ new Date()).toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", source: { file: item.file, section: item.sourceSection, sectionId: item.sourceId, line: item.line, sha256: revision }, question: item.title, recommendation: item.recommendation, agreementScope: item.agreementScope || "Accord sur le texte de la recommandation ; l’agent doit vérifier ses autorisations avant toute exécution.", operatorResponse: "Accepter la recommandation", execution: "not-started" };
     temporary = path_default.join(dir, `.${receipt.id}.tmp`);
     const handle = await open(temporary, "wx");
     try {
@@ -4722,7 +4722,7 @@ async function acceptDecision(agent, key2, revision, { journal } = {}) {
     await regular(path_default.join(memory, item.file));
     if (fingerprint(await readFile(path_default.join(memory, item.file), "utf8")) !== revision) throw Error("Le fichier a changé pendant l’enregistrement. Actualisez.");
     await journal?.recordDecision(agent, receipt);
-    const target = `${key2}-${receipt.id}.json`;
+    const target = `${key3}-${receipt.id}.json`;
     await rename(temporary, path_default.join(dir, target));
     temporary = null;
     return { ...receipt, receiptFile: `${folder}/${target}` };
@@ -4763,8 +4763,8 @@ function createAgreementJournal(file) {
       if (e.code !== "ENOENT" && !(e instanceof SyntaxError)) throw e;
     }
     const decisions = {}, pilots = {};
-    for (const [key2, list2] of Object.entries(data?.decisions || {})) if (Array.isArray(list2)) decisions[key2] = list2.filter((h) => HASH.test(h));
-    for (const [key2, hash] of Object.entries(data?.pilots || {})) if (HASH.test(hash)) pilots[key2] = hash;
+    for (const [key3, list2] of Object.entries(data?.decisions || {})) if (Array.isArray(list2)) decisions[key3] = list2.filter((h) => HASH.test(h));
+    for (const [key3, hash] of Object.entries(data?.pilots || {})) if (HASH.test(hash)) pilots[key3] = hash;
     return { decisions, pilots };
   }
   function change(work) {
@@ -4849,13 +4849,13 @@ function keyLine(line, keys) {
   const rest = line.slice(first[0].length);
   const next = new RegExp(`\\s+·\\s+(${keys.map(escape).join("|")})\\s*:\\s*`, "g");
   const values = {};
-  let key2 = first[1], start2 = 0, m;
+  let key3 = first[1], start2 = 0, m;
   while (m = next.exec(rest)) {
-    values[key2] = rest.slice(start2, m.index).trim();
-    key2 = m[1];
+    values[key3] = rest.slice(start2, m.index).trim();
+    key3 = m[1];
     start2 = m.index + m[0].length;
   }
-  values[key2] = rest.slice(start2).trim();
+  values[key3] = rest.slice(start2).trim();
   return values;
 }
 function sectionLines(text2 = "") {
@@ -4951,10 +4951,10 @@ function formFindings(records, parseTables) {
   const modele = text2("modele.md");
   if (modele !== void 0) {
     const { values } = modelLines(modele);
-    for (const key2 of Object.values(MODEL_KEYS)) {
-      const mine = values.filter((v) => v.key === key2);
-      if (mine.length > 1) push("modele.md", mine[1].line, `« ${key2} » apparaît ${mine.length} fois. Une seule ligne par IA : en attendant, AIOS reste en automatique.`, mine[1].text);
-      else if (mine.length && mine[0].value.toLowerCase() !== "automatique" && !validModel(mine[0].value)) push("modele.md", mine[0].line, `« ${key2} » doit valoir « automatique » ou un nom de modèle sans espace : en attendant, AIOS reste en automatique.`, mine[0].text);
+    for (const key3 of Object.values(MODEL_KEYS)) {
+      const mine = values.filter((v) => v.key === key3);
+      if (mine.length > 1) push("modele.md", mine[1].line, `« ${key3} » apparaît ${mine.length} fois. Une seule ligne par IA : en attendant, AIOS reste en automatique.`, mine[1].text);
+      else if (mine.length && mine[0].value.toLowerCase() !== "automatique" && !validModel(mine[0].value)) push("modele.md", mine[0].line, `« ${key3} » doit valoir « automatique » ou un nom de modèle sans espace : en attendant, AIOS reste en automatique.`, mine[0].text);
     }
   }
   for (const spec of FROZEN_TABLES) {
@@ -4989,9 +4989,9 @@ function formFindings(records, parseTables) {
     if (/^en attente\b/i.test(decision) && decision !== "en attente") push("capabilities.md", row.line, `Une demande en attente s’écrit exactement « en attente » dans « Décision » (lu : « ${decision} »). Les précisions vont dans « Rappels » ou au journal.`, raw("capabilities.md", row.line));
     else if (!/^en attente\b/i.test(decision) && /\ben attente\b/i.test(decision) && !plain2(row.values.Par)) push("capabilities.md", row.line, `« en attente » est écrit au milieu de la cellule « Décision » (lu : « ${decision} ») : AIOS ne la compte pas comme une demande. Écrire exactement « en attente », ou la décision prise et son auteur dans « Par ».`, raw("capabilities.md", row.line));
   }
-  for (const row of rows("equipe.md", /^Les membres$/i)) for (const key2 of ["Relançable", "Décisions", "Consignes"]) {
-    if (!row.values.Membre || !Object.hasOwn(row.values, key2)) continue;
-    if (!["oui", "non"].includes(plain2(row.values[key2]).toLowerCase())) push("equipe.md", row.line, `« ${key2} » de ${row.values.Membre} vaut « ${row.values[key2]} » : seuls « oui » et « non » sont lus.`, raw("equipe.md", row.line));
+  for (const row of rows("equipe.md", /^Les membres$/i)) for (const key3 of ["Relançable", "Décisions", "Consignes"]) {
+    if (!row.values.Membre || !Object.hasOwn(row.values, key3)) continue;
+    if (!["oui", "non"].includes(plain2(row.values[key3]).toLowerCase())) push("equipe.md", row.line, `« ${key3} » de ${row.values.Membre} vaut « ${row.values[key3]} » : seuls « oui » et « non » sont lus.`, raw("equipe.md", row.line));
   }
   for (const row of rows("paire.md", /^Mes paires$/i)) {
     if (!row.values["Collègue"] || !Object.hasOwn(row.values, "Mon rôle")) continue;
@@ -5126,9 +5126,9 @@ function auditAgent(agent, records, parseTables) {
       checks++;
       const id = row.values["#"];
       if (id) {
-        const key2 = `${row.section}|${id}`;
-        if (seen.has(key2)) add("DUPLICATE_ID", "confirmed", shown(file), row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key2)}.`, text2.split(/\r?\n/)[row.line - 1]);
-        else seen.set(key2, row.line);
+        const key3 = `${row.section}|${id}`;
+        if (seen.has(key3)) add("DUPLICATE_ID", "confirmed", shown(file), row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key3)}.`, text2.split(/\r?\n/)[row.line - 1]);
+        else seen.set(key3, row.line);
       }
       const isDecision = file === "report.md" || row.values.Type === "décision";
       const expectsRecommendation = file === "report.md" && !!profile || file === "operational-state.md" && !!profile?.hotPointRecommendation || Object.hasOwn(row.values, "Recommandation");
@@ -5261,10 +5261,10 @@ function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
   for (const file of [...pilotFiles.map((item) => ({ ...item, side: "pilot" })), ...executorFiles.map((item) => ({ ...item, side: "executor" }))]) {
     const parsed = parseHandoffFile(file.name);
     if (!parsed) continue;
-    const key2 = parsed.missionId || `fichier:${file.side}:${file.name}`;
-    const list2 = grouped.get(key2) || [];
+    const key3 = parsed.missionId || `fichier:${file.side}:${file.name}`;
+    const list2 = grouped.get(key3) || [];
     list2.push({ ...file, ...parsed });
-    grouped.set(key2, list2);
+    grouped.set(key3, list2);
   }
   const exchanges = [];
   for (const files2 of grouped.values()) {
@@ -5471,8 +5471,8 @@ var init_delegations = __esm({
 // ../agent-model.mjs
 function parseModels(text2 = "") {
   const { values, resets } = modelLines(text2), out = {};
-  for (const [id, key2] of Object.entries(MODEL_KEYS)) {
-    const found = values.filter((v) => v.key === key2), reset = resets.find((r) => r.values[RESET] === key2);
+  for (const [id, key3] of Object.entries(MODEL_KEYS)) {
+    const found = values.filter((v) => v.key === key3), reset = resets.find((r) => r.values[RESET] === key3);
     out[id] = { model: found.length === 1 && validModel(found[0].value) ? found[0].value : "", line: found[0]?.line || 0, reset: reset && validModel(reset.values[RESET_KEYS[1]]) ? { model: reset.values[RESET_KEYS[1]], date: /^\d{2}\/\d{2}\/\d{4}$/.test(reset.values[RESET_KEYS[2]] || "") ? reset.values[RESET_KEYS[2]] : "" } : null };
   }
   return out;
@@ -5492,15 +5492,15 @@ async function readModels(agentDir) {
   return { text: text2, models: parseModels(text2) };
 }
 function withModel(source, provider, model, refused = "", date2 = /* @__PURE__ */ new Date()) {
-  const key2 = supported(provider), text2 = source.trim() ? source : TEMPLATE, eol = /\r\n/.test(text2) ? "\r\n" : "\n", lines = text2.split(/\r?\n/);
-  const { values, resets } = modelLines(text2), mine = values.filter((v) => v.key === key2), drop = new Set([...mine.slice(1), ...resets.filter((r) => r.values[RESET] === key2)].map((v) => v.line - 1));
-  const row = `${key2} : ${model || AUTO}`;
+  const key3 = supported(provider), text2 = source.trim() ? source : TEMPLATE, eol = /\r\n/.test(text2) ? "\r\n" : "\n", lines = text2.split(/\r?\n/);
+  const { values, resets } = modelLines(text2), mine = values.filter((v) => v.key === key3), drop = new Set([...mine.slice(1), ...resets.filter((r) => r.values[RESET] === key3)].map((v) => v.line - 1));
+  const row = `${key3} : ${model || AUTO}`;
   if (mine.length) lines[mine[0].line - 1] = row;
   let kept = lines.map((line, i) => ({ line, i })).filter(({ i }) => !drop.has(i));
   const after = Math.max(-1, ...values.map((v) => kept.findIndex((k) => k.i === v.line - 1)));
   const end = kept.findIndex((k) => /^\[fin de /.test(k.line)), at = after >= 0 ? after + 1 : end >= 0 ? end : kept.length, added = [];
   if (!mine.length) added.push(row);
-  if (refused) added.push(`${RESET} : ${key2} · ${RESET_KEYS[1]} : ${refused} · ${RESET_KEYS[2]} : ${[date2.getDate(), date2.getMonth() + 1].map((n) => String(n).padStart(2, "0")).join("/")}/${date2.getFullYear()}`);
+  if (refused) added.push(`${RESET} : ${key3} · ${RESET_KEYS[1]} : ${refused} · ${RESET_KEYS[2]} : ${[date2.getDate(), date2.getMonth() + 1].map((n) => String(n).padStart(2, "0")).join("/")}/${date2.getFullYear()}`);
   if (after < 0 && added.length) added.push("");
   kept.splice(at, 0, ...added.map((line) => ({ line })));
   return kept.map((k) => k.line).join(eol);
@@ -5730,18 +5730,18 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kin
   if (!["granted", "withdrawn"].includes(status)) throw Error("Choix de maintenance inconnu.");
   if (!PILOT_KINDS[kind]) throw Error("Accord inconnu.");
   if (!Array.isArray(memberPaths) || !memberPaths.length || memberPaths.length > 50) throw Error("Aucun compagnon choisi.");
-  const key2 = (p2) => path_default.resolve(p2).toLowerCase();
-  const group = (snapshot?.coordination?.groups || []).find((g) => key2(g.coordinatorPath) === key2(pilotPath));
+  const key3 = (p2) => path_default.resolve(p2).toLowerCase();
+  const group = (snapshot?.coordination?.groups || []).find((g) => key3(g.coordinatorPath) === key3(pilotPath));
   if (!group) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez.");
-  const pilot = snapshot.agents.find((a) => key2(a.path) === key2(pilotPath));
-  if (locks3.has(key2(pilotPath))) throw Error("Un réglage de maintenance est déjà en cours pour ce pilote.");
-  locks3.add(key2(pilotPath));
+  const pilot = snapshot.agents.find((a) => key3(a.path) === key3(pilotPath));
+  if (locks3.has(key3(pilotPath))) throw Error("Un réglage de maintenance est déjà en cours pour ce pilote.");
+  locks3.add(key3(pilotPath));
   try {
     const done = [], at = /* @__PURE__ */ new Date();
     for (const memberPath of memberPaths) {
-      const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key2(m.targetPath) === key2(memberPath));
+      const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key3(m.targetPath) === key3(memberPath));
       if (!member) throw Error("Ce compagnon ne fait pas partie de l’équipe du pilote. Actualisez.");
-      if (key2(member.targetPath) === key2(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
+      if (key3(member.targetPath) === key3(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
       const id = randomUUID(), stamp5 = at.toISOString().slice(0, 19).replace(/:/g, "");
       const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: PILOT_KINDS[kind].module };
       const name = `${PILOT_KINDS[kind].prefix}-${stamp5}-${id.slice(0, 8)}.json`;
@@ -5752,7 +5752,7 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kin
     }
     return { status, kind, done };
   } finally {
-    locks3.delete(key2(pilotPath));
+    locks3.delete(key3(pilotPath));
   }
 }
 var PILOT_SCHEMA, PILOT_KINDS, folder2, pattern, kindOf, locks3, valid;
@@ -5907,11 +5907,11 @@ function missionsGraph(agents) {
       continue;
     }
     const pilot = pair.role === "pilote" ? owner : target, executor = pair.role === "pilote" ? target : owner;
-    const key2 = JSON.stringify([pilot.path, executor.path]);
-    const edge = edges.get(key2) || { pilot, executor, name: pair.role === "pilote" ? pair.name : owner.name, evidence: [] };
+    const key3 = JSON.stringify([pilot.path, executor.path]);
+    const edge = edges.get(key3) || { pilot, executor, name: pair.role === "pilote" ? pair.name : owner.name, evidence: [] };
     if (pair.role === "pilote") edge.name = pair.name;
     edge.evidence.push({ ownerPath: owner.path, role: pair.role, line: pair.line });
-    edges.set(key2, edge);
+    edges.set(key3, edge);
   }
   const groups = /* @__PURE__ */ new Map(), involved = /* @__PURE__ */ new Set();
   for (const edge of edges.values()) {
@@ -6049,90 +6049,59 @@ var init_lib = __esm({
   }
 });
 
-// src/shims/unsupported.js
-var unsupported_exports = {};
-__export(unsupported_exports, {
-  DatabaseSync: () => DatabaseSync,
-  Readable: () => Readable,
-  createWriteStream: () => createWriteStream,
-  default: () => unsupported_default,
-  pipeline: () => pipeline
-});
-var refuse, DatabaseSync, createWriteStream, Readable, pipeline, unsupported_default;
-var init_unsupported = __esm({
-  "src/shims/unsupported.js"() {
+// ../quality-profile.mjs
+var QUALITY_PROFILE;
+var init_quality_profile = __esm({
+  "../quality-profile.mjs"() {
     init_globals();
-    refuse = (name) => () => {
-      throw Error(`${name} n'est pas disponible dans l'app Claude.`);
-    };
-    DatabaseSync = function() {
-      refuse("node:sqlite")();
-    };
-    createWriteStream = refuse("createWriteStream");
-    Readable = { fromWeb: refuse("Readable.fromWeb") };
-    pipeline = refuse("pipeline");
-    unsupported_default = {};
+    QUALITY_PROFILE = "# Responsable qualité d'AIOS : profil\n\n> Rôle interne à AIOS, comme le Docteur. Ce n'est pas un compagnon : il n'a ni mémoire, ni grade, ni\n> tâche programmée. AIOS l'ouvre dans une session à part, une fois par réunion d'équipe, dans son\n> propre dossier. Il lit, il juge, il écrit son verdict dans ce dossier, et nulle part ailleurs.\n\n## Sa mission\n\nle pilote tire de la réunion d'équipe des **leçons** : des bonnes pratiques communes, pour\nles agents, pour le pilote ou pour AIOS. Le Responsable qualité les **challenge une par une avant\nadoption**. Il protège la liste commune contre trois dérives : la règle née d'une impression, la\nrègle propre à un seul agent qu'on impose à tous, et la liste qui gonfle jusqu'à ne plus être lue.\n\nIl ne décide jamais à la place de l'opérateur, ne parle pas aux agents, n'écrit chez personne. Son\nverdict est un avis motivé que le pilote applique dans le cadre des accords déjà donnés. L'opérateur\nne reçoit aucune décision en plus : seulement le résumé de la réunion.\n\n## Ce qu'il lit\n\n1. Le fichier de propositions de la réunion que AIOS lui désigne (chez le pilote, en lecture seule).\n2. La liste commune en vigueur (`bonnes-pratiques.md` du pilote), en entier.\n3. Pour chaque cas cité, le rapport du membre concerné (`report.md`, section « Retour\n   d'expérience »), et rien d'autre de sa mémoire.\n\nUn fichier illisible : il le dit, et toute leçon qui en dépend est **ajournée**, jamais adoptée.\n\n## Sa grille, pour chaque leçon proposée\n\n| # | Question | Ce qui la satisfait | Sinon |\n|---|---|---|---|\n| Q1 | **Prouvée par un cas réel ?** | Au moins un cas cité : agent + situation + date, retrouvé tel quel dans le rapport de cet agent. | Ajournée : « pas de cas vérifiable ». |\n| Q2 | **Vaut-elle pour plusieurs agents ?** | Le cas ou le motif se retrouve chez au moins deux agents, ou la leçon vise un comportement que tous partagent (gabarit, pilote, AIOS). | Gardée locale : elle reste une règle de l'agent concerné, pas une règle commune. |\n| Q3 | **Contredit-elle ou double-t-elle une règle existante ?** | Comparée à toute la liste commune et au gabarit (NOYAU) : ni contradiction, ni doublon. | Contradiction : ajournée, la règle en place tient. Doublon : fusion proposée avec la règle existante. |\n| Q4 | **Est-elle vérifiable ?** | Formulée comme un geste observable (« citer deux sources lues »), pas une intention (« être plus rigoureux »). | Renvoyée à le pilote pour reformulation, ajournée cette semaine. |\n| Q5 | **Tient-elle dans le plafond ?** | La liste commune a moins de 20 règles actives, ou la leçon remplace/fusionne une règle nommée. | Ajournée tant qu'aucune règle n'est retirée ou fusionnée. |\n\nUne leçon doit passer **les cinq** pour être admise. Il n'existe pas d'adoption « à moitié ».\n\n## Les statuts qu'il peut donner\n\n- **En essai** : admise, appliquée d'abord chez 1 ou 2 agents seulement (ceux du cas d'origine en\n  priorité), pour une semaine au moins.\n- **Généralisée** : une règle en essai qui a tenu à la réunion suivante (aucun cas contraire, au\n  moins un usage constaté dans un rapport) passe à toute l'équipe.\n- **Gardée locale**, **ajournée** (avec le motif et ce qui manque), **fusion proposée**.\n- **Retirée** : à la revue (ci-dessous), une règle sans usage constaté depuis deux réunions, ou\n  contredite par un cas réel.\n\n## La revue des règles de la semaine d'avant\n\nÀ chaque réunion, avant les nouvelles leçons : pour chaque règle en essai ou généralisée lors de la\nréunion précédente, il cherche dans les rapports un usage constaté et un cas contraire. Verdict :\ngénéraliser, prolonger l'essai (une fois seulement), ou retirer.\n\n## Ce qu'il rend\n\nUn seul fichier, au chemin que AIOS lui donne dans `verdicts/` de son dossier, terminé par son\nmarqueur `[fin de <nom du fichier>]`, en deux tableaux :\n\n1. **Revue** : règle · usage constaté (référence) · cas contraire · verdict.\n2. **Nouvelles leçons** : leçon · Q1 à Q5 (oui/non + preuve en une ligne) · verdict · chez qui en essai.\n\nPuis trois lignes en clair : ce qui entre, ce qui sort, ce qui attend. C'est la matière du résumé\nque le pilote écrira pour l'opérateur.\n\n## Ce qu'il ne fait jamais\n\n- Adopter une leçon sans cas réel vérifié, même si elle « paraît évidente ».\n- Proposer lui-même une leçon : il juge celles du pilote, il n'en invente pas.\n- Toucher aux grades, aux capacités, aux délégations ou aux accords de l'opérateur.\n- Écrire hors de son dossier, ou s'adresser à un agent ou à l'opérateur.\n\n[fin du profil du Responsable qualité]\n";
   }
 });
 
-// src/main.js
-init_globals();
-var import_buffer2 = __toESM(require_buffer(), 1);
-init_host();
-
-// src/backend.mjs
-init_globals();
-init_path();
-init_directory_entries();
-init_lib();
-
-// ../config.mjs
-init_globals();
-init_fs_promises();
-init_path();
-init_crypto();
-
-// ../pilot-round.mjs
-init_globals();
-var ROUND_HOURS = [6, 12, 24, 48, 72, 168];
-var ROUND_DEFAULT = { enabled: true, hours: 24, last: null, care: true, repair: true, recos: false };
-function normalizeRound(value = {}) {
-  const v = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  return {
-    enabled: typeof v.enabled === "boolean" ? v.enabled : ROUND_DEFAULT.enabled,
-    hours: ROUND_HOURS.includes(v.hours) ? v.hours : ROUND_DEFAULT.hours,
-    last: typeof v.last === "string" && Number.isFinite(Date.parse(v.last)) ? v.last : null,
-    care: typeof v.care === "boolean" ? v.care : ROUND_DEFAULT.care,
-    // le soin demandé par le pilote (pilot-care.mjs)
-    repair: typeof v.repair === "boolean" ? v.repair : ROUND_DEFAULT.repair,
-    // les réparations simples, sans attendre l'opérateur
-    recos: typeof v.recos === "boolean" ? v.recos : ROUND_DEFAULT.recos
-    // les recommandations d'entretien (pilot-recos.mjs) : coupé tant que l'opérateur n'a pas coché
-  };
+// ../folder-names.mjs
+var folder_names_exports = {};
+__export(folder_names_exports, {
+  editRules: () => editRules,
+  folderArguments: () => folderArguments,
+  folderNames: () => folderNames
+});
+async function folderNames(directory, resolve4 = realpath) {
+  let real;
+  try {
+    real = await resolve4(directory);
+  } catch {
+    return [];
+  }
+  const names = [], seen = /* @__PURE__ */ new Set([key(real)]);
+  for (const name of [path_default.resolve(directory), plainSpaces(path_default.resolve(directory)), plainSpaces(real)]) {
+    if (seen.has(key(name))) continue;
+    seen.add(key(name));
+    try {
+      if (key(await resolve4(name)) === key(real)) names.push(name);
+    } catch {
+    }
+  }
+  return names;
 }
-var stamp = (ms) => {
-  const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
-};
-function pilotRoundPrompt(coordinator, now = Date.now()) {
-  return `[tournée du pilote · AIOS · ${stamp(now)}] Fais ta tournée maintenant : c'est ton passage de coordination (noyau/coordination.md), lancé par AIOS à son ouverture, à ma demande, une fois par intervalle. Pour chaque membre de equipe.md, dans l'ordre : lis son rapport, jamais sa mémoire. Réponds à ses missions D en attente, et tranche par consigne de maintenance ce que son reçu maintenance-pilote t'accorde (noyau/maintenance-pilote.md). Ouvre une mission U à un membre en retard de version si son reçu mise-a-jour-pilote le permet. Relance toi-même la tâche programmée d'un membre dont la capacité « Relance seule » est ouverte, aux conditions de noyau/coordination.md, point 5 : cette tournée vaut un run de ta tâche programmée. Sans cette capacité, propose la relance. Si cette session ne sait pas déclencher une tâche, ne contourne pas : liste les relances que tu aurais faites, consigne comprise. Rien au-delà des accords déjà donnés, rien vers l'extérieur. Termine par ton rapport, puis dis-moi en quelques lignes, membre par membre, ce que tu as fait et ce qui m'attend, ${coordinator.name ? `en signant ${coordinator.name}` : "en signant de ton nom"}.`;
+async function folderArguments(provider, directory, args = []) {
+  if (provider !== "claude" || args.includes("--settings")) return args;
+  const names = await folderNames(directory);
+  return names.length ? [...args, "--settings", JSON.stringify({ permissions: { additionalDirectories: names } })] : args;
 }
+var plainSpaces, key, editRules;
+var init_folder_names = __esm({
+  "../folder-names.mjs"() {
+    init_globals();
+    init_path();
+    init_fs_promises();
+    init_team_meeting();
+    plainSpaces = (value) => value.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ");
+    key = (value) => process.platform === "win32" ? value.toLowerCase() : value;
+    editRules = (files2, names = []) => files2.flatMap((f) => [`Edit(ai-memory/${f})`, ...names.map((n) => `Edit(${permissionPath(n)}/ai-memory/${f})`)]);
+  }
+});
 
 // ../team-meeting.mjs
-init_globals();
-init_fs_promises();
-init_path();
-init_crypto();
-
-// ../quality-profile.mjs
-init_globals();
-var QUALITY_PROFILE = "# Responsable qualité d'AIOS : profil\n\n> Rôle interne à AIOS, comme le Docteur. Ce n'est pas un compagnon : il n'a ni mémoire, ni grade, ni\n> tâche programmée. AIOS l'ouvre dans une session à part, une fois par réunion d'équipe, dans son\n> propre dossier. Il lit, il juge, il écrit son verdict dans ce dossier, et nulle part ailleurs.\n\n## Sa mission\n\nle pilote tire de la réunion d'équipe des **leçons** : des bonnes pratiques communes, pour\nles agents, pour le pilote ou pour AIOS. Le Responsable qualité les **challenge une par une avant\nadoption**. Il protège la liste commune contre trois dérives : la règle née d'une impression, la\nrègle propre à un seul agent qu'on impose à tous, et la liste qui gonfle jusqu'à ne plus être lue.\n\nIl ne décide jamais à la place de l'opérateur, ne parle pas aux agents, n'écrit chez personne. Son\nverdict est un avis motivé que le pilote applique dans le cadre des accords déjà donnés. L'opérateur\nne reçoit aucune décision en plus : seulement le résumé de la réunion.\n\n## Ce qu'il lit\n\n1. Le fichier de propositions de la réunion que AIOS lui désigne (chez le pilote, en lecture seule).\n2. La liste commune en vigueur (`bonnes-pratiques.md` du pilote), en entier.\n3. Pour chaque cas cité, le rapport du membre concerné (`report.md`, section « Retour\n   d'expérience »), et rien d'autre de sa mémoire.\n\nUn fichier illisible : il le dit, et toute leçon qui en dépend est **ajournée**, jamais adoptée.\n\n## Sa grille, pour chaque leçon proposée\n\n| # | Question | Ce qui la satisfait | Sinon |\n|---|---|---|---|\n| Q1 | **Prouvée par un cas réel ?** | Au moins un cas cité : agent + situation + date, retrouvé tel quel dans le rapport de cet agent. | Ajournée : « pas de cas vérifiable ». |\n| Q2 | **Vaut-elle pour plusieurs agents ?** | Le cas ou le motif se retrouve chez au moins deux agents, ou la leçon vise un comportement que tous partagent (gabarit, pilote, AIOS). | Gardée locale : elle reste une règle de l'agent concerné, pas une règle commune. |\n| Q3 | **Contredit-elle ou double-t-elle une règle existante ?** | Comparée à toute la liste commune et au gabarit (NOYAU) : ni contradiction, ni doublon. | Contradiction : ajournée, la règle en place tient. Doublon : fusion proposée avec la règle existante. |\n| Q4 | **Est-elle vérifiable ?** | Formulée comme un geste observable (« citer deux sources lues »), pas une intention (« être plus rigoureux »). | Renvoyée à le pilote pour reformulation, ajournée cette semaine. |\n| Q5 | **Tient-elle dans le plafond ?** | La liste commune a moins de 20 règles actives, ou la leçon remplace/fusionne une règle nommée. | Ajournée tant qu'aucune règle n'est retirée ou fusionnée. |\n\nUne leçon doit passer **les cinq** pour être admise. Il n'existe pas d'adoption « à moitié ».\n\n## Les statuts qu'il peut donner\n\n- **En essai** : admise, appliquée d'abord chez 1 ou 2 agents seulement (ceux du cas d'origine en\n  priorité), pour une semaine au moins.\n- **Généralisée** : une règle en essai qui a tenu à la réunion suivante (aucun cas contraire, au\n  moins un usage constaté dans un rapport) passe à toute l'équipe.\n- **Gardée locale**, **ajournée** (avec le motif et ce qui manque), **fusion proposée**.\n- **Retirée** : à la revue (ci-dessous), une règle sans usage constaté depuis deux réunions, ou\n  contredite par un cas réel.\n\n## La revue des règles de la semaine d'avant\n\nÀ chaque réunion, avant les nouvelles leçons : pour chaque règle en essai ou généralisée lors de la\nréunion précédente, il cherche dans les rapports un usage constaté et un cas contraire. Verdict :\ngénéraliser, prolonger l'essai (une fois seulement), ou retirer.\n\n## Ce qu'il rend\n\nUn seul fichier, au chemin que AIOS lui donne dans `verdicts/` de son dossier, terminé par son\nmarqueur `[fin de <nom du fichier>]`, en deux tableaux :\n\n1. **Revue** : règle · usage constaté (référence) · cas contraire · verdict.\n2. **Nouvelles leçons** : leçon · Q1 à Q5 (oui/non + preuve en une ligne) · verdict · chez qui en essai.\n\nPuis trois lignes en clair : ce qui entre, ce qui sort, ce qui attend. C'est la matière du résumé\nque le pilote écrira pour l'opérateur.\n\n## Ce qu'il ne fait jamais\n\n- Adopter une leçon sans cas réel vérifié, même si elle « paraît évidente ».\n- Proposer lui-même une leçon : il juge celles du pilote, il n'en invente pas.\n- Toucher aux grades, aux capacités, aux délégations ou aux accords de l'opérateur.\n- Écrire hors de son dossier, ou s'adresser à un agent ou à l'opérateur.\n\n[fin du profil du Responsable qualité]\n";
-
-// ../team-meeting.mjs
-var MEETING_DAYS = [7, 14];
-var MEETING_DEFAULT = { enabled: true, days: 7, last: null, date: null };
-var MEETING_MINOR = 53;
-var DATE = /^\d{4}-\d{2}-\d{2}$/;
 function normalizeMeeting(value = {}) {
   const v = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   return {
@@ -6142,28 +6111,10 @@ function normalizeMeeting(value = {}) {
     date: typeof v.date === "string" && DATE.test(v.date) ? v.date : null
   };
 }
-var meetingVersionOk = (version) => {
-  const m = /^0\.(\d+)\./.exec(version || "");
-  return !!m && Number(m[1]) >= MEETING_MINOR;
-};
-var localDate = (ms = Date.now()) => {
-  const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-};
-var stamp2 = (ms) => {
-  const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
-  return `${localDate(ms)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
-};
 function pilotSlug(pilot) {
   const base = String(pilot?.folderName || pilot?.name || path_default.basename(pilot?.path || "") || "pilote").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   return base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "pilote";
 }
-var meetingPaths = (pilot, qualityDir, date2) => ({
-  proposals: path_default.join(pilot.path, "ai-memory", "reunion", date2, "propositions.md"),
-  summary: path_default.join(pilot.path, "ai-memory", "reunion", date2, "resume.md"),
-  practices: path_default.join(pilot.path, "ai-memory", "bonnes-pratiques.md"),
-  verdict: path_default.join(qualityDir, "verdicts", `${pilotSlug(pilot)}-${date2}.md`)
-});
 async function fileState(location2, marker2) {
   try {
     const info = await lstat(location2);
@@ -6246,7 +6197,6 @@ function qualitySettings(readDirs) {
     }
   };
 }
-var qualityArguments = (mode, provider) => mode === "quality" && provider === "codex" ? ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"] : [];
 async function writeAtomic(file, content) {
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
@@ -6264,12 +6214,10 @@ async function prepareQualityFolder(qualityDir, readDirs) {
   await writeAtomic(path_default.join(qualityDir, ".claude", "settings.local.json"), JSON.stringify(qualitySettings(readDirs), null, 2) + "\n");
   return qualityDir;
 }
-var MEETING_STALE_DAYS = 2;
 function meetingStale(date2, now = Date.now()) {
   if (typeof date2 !== "string" || !DATE.test(date2)) return false;
   return now - Date.parse(`${date2}T00:00:00`) > (MEETING_STALE_DAYS + 1) * 864e5;
 }
-var RESUME = "Reprise : la réunion a été interrompue (terminal fermé). Relis ce qui est déjà écrit dans ce dossier de réunion, complète-le sans recommencer ce qui est fait, et va jusqu’au bout de cette étape sans t’arrêter en route. ";
 async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], running = () => null, now = Date.now() }) {
   if (!pilot?.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
   const s = normalizeMeeting(settings);
@@ -6294,7 +6242,8 @@ async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], 
   if (step === "quality") {
     if (state.stage !== "review") throw Error(state.stage === "proposals" ? "Les propositions du pilote ne sont pas encore prêtes." : "Le verdict est déjà rendu.");
     const session = into(qualityDir, "quality");
-    await prepareQualityFolder(qualityDir, [pilot.path, ...members.map((m) => m.path)]);
+    const { folderNames: folderNames2 } = await Promise.resolve().then(() => (init_folder_names(), folder_names_exports)), folders = [pilot.path, ...members.map((m) => m.path)];
+    await prepareQualityFolder(qualityDir, [...folders, ...(await Promise.all(folders.map((f) => folderNames2(f)))).flat()]);
     return { target: { path: qualityDir, name: "Responsable qualité", quality: true }, mode: "quality", send: session, prompt: qualityPrompt(pilot, s.date, paths, members, now), patch: null };
   }
   if (step === "apply") {
@@ -6304,6 +6253,113 @@ async function meetingLaunch({ step, pilot, settings, qualityDir, members = [], 
   }
   throw Error("Étape de réunion inconnue.");
 }
+var MEETING_DAYS, MEETING_DEFAULT, MEETING_MINOR, DATE, meetingVersionOk, localDate, stamp2, meetingPaths, qualityArguments, MEETING_STALE_DAYS, RESUME;
+var init_team_meeting = __esm({
+  "../team-meeting.mjs"() {
+    init_globals();
+    init_fs_promises();
+    init_path();
+    init_crypto();
+    init_quality_profile();
+    MEETING_DAYS = [7, 14];
+    MEETING_DEFAULT = { enabled: true, days: 7, last: null, date: null };
+    MEETING_MINOR = 53;
+    DATE = /^\d{4}-\d{2}-\d{2}$/;
+    meetingVersionOk = (version) => {
+      const m = /^0\.(\d+)\./.exec(version || "");
+      return !!m && Number(m[1]) >= MEETING_MINOR;
+    };
+    localDate = (ms = Date.now()) => {
+      const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    };
+    stamp2 = (ms) => {
+      const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
+      return `${localDate(ms)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    };
+    meetingPaths = (pilot, qualityDir, date2) => ({
+      proposals: path_default.join(pilot.path, "ai-memory", "reunion", date2, "propositions.md"),
+      summary: path_default.join(pilot.path, "ai-memory", "reunion", date2, "resume.md"),
+      practices: path_default.join(pilot.path, "ai-memory", "bonnes-pratiques.md"),
+      verdict: path_default.join(qualityDir, "verdicts", `${pilotSlug(pilot)}-${date2}.md`)
+    });
+    qualityArguments = (mode, provider) => mode === "quality" && provider === "codex" ? ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"] : [];
+    MEETING_STALE_DAYS = 2;
+    RESUME = "Reprise : la réunion a été interrompue (terminal fermé). Relis ce qui est déjà écrit dans ce dossier de réunion, complète-le sans recommencer ce qui est fait, et va jusqu’au bout de cette étape sans t’arrêter en route. ";
+  }
+});
+
+// src/shims/unsupported.js
+var unsupported_exports = {};
+__export(unsupported_exports, {
+  DatabaseSync: () => DatabaseSync,
+  Readable: () => Readable,
+  createWriteStream: () => createWriteStream,
+  default: () => unsupported_default,
+  pipeline: () => pipeline
+});
+var refuse, DatabaseSync, createWriteStream, Readable, pipeline, unsupported_default;
+var init_unsupported = __esm({
+  "src/shims/unsupported.js"() {
+    init_globals();
+    refuse = (name) => () => {
+      throw Error(`${name} n'est pas disponible dans l'app Claude.`);
+    };
+    DatabaseSync = function() {
+      refuse("node:sqlite")();
+    };
+    createWriteStream = refuse("createWriteStream");
+    Readable = { fromWeb: refuse("Readable.fromWeb") };
+    pipeline = refuse("pipeline");
+    unsupported_default = {};
+  }
+});
+
+// src/main.js
+init_globals();
+var import_buffer2 = __toESM(require_buffer(), 1);
+init_host();
+
+// src/backend.mjs
+init_globals();
+init_path();
+init_directory_entries();
+init_lib();
+
+// ../config.mjs
+init_globals();
+init_fs_promises();
+init_path();
+init_crypto();
+
+// ../pilot-round.mjs
+init_globals();
+var ROUND_HOURS = [6, 12, 24, 48, 72, 168];
+var ROUND_DEFAULT = { enabled: true, hours: 24, last: null, care: true, repair: true, recos: false };
+function normalizeRound(value = {}) {
+  const v = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return {
+    enabled: typeof v.enabled === "boolean" ? v.enabled : ROUND_DEFAULT.enabled,
+    hours: ROUND_HOURS.includes(v.hours) ? v.hours : ROUND_DEFAULT.hours,
+    last: typeof v.last === "string" && Number.isFinite(Date.parse(v.last)) ? v.last : null,
+    care: typeof v.care === "boolean" ? v.care : ROUND_DEFAULT.care,
+    // le soin demandé par le pilote (pilot-care.mjs)
+    repair: typeof v.repair === "boolean" ? v.repair : ROUND_DEFAULT.repair,
+    // les réparations simples, sans attendre l'opérateur
+    recos: typeof v.recos === "boolean" ? v.recos : ROUND_DEFAULT.recos
+    // les recommandations d'entretien (pilot-recos.mjs) : coupé tant que l'opérateur n'a pas coché
+  };
+}
+var stamp = (ms) => {
+  const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+};
+function pilotRoundPrompt(coordinator, now = Date.now()) {
+  return `[tournée du pilote · AIOS · ${stamp(now)}] Fais ta tournée maintenant : c'est ton passage de coordination (noyau/coordination.md), lancé par AIOS à son ouverture, à ma demande, une fois par intervalle. Pour chaque membre de equipe.md, dans l'ordre : lis son rapport, jamais sa mémoire. Réponds à ses missions D en attente, et tranche par consigne de maintenance ce que son reçu maintenance-pilote t'accorde (noyau/maintenance-pilote.md). Ouvre une mission U à un membre en retard de version si son reçu mise-a-jour-pilote le permet. Relance toi-même la tâche programmée d'un membre dont la capacité « Relance seule » est ouverte, aux conditions de noyau/coordination.md, point 5 : cette tournée vaut un run de ta tâche programmée. Sans cette capacité, propose la relance. Si cette session ne sait pas déclencher une tâche, ne contourne pas : liste les relances que tu aurais faites, consigne comprise. Rien au-delà des accords déjà donnés, rien vers l'extérieur. Termine par ton rapport, puis dis-moi en quelques lignes, membre par membre, ce que tu as fait et ce qui m'attend, ${coordinator.name ? `en signant ${coordinator.name}` : "en signant de ton nom"}.`;
+}
+
+// ../config.mjs
+init_team_meeting();
 
 // ../cli-tools.mjs
 init_globals();
@@ -6480,7 +6536,7 @@ function displayName(value) {
 }
 function displayNames(value = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Noms personnalisés invalides.");
-  return Object.fromEntries(Object.entries(value).map(([key2, name]) => [agentDisplayKey(key2), displayName(name)]).filter(([, name]) => name));
+  return Object.fromEntries(Object.entries(value).map(([key3, name]) => [agentDisplayKey(key3), displayName(name)]).filter(([, name]) => name));
 }
 function applyAgentDisplayNames(snapshot, names = {}) {
   for (const agent of snapshot.agents) {
@@ -6490,10 +6546,10 @@ function applyAgentDisplayNames(snapshot, names = {}) {
   return snapshot;
 }
 async function saveAgentDisplayName(file, directory, value, defaults = []) {
-  const key2 = agentDisplayKey(directory), name = displayName(value), current2 = await loadConfig(file, defaults);
+  const key3 = agentDisplayKey(directory), name = displayName(value), current2 = await loadConfig(file, defaults);
   const names = { ...current2.agentDisplayNames };
-  if (name) names[key2] = name;
-  else delete names[key2];
+  if (name) names[key3] = name;
+  else delete names[key3];
   await writeConfiguration(file, { ...current2, agentDisplayNames: names });
   return names;
 }
@@ -6504,8 +6560,8 @@ function normalizeRoots(roots) {
   const unique = /* @__PURE__ */ new Map();
   for (const root of roots) {
     const resolved = path_default.resolve(root.trim());
-    const key2 = process.platform === "win32" ? resolved.toLowerCase() : resolved;
-    if (!unique.has(key2)) unique.set(key2, resolved);
+    const key3 = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+    if (!unique.has(key3)) unique.set(key3, resolved);
   }
   return [...unique.values()];
 }
@@ -6523,9 +6579,9 @@ async function loadConfig(file, defaults) {
 function agentTools(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out = {};
-  for (const [key2, tool] of Object.entries(value)) {
+  for (const [key3, tool] of Object.entries(value)) {
     try {
-      if (isSupportedCli(tool)) out[agentDisplayKey(key2)] = tool;
+      if (isSupportedCli(tool)) out[agentDisplayKey(key3)] = tool;
     } catch {
     }
   }
@@ -6537,20 +6593,20 @@ function applyAgentTools(snapshot, tools = {}) {
   return snapshot;
 }
 async function saveAgentTool(file, directory, tool, defaults = []) {
-  const key2 = agentDisplayKey(directory);
+  const key3 = agentDisplayKey(directory);
   if (tool !== "" && !isSupportedCli(tool)) throw Error("CLI non pris en charge.");
   const current2 = await loadConfig(file, defaults), tools = { ...current2.agentTools };
-  if (tool) tools[key2] = tool;
-  else delete tools[key2];
+  if (tool) tools[key3] = tool;
+  else delete tools[key3];
   await writeConfiguration(file, { ...current2, agentTools: tools });
   return tools;
 }
 function pilotRounds(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out = {};
-  for (const [key2, round] of Object.entries(value)) {
+  for (const [key3, round] of Object.entries(value)) {
     try {
-      out[agentDisplayKey(key2)] = normalizeRound(round);
+      out[agentDisplayKey(key3)] = normalizeRound(round);
     } catch {
     }
   }
@@ -6559,23 +6615,23 @@ function pilotRounds(value) {
 function teamMeetings(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out = {};
-  for (const [key2, meeting] of Object.entries(value)) {
+  for (const [key3, meeting] of Object.entries(value)) {
     try {
-      out[agentDisplayKey(key2)] = normalizeMeeting(meeting);
+      out[agentDisplayKey(key3)] = normalizeMeeting(meeting);
     } catch {
     }
   }
   return out;
 }
 async function saveTeamMeeting(file, directory, patch, defaults = []) {
-  const key2 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
-  const meetings = { ...current2.teamMeetings, [key2]: normalizeMeeting({ ...current2.teamMeetings[key2], ...patch }) };
+  const key3 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
+  const meetings = { ...current2.teamMeetings, [key3]: normalizeMeeting({ ...current2.teamMeetings[key3], ...patch }) };
   await writeConfiguration(file, { ...current2, teamMeetings: meetings });
   return meetings;
 }
 async function savePilotRound(file, directory, patch, defaults = []) {
-  const key2 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
-  const rounds = { ...current2.pilotRounds, [key2]: normalizeRound({ ...current2.pilotRounds[key2], ...patch }) };
+  const key3 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
+  const rounds = { ...current2.pilotRounds, [key3]: normalizeRound({ ...current2.pilotRounds[key3], ...patch }) };
   await writeConfiguration(file, { ...current2, pilotRounds: rounds });
   return rounds;
 }
@@ -6628,6 +6684,7 @@ async function writeConfiguration(file, config) {
 }
 
 // src/backend.mjs
+init_team_meeting();
 init_agent_model();
 
 // ../pty-sessions.mjs
@@ -6691,7 +6748,7 @@ function terminalCommand(directory, executable, env = process.env, prompt = "", 
   const shell2 = path_default.join(env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   if (typeof prompt !== "string" || prompt.length > 8e3) throw Error("Demande de lancement invalide.");
   if (cliArgs.some((a) => typeof a !== "string" || /[\r\n\0]/.test(a))) throw Error("Arguments de lancement invalides.");
-  const safeEnv = Object.fromEntries(Object.entries(env).filter(([key2]) => key2.toLowerCase() !== "nodefaultcurrentdirectoryinexepath"));
+  const safeEnv = Object.fromEntries(Object.entries(env).filter(([key3]) => key3.toLowerCase() !== "nodefaultcurrentdirectoryinexepath"));
   const script2 = `
 $agentDirectory = $env:AIOS_AGENT_DIRECTORY
 $claudeExecutable = $env:AIOS_CLAUDE_EXECUTABLE
@@ -6736,6 +6793,8 @@ $global:LASTEXITCODE = $process.ExitCode
 }
 
 // ../pty-sessions.mjs
+init_team_meeting();
+init_folder_names();
 init_agent_model();
 var RELAUNCH_MS = 12e4;
 var TerminalSessions = class {
@@ -6770,7 +6829,8 @@ var TerminalSessions = class {
       this.opening.delete(agent.path);
     }
   }
-  async open(agent, mode, prompt, provider, { args = [], unattended = false } = {}) {
+  async open(agent, mode, prompt, provider, { args: fixed = [], unattended = false } = {}) {
+    const args = await folderArguments(provider, agent.path, fixed);
     const { model = "", notice = "" } = this.models ? await this.models.forLaunch(agent.path, provider) : {};
     const command = await this.agentCommand({ agent, mode, prompt, provider, model, args });
     return this.launch({ directory: agent.path, name: agent.name, mode, provider, model, notice, unattended, request: { agent, mode, prompt, provider, args } }, command);
@@ -6959,10 +7019,10 @@ var PROFILE = { name: ["Nom de l’agent", 80], role: ["Première compétence", 
 function companionProfile(value) {
   if (!value || typeof value !== "object") return null;
   const out = {};
-  for (const [key2, [label, max]] of Object.entries(PROFILE)) {
-    const text2 = String(value[key2] ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu, "").trim();
+  for (const [key3, [label, max]] of Object.entries(PROFILE)) {
+    const text2 = String(value[key3] ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu, "").trim();
     if (text2.length > max) throw Error(`« ${label} » doit tenir en ${max} caractères.`);
-    out[key2] = max > 160 ? text2 : text2.replace(/\s+/g, " ");
+    out[key3] = max > 160 ? text2 : text2.replace(/\s+/g, " ");
   }
   if (!out.name || !out.role) throw Error("Il faut au moins un nom et un rôle.");
   return out;
@@ -6973,7 +7033,7 @@ function creationPrompt(creation) {
   const start2 = `Cette instance vient d’être créée depuis le gabarit Compagnon ${version}. Lis les instructions de cet agent avant de travailler. template/ a été copié dans ai-memory/, et CLAUDE.md, AGENTS.md et GEMINI.md sont à la racine. equipe.md et paire.md n’ont pas été installés.`;
   const sheet = companionProfile(profile);
   if (!sheet) return `${start2} L’identité, la mission et les règles locales ne sont pas encore définies. Aide-moi à les définir, et inscris ${version} comme version courante de cette copie. Propose les changements, puis attends mon accord explicite avant toute écriture. Ne modifie pas les noyaux ni le mécanisme de démarrage. N’invente pas de faits absents de nos échanges.`;
-  const lines = Object.entries(PROFILE).filter(([key2]) => sheet[key2]).map(([key2, [label]]) => `- ${label} : ${sheet[key2].replace(/\n+/g, "\n  ")}`);
+  const lines = Object.entries(PROFILE).filter(([key3]) => sheet[key3]).map(([key3, [label]]) => `- ${label} : ${sheet[key3].replace(/\n+/g, "\n  ")}`);
   return `${start2}
 
 J’ai rempli cette fiche dans AIOS :
@@ -7038,10 +7098,10 @@ function departmentName(value) {
 function departmentNames(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out = {};
-  for (const [key2, name] of Object.entries(value)) {
+  for (const [key3, name] of Object.entries(value)) {
     try {
       const clean3 = departmentName(name);
-      if (clean3) out[agentDisplayKey(key2)] = clean3;
+      if (clean3) out[agentDisplayKey(key3)] = clean3;
     } catch {
     }
   }
@@ -7069,11 +7129,11 @@ function applyDepartments(snapshot, names = {}) {
   return snapshot;
 }
 async function saveDepartmentName(file, root, value, defaults = []) {
-  const key2 = agentDisplayKey(root), name = departmentName(value), current2 = await loadConfig(file, defaults);
-  if (!current2.roots.some((r) => agentDisplayKey(r) === key2)) throw Error("Ce dossier n’est plus parcouru par AIOS. Actualisez.");
+  const key3 = agentDisplayKey(root), name = departmentName(value), current2 = await loadConfig(file, defaults);
+  if (!current2.roots.some((r) => agentDisplayKey(r) === key3)) throw Error("Ce dossier n’est plus parcouru par AIOS. Actualisez.");
   const names = departmentNames(current2.departmentNames);
-  if (name) names[key2] = name;
-  else delete names[key2];
+  if (name) names[key3] = name;
+  else delete names[key3];
   await writeConfiguration(file, { ...current2, departmentNames: names });
   return names;
 }
@@ -7249,8 +7309,8 @@ function claudeTasksFromDocument(doc, now = Date.now()) {
     return [{ id, rule: typeof item.cronExpression === "string" && item.cronExpression.length < 80 ? item.cronExpression : "", host: "Claude", name: cleanName(item.displayName, id), schedule, state, detail, lastRunAt, targets }];
   });
 }
-function tomlValue(text2, key2) {
-  const match = text2.match(new RegExp(`^${key2} = "((?:\\\\.|[^"\\\\])*)"`, "m"));
+function tomlValue(text2, key3) {
+  const match = text2.match(new RegExp(`^${key3} = "((?:\\\\.|[^"\\\\])*)"`, "m"));
   if (!match) return "";
   try {
     return JSON.parse(`"${match[1]}"`);
@@ -7278,15 +7338,15 @@ function assignSchedules(agents, tasks) {
   const byPath = /* @__PURE__ */ new Map();
   const byFolder = /* @__PURE__ */ new Map();
   for (const agent of agents) {
-    const key2 = schedulePathKey(agent.path);
-    if (!key2) continue;
-    byPath.set(key2, agent);
-    const folder3 = path_default.basename(key2).toLowerCase();
+    const key3 = schedulePathKey(agent.path);
+    if (!key3) continue;
+    byPath.set(key3, agent);
+    const folder3 = path_default.basename(key3).toLowerCase();
     const list2 = byFolder.get(folder3) || [];
     list2.push(agent);
     byFolder.set(folder3, list2);
   }
-  const assigned = new Map([...byPath.keys()].map((key2) => [key2, []]));
+  const assigned = new Map([...byPath.keys()].map((key3) => [key3, []]));
   for (const task of tasks) {
     const targets = [...new Set((task.targets || []).map(normalizeSchedulePath).filter(Boolean))];
     const matched = /* @__PURE__ */ new Set();
@@ -7866,6 +7926,7 @@ init_decision_format();
 
 // ../pilot-care.mjs
 init_globals();
+init_folder_names();
 init_path();
 var CARE_WAIT_MS = 10 * 6e4;
 var CARE_QUIET_MS = 7 * 864e5;
@@ -7881,18 +7942,18 @@ function trackCare(previous, findings, now = Date.now()) {
   const next = {}, before = previous && typeof previous === "object" ? previous : {}, at = new Date(now).toISOString();
   const recent = (entry) => entry.askedAt && now - Date.parse(entry.askedAt) < CARE_QUIET_MS;
   const keys = new Set(findings.filter(isCareable).map(careKey));
-  for (const key2 of keys) {
-    const entry = before[key2];
-    if (!entry || entry.goneAt && !recent(entry)) next[key2] = { seenAt: at };
+  for (const key3 of keys) {
+    const entry = before[key3];
+    if (!entry || entry.goneAt && !recent(entry)) next[key3] = { seenAt: at };
     else {
       const { goneAt, ...kept } = entry;
-      next[key2] = kept;
+      next[key3] = kept;
     }
   }
-  for (const [key2, entry] of Object.entries(before)) if (!keys.has(key2) && recent(entry)) next[key2] = { ...entry, goneAt: entry.goneAt || at };
+  for (const [key3, entry] of Object.entries(before)) if (!keys.has(key3) && recent(entry)) next[key3] = { ...entry, goneAt: entry.goneAt || at };
   return next;
 }
-var careDue = (tracked, now = Date.now()) => Object.entries(tracked || {}).filter(([, e]) => !e.goneAt && !e.askedAt && now - Date.parse(e.seenAt) >= CARE_WAIT_MS && !(e.retryAt && now < Date.parse(e.retryAt))).map(([key2]) => key2);
+var careDue = (tracked, now = Date.now()) => Object.entries(tracked || {}).filter(([, e]) => !e.goneAt && !e.askedAt && now - Date.parse(e.seenAt) >= CARE_WAIT_MS && !(e.retryAt && now < Date.parse(e.retryAt))).map(([key3]) => key3);
 function carePilot(agent, data, active = (round) => round?.care !== false) {
   const receipt = agent.pilotMaintenance?.asMember;
   if (receipt?.status !== "granted" || receipt.recorded !== true) return null;
@@ -7915,10 +7976,11 @@ function simpleRepairs(findings) {
   const confirmed = findings.filter((f) => f.severity === "confirmed"), mixed = new Set(confirmed.filter((f) => !simple(f)).map((f) => f.file));
   return confirmed.filter((f) => simple(f) && !mixed.has(f.file));
 }
-function careArguments(provider, files2, referenceDir = "") {
+function careArguments(provider, files2, referenceDir = "", names = []) {
   if (provider !== "claude" || !files2.length) return [];
   if (files2.some((f) => !SAFE_FILE.test(f))) throw Error("Fichier à réparer inattendu.");
-  return ["--settings", JSON.stringify({ permissions: { allow: files2.map((f) => `Edit(ai-memory/${f})`), ...referenceDir ? { additionalDirectories: [referenceDir] } : {} } })];
+  const directories = [...names, ...referenceDir ? [referenceDir] : []];
+  return ["--settings", JSON.stringify({ permissions: { allow: editRules(files2, names), ...directories.length ? { additionalDirectories: directories } : {} } })];
 }
 
 // ../pilot-recos.mjs
@@ -7929,11 +7991,13 @@ init_crypto();
 init_os();
 init_lib();
 init_decision_format();
+init_folder_names();
 init_pilot_maintenance();
 var RECOS_WAIT_MS = 10 * 6e4;
 var RECOS_EVERY_MS = 24 * 36e5;
 var RECOS_KEEP_MS = 7 * 864e5;
 var RECOS_RETRY_MS = 60 * 6e4;
+var RECOS_REV = 2;
 var RECOS_SCHEMA = "compagnon-aios.pilot-recommendations.v1";
 var FILES = ["operational-state.md", "report.md"];
 var MESSAGE_MAX = 7800;
@@ -7944,23 +8008,24 @@ var recoKey = (item) => `${item.file}|${item.file === "report.md" ? plain4(item.
 function trackRecos(previous, agent, now = Date.now()) {
   const before = previous && typeof previous === "object" ? previous : {}, next = {}, settled = [], at = new Date(now).toISOString();
   for (const item of (agent.items || []).filter(isPilotReco)) {
-    const key2 = recoKey(item), entry = before[key2];
+    const key3 = recoKey(item), entry = before[key3];
     if (!entry) {
-      next[key2] = { title: plain4(item.title).slice(0, 300), seenAt: at };
+      next[key3] = { title: plain4(item.title).slice(0, 300), seenAt: at };
       continue;
     }
     const { goneAt, ...kept } = entry;
-    next[key2] = kept;
+    if (kept.askedAt && kept.rev !== RECOS_REV) delete kept.askedAt;
+    next[key3] = kept;
   }
   const present2 = new Set((agent.items || []).map(recoKey));
-  for (const [key2, entry] of Object.entries(before)) {
-    if (next[key2] || !entry.askedAt) continue;
-    if (present2.has(key2) || typeof agent.texts?.[key2.split("|")[0]] !== "string") {
-      next[key2] = entry;
+  for (const [key3, entry] of Object.entries(before)) {
+    if (next[key3] || !entry.askedAt) continue;
+    if (present2.has(key3) || typeof agent.texts?.[key3.split("|")[0]] !== "string") {
+      next[key3] = entry;
       continue;
     }
     if (!entry.goneAt) settled.push(entry.title);
-    if (now - Date.parse(entry.goneAt || at) < RECOS_KEEP_MS) next[key2] = { ...entry, goneAt: entry.goneAt || at };
+    if (now - Date.parse(entry.goneAt || at) < RECOS_KEEP_MS) next[key3] = { ...entry, goneAt: entry.goneAt || at };
   }
   return { tracked: next, settled };
 }
@@ -7968,7 +8033,7 @@ function recosDue(care, now = Date.now()) {
   const entries2 = Object.entries(care?.autoRecos || {});
   if (care?.recosRetryAt && now < Date.parse(care.recosRetryAt)) return [];
   if (entries2.some(([, e]) => e.askedAt && now - Date.parse(e.askedAt) < RECOS_EVERY_MS)) return [];
-  return entries2.filter(([, e]) => !e.askedAt && now - Date.parse(e.seenAt) >= RECOS_WAIT_MS).map(([key2]) => key2);
+  return entries2.filter(([, e]) => !e.askedAt && now - Date.parse(e.seenAt) >= RECOS_WAIT_MS).map(([key3]) => key3);
 }
 function attachPilotRecos(data, now = Date.now()) {
   for (const agent of data.agents) {
@@ -7985,11 +8050,11 @@ function attachPilotRecos(data, now = Date.now()) {
 }
 var WRITABLE = ["operational-state.md", "report.md", "learned-rules.md", "mistakes.md", "procedures.md", "examples.md", "VERSION.md"];
 var PROTECTED = ["capabilities.md", "principles.md", "objectives.md", "equipe.md", "paire.md", "noyau-local.md", "modele.md", "NOYAU-instructions-projet.md", "noyau/**", "hotes/**", "decisions-operateur-aios/**"];
-function recosArguments() {
-  const edit = (f) => `Edit(ai-memory/${f})`;
+function recosArguments(names = []) {
   return ["--permission-mode", "dontAsk", "--settings", JSON.stringify({ permissions: {
-    allow: [...WRITABLE, "procedures/**", "journal/**", "_archive/**"].map(edit),
-    deny: [...PROTECTED.map(edit), "Edit(handoff/**)", "Bash", "PowerShell", "Monitor", "WebFetch", "WebSearch", "Agent", "Workflow", "mcp__*"]
+    allow: editRules([...WRITABLE, "procedures/**", "journal/**", "_archive/**"], names),
+    ...names.length ? { additionalDirectories: names } : {},
+    deny: [...editRules(PROTECTED), "Edit(handoff/**)", "Bash", "PowerShell", "Monitor", "WebFetch", "WebSearch", "Agent", "Workflow", "mcp__*"]
   } })];
 }
 async function recosBackupFiles(directory) {
@@ -8163,14 +8228,14 @@ function createDoctorCare(file, fetcher = globalThis.fetch) {
     // Le soin demandé au nom du pilote : noté avant l'ouverture, pour ne jamais partir deux fois.
     careRequested: (directory, pilot, proposal) => transact((data) => {
       const care = entry(data, directory), tracked = care.autoCare || {};
-      if (!proposal.keys.length || proposal.keys.some((key2) => !tracked[key2] || tracked[key2].askedAt)) throw Error("Ce soin a déjà été demandé.");
-      for (const key2 of proposal.keys) tracked[key2].askedAt = (/* @__PURE__ */ new Date()).toISOString();
+      if (!proposal.keys.length || proposal.keys.some((key3) => !tracked[key3] || tracked[key3].askedAt)) throw Error("Ce soin a déjà été demandé.");
+      for (const key3 of proposal.keys) tracked[key3].askedAt = (/* @__PURE__ */ new Date()).toISOString();
       append(care, "pilot-care", proposal.repairs?.length ? `Réparation simple demandée au nom de ${pilot}, copie des fichiers gardée` : `Correctif demandé au nom de ${pilot}, rien n’est écrit sans votre accord`, { pilot, ...proposal.backup ? { backup: proposal.backup } : {}, asked: proposal.findings, message: proposal.message, revision: proposal.revision });
     }),
     careFailed: (directory, keys) => transact((data) => {
       const care = entry(data, directory);
-      for (const key2 of keys) {
-        const tracked = care.autoCare?.[key2];
+      for (const key3 of keys) {
+        const tracked = care.autoCare?.[key3];
         if (!tracked) continue;
         tracked.failures = (tracked.failures || 0) + 1;
         if (tracked.failures < CARE_TRIES) {
@@ -8183,13 +8248,13 @@ function createDoctorCare(file, fetcher = globalThis.fetch) {
     // Les recommandations d'entretien demandées au nom du pilote (pilot-recos.mjs) : notées avant l'ouverture, une seule fois.
     recosRequested: (directory, pilot, proposal, backup) => transact((data) => {
       const care = entry(data, directory), tracked = care.autoRecos || {};
-      if (!proposal.keys.length || proposal.keys.some((key2) => !tracked[key2] || tracked[key2].askedAt)) throw Error("Ces recommandations ont déjà été demandées.");
-      for (const key2 of proposal.keys) tracked[key2].askedAt = (/* @__PURE__ */ new Date()).toISOString();
+      if (!proposal.keys.length || proposal.keys.some((key3) => !tracked[key3] || tracked[key3].askedAt)) throw Error("Ces recommandations ont déjà été demandées.");
+      for (const key3 of proposal.keys) Object.assign(tracked[key3], { askedAt: (/* @__PURE__ */ new Date()).toISOString(), rev: RECOS_REV });
       append(care, "pilot-recos", `Recommandations d’entretien acceptées au nom de ${pilot}, copie des fichiers gardée`, { pilot, backup, asked: proposal.items, message: proposal.message, revision: proposal.revision });
     }),
     recosFailed: (directory, keys) => transact((data) => {
       const care = entry(data, directory);
-      for (const key2 of keys) if (care.autoRecos?.[key2]) delete care.autoRecos[key2].askedAt;
+      for (const key3 of keys) if (care.autoRecos?.[key3]) delete care.autoRecos[key3].askedAt;
       care.recosRetryAt = new Date(Date.now() + RECOS_RETRY_MS).toISOString();
       append(care, "pilot-recos-failed", "Le terminal ne s’est pas ouvert, aucune recommandation n’a été transmise");
     }),
@@ -8280,18 +8345,18 @@ Un accord déjà pris en compte dans les journaux ne se journalise pas une secon
 }
 function createDecisionDelivery({ terminals, getProvider, preview = previewDecision }) {
   const pending = /* @__PURE__ */ new Set(), launched = /* @__PURE__ */ new Map();
-  async function prepare(agent, key2, revision) {
-    const decision = await preview(agent.path, key2, revision);
+  async function prepare(agent, key3, revision) {
+    const decision = await preview(agent.path, key3, revision);
     if (!decision.existing) throw Error("Enregistrez votre accord avant de le transmettre.");
-    return { receipt: decision.existing, question: decision.title, message: decisionMessage(decision.existing), directory: agent.path, decisionKey: key2, revision };
+    return { receipt: decision.existing, question: decision.title, message: decisionMessage(decision.existing), directory: agent.path, decisionKey: key3, revision };
   }
   return {
     prepare,
-    async transmit(agent, key2, revision) {
+    async transmit(agent, key3, revision) {
       if (pending.has(agent.path)) throw Error("Une transmission est déjà en cours pour cet agent.");
       pending.add(agent.path);
       try {
-        const delivery = await prepare(agent, key2, revision);
+        const delivery = await prepare(agent, key3, revision);
         const launchKey = `${agent.path}\0${delivery.receipt.id}`;
         const previous = launched.get(launchKey);
         if (previous) {
@@ -8335,10 +8400,10 @@ function explicitOptions(value = "") {
   if (options.some((o) => !o || /<[^>]*>/.test(o.label)) || new Set(options.map((o) => o.code)).size !== options.length) return [];
   return options;
 }
-async function prepareDecisionReply(agent, key2, revision, { journal } = {}) {
-  const item = await currentDecision(agent.path, key2, revision);
+async function prepareDecisionReply(agent, key3, revision, { journal } = {}) {
+  const item = await currentDecision(agent.path, key3, revision);
   if (!item.decisionIdentified) throw Error("Décision mal identifiée : consulter la source avant de répondre.");
-  if ((await recordedReceipts(agent.path, await readReceipts(agent.path), journal)).some((r) => r.decisionKey === key2)) throw Error("Un accord est déjà enregistré. Utilisez sa transmission ; une autre option nécessite une correction explicite auprès de l’agent.");
+  if ((await recordedReceipts(agent.path, await readReceipts(agent.path), journal)).some((r) => r.decisionKey === key3)) throw Error("Un accord est déjà enregistré. Utilisez sa transmission ; une autre option nécessite une correction explicite auprès de l’agent.");
   const text2 = await readMemoryFile(agent.path, item.file);
   if (fingerprint(text2) !== revision) throw Error("La source a changé. Actualisez.");
   const row = tables(text2).find((r) => r.line === item.line);
@@ -8346,7 +8411,7 @@ async function prepareDecisionReply(agent, key2, revision, { journal } = {}) {
   const options = explicitOptions(row?.values.Options || "").map((o) => ({ ...o, reply: `${prefix}, je choisis l’option ${o.code} : ${o.label}` }));
   const recommendationReply = item.recommendation && !item.acceptanceReason ? `${prefix}, j’accepte la recommandation suivante : ${item.recommendation}` : "";
   const message = recommendationReply || `${prefix}, voici ma réponse : `;
-  return { directory: agent.path, decisionKey: key2, revision, question: item.title, source: `${item.file} · point ${item.sourceId}`, recommendationReply, options, message };
+  return { directory: agent.path, decisionKey: key3, revision, question: item.title, source: `${item.file} · point ${item.sourceId}`, recommendationReply, options, message };
 }
 function validateReplyText(text2) {
   if (typeof text2 !== "string" || !text2.trim() || text2.length > 8e3 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text2)) throw Error("Réponse vide, trop longue (8 000 caractères maximum) ou contenant des caractères de contrôle.");
@@ -8450,6 +8515,7 @@ Attends mon accord explicite avant d’écrire la ligne Recommandation dans cett
 }
 
 // ../transmissions.mjs
+init_folder_names();
 init_decision_receipts();
 var KINDS = Object.freeze(["decision", "decisions", "reply", "health", "care", "recos", "mistake", "closure"]);
 var CLOSURE_PROMPT = "Clôture cette session selon les consignes de ce compagnon : sauvegarde les informations utiles et l’état du travail dans les fichiers prévus, signale les tâches en suspens et les éventuels échecs de sauvegarde, puis confirme explicitement que la clôture est terminée. N’entreprends aucune nouvelle tâche et attends ma confirmation avant de quitter.";
@@ -8486,7 +8552,7 @@ function createTransmissions({
   getRoots = () => [],
   doctor = null,
   journal = null,
-  prepare: { decision = (agent, key2, revision) => previewDecision(agent, key2, revision, { journal }), reply = (agent, key2, revision) => prepareDecisionReply(agent, key2, revision, { journal }), health = prepareHealthRepair, care = preparePilotCare, recos = preparePilotRecos, mistake = prepareMistakeProposal } = {}
+  prepare: { decision = (agent, key3, revision) => previewDecision(agent, key3, revision, { journal }), reply = (agent, key3, revision) => prepareDecisionReply(agent, key3, revision, { journal }), health = prepareHealthRepair, care = preparePilotCare, recos = preparePilotRecos, mistake = prepareMistakeProposal } = {}
 }) {
   const engineFor = (agent, kind) => {
     const id = chooseEngine(agent, kind), engine = engines[id];
@@ -8578,7 +8644,7 @@ function createTransmissions({
           const proposal = await care([...getRoots()], agent.path, agent.pilotCare.keys, agent.pilotCare.pilot, { repair: !!agent.pilotCare.repair, secure: (findings, version) => doctor.secureRepair(agent.path, findings, version) }), chosen = await provider(agent);
           await doctor.careRequested(agent.path, agent.pilotCare.pilot, proposal);
           try {
-            return { proposal, session: await engine.start(agent, "health", proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir), unattended: !proposal.waiting }), status: "started" };
+            return { proposal, session: await engine.start(agent, "health", proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir, await folderNames(agent.path)), unattended: !proposal.waiting }), status: "started" };
           } catch (e) {
             await doctor.careFailed(agent.path, proposal.keys).catch(() => {
             });
@@ -8597,7 +8663,7 @@ function createTransmissions({
           await doctor.recosRequested(agent.path, agent.pilotRecos.pilot, proposal, backup);
           try {
             await publishRecosReceipt(agent.path, proposal);
-            return { proposal, session: await engine.start(agent, "recos", proposal.message, chosen, { args: recosArguments(), unattended: true }), status: "started" };
+            return { proposal, session: await engine.start(agent, "recos", proposal.message, chosen, { args: recosArguments(await folderNames(agent.path)), unattended: true }), status: "started" };
           } catch (e) {
             await doctor.recosFailed(agent.path, proposal.keys).catch(() => {
             });
@@ -8848,7 +8914,7 @@ init_crypto();
 init_path();
 init_lib();
 var TTL = 3 * 60 * 1e3;
-var key = (value) => path_default.resolve(value).replace(/[\\/]+$/, "").toLowerCase();
+var key2 = (value) => path_default.resolve(value).replace(/[\\/]+$/, "").toLowerCase();
 var inside2 = (root, target) => {
   const r = path_default.relative(path_default.resolve(root), path_default.resolve(target));
   return !!r && !r.startsWith("..") && !path_default.isAbsolute(r);
@@ -8867,7 +8933,7 @@ async function findNested(dir, depth) {
 }
 async function checkDeletable(agent, roots) {
   if (!agent?.path || !path_default.isAbsolute(agent.path)) throw Error("Compagnon hors du périmètre parcouru. Actualisez.");
-  if (roots.some((root) => key(root) === key(agent.path))) throw Error("Ce dossier est un dossier parcouru par AIOS : il ne peut pas être supprimé d’ici.");
+  if (roots.some((root) => key2(root) === key2(agent.path))) throw Error("Ce dossier est un dossier parcouru par AIOS : il ne peut pas être supprimé d’ici.");
   if (!roots.some((root) => inside2(root, agent.path))) throw Error("Ce compagnon n’est pas dans un dossier parcouru par AIOS.");
   const info = await lstat(agent.path);
   if (!info.isDirectory() || info.isSymbolicLink()) throw Error("Le dossier du compagnon est un lien ou n’est pas un dossier : suppression refusée.");
@@ -8879,7 +8945,7 @@ async function checkDeletable(agent, roots) {
 function teamReferences(agent, agents) {
   const folder3 = path_default.basename(agent.path).toLowerCase(), refs = [];
   for (const other of agents) {
-    if (key(other.path) === key(agent.path)) continue;
+    if (key2(other.path) === key2(agent.path)) continue;
     for (const file of ["equipe.md", "paire.md"]) {
       const text2 = other.texts?.[file] || "";
       if (text2.toLowerCase().includes(folder3)) refs.push({ name: other.name, path: other.path, file });
@@ -8893,7 +8959,7 @@ function createAgentDeletion({ trash, findRunning, now = () => Date.now() }) {
     async prepare(agent, roots, agents) {
       await checkDeletable(agent, roots);
       if (findRunning(agent.path)) throw Error("Un terminal est ouvert pour ce compagnon. Arrêtez-le avant de le supprimer.");
-      for (const [token2, entry] of pending) if (entry.expires < now() || key(entry.path) === key(agent.path)) pending.delete(token2);
+      for (const [token2, entry] of pending) if (entry.expires < now() || key2(entry.path) === key2(agent.path)) pending.delete(token2);
       const token = randomUUID(), code = String(randomInt(0, 1e4)).padStart(4, "0");
       pending.set(token, { path: agent.path, code, expires: now() + TTL });
       return { token, code, folder: path_default.basename(agent.path), path: agent.path, references: teamReferences(agent, agents) };
@@ -8902,7 +8968,7 @@ function createAgentDeletion({ trash, findRunning, now = () => Date.now() }) {
       const entry = pending.get(token);
       pending.delete(token);
       if (!entry || entry.expires < now()) throw Error("Le code a expiré. Recommencez la suppression.");
-      if (key(entry.path) !== key(agent.path)) throw Error("Ce code ne correspond pas à ce compagnon. Recommencez la suppression.");
+      if (key2(entry.path) !== key2(agent.path)) throw Error("Ce code ne correspond pas à ce compagnon. Recommencez la suppression.");
       if (String(typedFolder || "").trim() !== path_default.basename(agent.path)) throw Error("Le nom du dossier recopié ne correspond pas. Rien n’a été supprimé.");
       if (String(typedCode || "").trim() !== entry.code) throw Error("Le code recopié ne correspond pas. Rien n’a été supprimé.");
       await checkDeletable(agent, roots);
@@ -8993,6 +9059,7 @@ async function downloadTemplate(version, install) {
 // src/posix.js
 init_globals();
 init_host();
+init_team_meeting();
 init_agent_model();
 var run6 = promisify(execFile);
 var MARK2 = "__AIOS__";
@@ -9310,17 +9377,17 @@ async function createBackend({ copyText }) {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon : la mise à jour attendra.");
           const pilot = typeof createdVersion?.pilot === "string" && knownAgents.get(path_default.resolve(createdVersion.pilot).toLowerCase());
           if (!pilot?.team) throw Error("Ce pilote ne fait plus partie des répertoires parcourus. Actualisez la vue.");
-          const key2 = (p2) => path_default.resolve(p2).toLowerCase();
-          const waiting = (await pendingMemberUpdates(pilot, teamMembersOf(pilot, knownCoordination, (p2) => knownAgents.get(key2(p2))))).find((u) => key2(u.member) === key2(agent.path));
+          const key3 = (p2) => path_default.resolve(p2).toLowerCase();
+          const waiting = (await pendingMemberUpdates(pilot, teamMembersOf(pilot, knownCoordination, (p2) => knownAgents.get(key3(p2))))).find((u) => key3(u.member) === key3(agent.path));
           if (!waiting) throw Error("Aucune mission de mise à jour n’attend ce compagnon. Actualisez la vue.");
           delegationText = memberUpdatePrompt(pilot, waiting);
         }
         if (mode === "member-channel") {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
-          const key2 = (p2) => path_default.resolve(p2).toLowerCase();
-          const group = (knownCoordination?.groups || []).find((g) => typeof createdVersion?.coordinator === "string" && key2(g.coordinatorPath) === key2(createdVersion.coordinator));
-          const member = group?.members.find((m) => m.status === "resolved" && m.targetPath && key2(m.targetPath) === key2(agent.path));
-          const coordinator = group && knownAgents.get(key2(group.coordinatorPath));
+          const key3 = (p2) => path_default.resolve(p2).toLowerCase();
+          const group = (knownCoordination?.groups || []).find((g) => typeof createdVersion?.coordinator === "string" && key3(g.coordinatorPath) === key3(createdVersion.coordinator));
+          const member = group?.members.find((m) => m.status === "resolved" && m.targetPath && key3(m.targetPath) === key3(agent.path));
+          const coordinator = group && knownAgents.get(key3(group.coordinatorPath));
           if (!member || !coordinator) throw Error("Ce compagnon ne figure pas dans l’équipe de ce coordinateur (equipe.md). Actualisez la vue.");
           delegationText = memberChannelPrompt(coordinator, member.name);
         }
@@ -9544,15 +9611,15 @@ async function createBackend({ copyText }) {
     confirmAgreements: (shown) => result(() => confirmPilotAgreements({ coordination: knownCoordination, agents: [...knownAgents.values()] }, journal, shown).finally(() => {
       pending = null;
     })),
-    previewDecision: (directory, key2, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key2, revision, { journal }) })),
-    acceptDecision: (directory, key2, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key2, revision, { journal }) })),
-    previewDecisionTransmission: (directory, key2, revision) => result(async () => {
-      const agent = agentFor(directory), decision = await previewDecision(agent.path, key2, revision, { journal });
+    previewDecision: (directory, key3, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key3, revision, { journal }) })),
+    acceptDecision: (directory, key3, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key3, revision, { journal }) })),
+    previewDecisionTransmission: (directory, key3, revision) => result(async () => {
+      const agent = agentFor(directory), decision = await previewDecision(agent.path, key3, revision, { journal });
       return { decision: { ...decision, message: decisionMessage(decision.existing, decision), terminalSession: terminals.findRunning(agent.path) } };
     }),
     transmitDecisions: (directory, items) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: "decisions", ref: { items } }) })),
-    transmitDecision: (directory, key2, revision) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: "decision", ref: { key: key2, revision } }) })),
-    prepareDecisionReply: (directory, key2, revision) => result(async () => ({ reply: await transmissions.deliver({ agent: agentFor(directory), kind: "reply", ref: { key: key2, revision } }) })),
+    transmitDecision: (directory, key3, revision) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: "decision", ref: { key: key3, revision } }) })),
+    prepareDecisionReply: (directory, key3, revision) => result(async () => ({ reply: await transmissions.deliver({ agent: agentFor(directory), kind: "reply", ref: { key: key3, revision } }) })),
     sendTransmission: (kind, sessionId, directory, ref) => result(async () => {
       const agent = kind === "closure" ? null : agentFor(directory);
       const sent = await transmissions.send({ kind, sessionId, agent, ref: ref && typeof ref === "object" ? ref : {} });

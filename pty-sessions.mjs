@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { terminalCommand } from './terminal.mjs';
 import { findCli, cliLaunch, cliDefinitions, isSupportedCli, promptArguments } from './cli-tools.mjs';
 import { qualityArguments } from './team-meeting.mjs';
+import { folderArguments } from './folder-names.mjs';
 import { modelArguments, modelRefused, typedByUser } from './agent-model.mjs';
 
 const RELAUNCH_MS = 120_000; // au-delà, l'agent a commencé à travailler : on signale, sans relancer
@@ -30,7 +31,8 @@ export class TerminalSessions {
     this.opening.add(agent.path);
     try { return await this.open(agent, mode, prompt, provider, options); } finally { this.opening.delete(agent.path); }
   }
-  async open(agent, mode, prompt, provider, { args = [], unattended = false } = {}) {
+  async open(agent, mode, prompt, provider, { args: fixed = [], unattended = false } = {}) {
+    const args = await folderArguments(provider, agent.path, fixed);
     const { model = '', notice = '' } = this.models ? await this.models.forLaunch(agent.path, provider) : {};
     const command = await this.agentCommand({ agent, mode, prompt, provider, model, args });
     return this.launch({ directory: agent.path, name: agent.name, mode, provider, model, notice, unattended, request: { agent, mode, prompt, provider, args } }, command);
