@@ -75,6 +75,8 @@ renommé, par exemple) sont respectés.
   gabarit. La première correction de votre part la referme.
 - **Ouvrir le canal** : un bouton prépare, des deux côtés, le canal de décision entre le pilote et
   un membre.
+- **Soin demandé par le pilote** : un membre au repos signalé par le Docteur reçoit tout seul la demande de
+  correctif. Les cas simples sont réparés après une copie des fichiers ; le reste attend votre accord.
 - **Tournée du pilote** : à l'ouverture, une fois par jour, AIOS lance le passage de coordination
   du pilote.
 

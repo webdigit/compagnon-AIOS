@@ -2,6 +2,7 @@ import { readFile, writeFile, mkdir, rename, lstat, unlink } from 'node:fs/promi
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fingerprint } from './decision-format.mjs';
+import { trackCare, CARE_RETRY_MS, CARE_TRIES } from './pilot-care.mjs';
 
 const personalFiles = ['ai-memory/noyau-local.md', 'CLAUDE.md', 'AGENTS.md', 'GEMINI.md'];
 async function personalState(directory) {
@@ -18,7 +19,9 @@ function reached(version, target) {
   const a = version.split('.').map(BigInt), b = target.split('.').map(BigInt), i = a.findIndex((v, n) => v !== b[n]);
   return i < 0 || a[i] > b[i];
 }
-export function createDoctorCare(file) {
+const TEMPLATE_RAW = 'https://raw.githubusercontent.com/webdigit/compagnon/refs/tags';
+// fetcher : fetch, ou curl dans l'app Claude (le réseau de la page y est bloqué).
+export function createDoctorCare(file, fetcher = globalThis.fetch) {
   let queue = Promise.resolve();
   const transact = operation => {
     const result = queue.then(async () => {
@@ -68,6 +71,44 @@ export function createDoctorCare(file) {
       const care = entry(data, directory);
       append(care, 'repair-requested', prepared ? 'Demande de correctif préparée — non envoyée' : 'Demande de correctif transmise au démarrage du CLI', { finding: proposal.finding, message: proposal.message, revision: proposal.revision });
     }),
+    // Avant une réparation sans opérateur : une copie des fichiers, à l'octet près, dans le dossier d'AIOS, et les
+    // modules absents téléchargés à la version du compagnon. Une copie impossible arrête tout.
+    async secureRepair(directory, findings, version) {
+      const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '');
+      const backup = path.join(path.dirname(file), 'soins-archives', `${stamp}-${path.basename(directory).replace(/[^\p{L}\p{N}_-]/gu, '_')}-${randomUUID().slice(0, 8)}`), referenceDir = path.join(backup, 'reference'), references = {};
+      for (const name of new Set(findings.filter(f => f.rule !== 'FILE_MISSING').map(f => f.file))) {
+        const source = path.join(directory, 'ai-memory', ...name.split('/')), target = path.join(backup, 'avant', ...name.split('/')), info = await lstat(source);
+        if (!info.isFile() || info.isSymbolicLink()) throw Error(`${name} n’est pas un fichier ordinaire : réparation refusée.`);
+        const content = await readFile(source); await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, content, { flag: 'wx' });
+        if (Buffer.compare(Buffer.from(await readFile(target)), Buffer.from(content))) throw Error(`Copie de ${name} incomplète : réparation refusée.`);
+      }
+      for (const name of new Set(findings.filter(f => f.rule === 'FILE_MISSING').map(f => f.file))) {
+        try {
+          if (!/^\d+\.\d+\.\d+$/.test(version || '')) continue;
+          const response = await fetcher(`${TEMPLATE_RAW}/v${version}/template/${name}`, { signal: AbortSignal.timeout(15000) }), text = response.ok ? await response.text() : '';
+          if (!text.trimEnd().endsWith(`[fin de ${name.split('/').at(-1)}]`)) continue;
+          const target = path.join(referenceDir, ...name.split('/')); await mkdir(path.dirname(target), { recursive: true });
+          await writeFile(target, text, { encoding: 'utf8', flag: 'wx' }); references[name] = target;
+        } catch { /* sans référence, ce fichier attendra l'accord de l'opérateur */ }
+      }
+      return { backup, referenceDir, references };
+    },
+    // Le soin demandé au nom du pilote : noté avant l'ouverture, pour ne jamais partir deux fois.
+    careRequested: (directory, pilot, proposal) => transact(data => {
+      const care = entry(data, directory), tracked = care.autoCare || {};
+      if (!proposal.keys.length || proposal.keys.some(key => !tracked[key] || tracked[key].askedAt)) throw Error('Ce soin a déjà été demandé.');
+      for (const key of proposal.keys) tracked[key].askedAt = new Date().toISOString();
+      append(care, 'pilot-care', proposal.repairs?.length ? `Réparation simple demandée au nom de ${pilot}, copie des fichiers gardée` : `Correctif demandé au nom de ${pilot}, rien n’est écrit sans votre accord`, { pilot, ...(proposal.backup ? { backup: proposal.backup } : {}), asked: proposal.findings, message: proposal.message, revision: proposal.revision });
+    }),
+    careFailed: (directory, keys) => transact(data => {
+      const care = entry(data, directory);
+      for (const key of keys) {
+        const tracked = care.autoCare?.[key]; if (!tracked) continue;
+        tracked.failures = (tracked.failures || 0) + 1;
+        if (tracked.failures < CARE_TRIES) { tracked.askedAt = null; tracked.retryAt = new Date(Date.now() + CARE_RETRY_MS).toISOString(); }
+      }
+      append(care, 'pilot-care-failed', 'Le terminal du soin ne s’est pas ouvert, rien n’a été demandé');
+    }),
     noteAgreement: (directory, text) => transact(data => {
       if (typeof text !== 'string' || !text.trim() || text.length > 4000 || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) throw Error('Décrivez le correctif validé (4 000 caractères maximum).');
       const care = entry(data, directory);
@@ -83,6 +124,7 @@ export function createDoctorCare(file) {
           append(care, 'check', 'Contrôle des fichiers', { version: agent.version, findings: audit.findings, checks: audit.checks });
           care.lastCheck = signature;
         }
+        care.autoCare = trackCare(care.autoCare, audit.findings);
         const update = care.pendingUpdate;
         if (update && reached(agent.version, update.target)) {
           const after = await personalState(agent.path);

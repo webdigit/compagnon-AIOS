@@ -46,6 +46,22 @@ Si une session existe déjà, copiez la demande puis envoyez-la quand le CLI att
 Après application et vérification par l’agent, actualisez le Docteur pour contrôler le résultat.
 Une anomalie disparue ou modifiée depuis la prévisualisation doit être examinée à nouveau.
 
+### Le soin demandé par le pilote
+
+Quand le Docteur signale un problème à régler chez un membre au repos, AIOS fait cette demande tout seul,
+au nom du pilote. Il faut que la case « peut décider de sa maintenance » du membre soit cochée. Le problème
+doit durer depuis dix minutes, et chaque problème n'est demandé qu'une fois : s'il reste, ou s'il revient dans
+la semaine, AIOS ne relance pas. Trois sessions de soin restent ouvertes au plus. Le pilote lui-même et les conflits
+de rôle dans une paire ne sont pas concernés.
+
+- **Cas simples** (module `noyau/` absent, dernière ligne, champ à forme fixe) : l'agent répare sans attendre.
+  AIOS copie d'abord les fichiers dans `soins-archives/`, à côté de sa configuration, et avec Claude la session
+  n'a le droit d'écrire sans demander que ces fichiers-là. Elle se ferme quand le Docteur ne signale plus rien.
+- **Tout le reste** (fichier de mémoire absent, numéro en double, contenu qui paraît coupé) : l'agent propose,
+  et le compagnon reste à l'infirmerie avec le bouton **Voir la proposition et répondre**.
+
+Deux cases, dans les réglages du pilote, sous sa tournée, coupent la demande ou les réparations sans accord.
+
 ## Recommandation dans une erreur
 
 La modale d’une erreur affiche sa recommandation explicite et permet de l’accepter et de la
