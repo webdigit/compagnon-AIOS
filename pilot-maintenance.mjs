@@ -62,7 +62,7 @@ export function pilotState(allReceipts, agentPath, kind = 'maintenance') {
   return { asMember, asPilot };
 }
 
-async function publish(agent, receipt, name) {
+export async function publishReceipt(agent, receipt, name) {
   const memory = await memoryPath(agent), dir = path.join(memory, folder);
   await mkdir(dir, { recursive: true }); await regular(dir, true);
   if (path.dirname(await realpath(dir)).toLowerCase() !== (await realpath(memory)).toLowerCase()) throw Error('Dossier des accords hors de la mémoire.');
@@ -97,8 +97,8 @@ export async function setPilotMaintenance(snapshot, pilotPath, memberPaths, stat
       const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os.userInfo().username, recordedBy: 'AIOS', module: PILOT_KINDS[kind].module };
       const name = `${PILOT_KINDS[kind].prefix}-${stamp}-${id.slice(0, 8)}.json`;
       await journal?.recordPilot([{ memberPath: member.targetPath, kind, receipt }]);
-      await publish(member.targetPath, receipt, name);
-      await publish(group.coordinatorPath, receipt, name);
+      await publishReceipt(member.targetPath, receipt, name);
+      await publishReceipt(group.coordinatorPath, receipt, name);
       done.push({ memberPath: member.targetPath, receiptFile: `${folder}/${name}` });
     }
     return { status, kind, done };

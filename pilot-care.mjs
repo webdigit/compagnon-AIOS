@@ -38,12 +38,12 @@ export const careDue = (tracked, now = Date.now()) => Object.entries(tracked || 
 
 // Le pilote qui peut demander un soin pour ce compagnon : son coordinateur (equipe.md), accord de maintenance
 // enregistré ici, réglage actif. Jamais pour lui-même.
-export function carePilot(agent, data) {
+export function carePilot(agent, data, active = round => round?.care !== false) {
   const receipt = agent.pilotMaintenance?.asMember;
   if (receipt?.status !== 'granted' || receipt.recorded !== true) return null;
   const group = (data.coordination?.groups || []).find(g => same(g.coordinatorPath, receipt.pilotPath) && g.members.some(m => m.status === 'resolved' && same(m.targetPath, agent.path)));
   const pilot = group && data.agents.find(a => same(a.path, group.coordinatorPath));
-  return pilot?.team && !same(pilot.path, agent.path) && pilot.pilotRound?.care !== false ? pilot : null;
+  return pilot?.team && !same(pilot.path, agent.path) && active(pilot.pilotRound) ? pilot : null;
 }
 
 // Pose agent.pilotCare = { pilot, pilotPath, keys, repair } quand une demande est due, et agent.careAskedAt quand elle est déjà partie.

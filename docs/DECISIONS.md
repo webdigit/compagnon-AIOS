@@ -63,6 +63,11 @@ Les identifiants absents ou répétés rendent l'acceptation indisponible. Au re
 est la paire date/capacité ; une répétition dans la même section est ambiguë. Le reçu ne migre pas
 automatiquement sur une recommandation modifiée.
 
+Un second format existe à côté, `recos-pilote-<horodatage>-<id>.json` (schéma
+`compagnon-aios.pilot-recommendations.v1`, `pilot-recos.mjs`) : l'accord donné d'avance pour l'entretien, appliqué au
+nom du pilote. AIOS ne le lit jamais comme un accord de l'opérateur : la décision garde ses boutons tant qu'elle est
+dans les fichiers de l'agent. Le réglage qui l'autorise vit dans la configuration d'AIOS, sur cet ordinateur.
+
 ## Prise en compte
 
 Le dossier des reçus est facultatif ; son absence n'est pas une erreur. Un reçu illisible provoque

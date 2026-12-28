@@ -62,6 +62,23 @@ de rôle dans une paire ne sont pas concernés.
 
 Deux cases, dans les réglages du pilote, sous sa tournée, coupent la demande ou les réparations sans accord.
 
+### Les recommandations d'entretien acceptées au nom du pilote
+
+Dans les réglages du pilote, sous sa tournée, la case **Accepter à ma place les recommandations d'entretien, et les
+mener au bout** est décochée au départ. Cochée, elle vaut pour les membres dont il décide de la maintenance, jamais
+pour lui-même. Quand un membre au repos a une recommandation prête depuis dix minutes, AIOS ouvre sa session : il
+applique ce qui est de l'entretien, ferme le point et ne pose aucune question. Le reste ne bouge pas et vous attend.
+
+- **Jamais transmis** : les recommandations des erreurs et du registre des capacités, et celles que vous avez déjà acceptées.
+- **Laissé par l'agent** : clients, argent, engagements, envois, outils extérieurs, grades, permissions, règles actives,
+  suppressions, et tout ce qui est douteux. C'est l'agent qui trie, selon une liste fermée ; AIOS ne juge pas le texte.
+- **Droits de la session** (Claude seulement) : écrire dans ses fichiers de suivi, son journal et ses archives. Pas de
+  terminal, pas de connecteur, pas de web, et refus sans question pour tout autre fichier.
+- **Trace** : une copie des fichiers dans `soins-archives/`, un reçu `recos-pilote-….json` chez le membre, distinct de
+  vos accords, et l'historique du Docteur, qui dit aussi quels points ne vous attendent plus.
+
+Une demande par membre et par jour au plus, et une seule fois par point. La session se ferme après dix minutes de calme.
+
 ## Recommandation dans une erreur
 
 La modale d’une erreur affiche sa recommandation explicite et permet de l’accepter et de la
