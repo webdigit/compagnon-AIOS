@@ -31,17 +31,37 @@
   let typed = 0; const field = () => { const a = document.activeElement; return a?.tagName === 'TEXTAREA' && a.closest('.team-side') ? a : null; };
   for (const type of ['focusin', 'input', 'compositionupdate']) document.addEventListener(type, e => { if (e.target?.tagName === 'TEXTAREA') typed = Date.now(); }, true);
   const dictating = (ms = 120000) => !!field() && Date.now() - typed < ms;
+  // La voix choisie dans les Réglages, retenue par langue. Les voix en ligne sont écartées : elles enverraient les titres
+  // ailleurs. Une voix choisie puis retirée de l'ordinateur laisse la place à celle par défaut.
+  const picks = {}, pickKey = () => `${KEY}-${lang()}`, local = () => (window.speechSynthesis?.getVoices() || []).filter(v => v.lang.toLowerCase().startsWith(lang()) && v.localService);
+  const stored = () => { if (!(lang() in picks)) try { picks[lang()] = localStorage.getItem(pickKey()) || ''; } catch { picks[lang()] = ''; } return picks[lang()]; };
+  const usual = list => list.find(v => v.default) || list[0], voice = (list = local()) => list.find(v => v.name === stored()) || usual(list);
+  const chosen = () => local().some(v => v.name === stored()) ? stored() : '';
+  function choose(name) { picks[lang()] = name || ''; try { localStorage.setItem(pickKey(), picks[lang()]); } catch { /* réglage gardé pour cette fenêtre seulement */ } }
+  // « Microsoft Hortense - French (France) » se lit « Hortense » ; la région n'est dite que si elle départage.
+  function voices() {
+    const list = local(), regions = new Set(list.map(v => v.lang.toLowerCase())), first = usual(list);
+    return list.map(v => ({ name: v.name, label: `${v.name.replace(/^Microsoft /, '').replace(/ - .*$/, '')}${regions.size > 1 ? ` (${v.lang})` : ''}`, usual: v === first }));
+  }
+  // Un essai demandé d'un clic : il part tout de suite, même voix coupée. La phrase qu'il interrompt sera relue après.
+  function sample() {
+    const synth = window.speechSynthesis, v = voice(); if (!v) return false;
+    if (speaking && !speaking.sample) waiting.unshift(speaking.text);
+    speaking = null; synth.cancel(); const u = utter(tr('Bonjour, voici ma voix. Je te préviens dès qu’un travail est terminé.'), v); u.sample = true; u.onerror = u.onend; synth.speak(u); return true;
+  }
+  function utter(text, v) {
+    const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; speaking = u; paint();
+    u.onend = () => { if (speaking !== u) return; speaking = null; paint(); pump(); }; return u;
+  }
   function pump() {
     clearTimeout(timer); const synth = window.speechSynthesis; if (!on || !synth || speaking || !waiting.length) return;
     if (dictating(15000)) { timer = setTimeout(pump, 3000); return; }
-    const text = waiting.shift(), u = new SpeechSynthesisUtterance(text), mine = synth.getVoices().filter(v => v.lang.toLowerCase().startsWith(lang()) && v.localService);
+    const text = waiting.shift(), v = voice();
     // Sans voix locale dans cette langue, la phrase n'est pas lue : une voix en ligne enverrait les titres ailleurs.
-    if (!mine.length) { waiting.unshift(text); waiting = waiting.slice(0, MAX + 1); synth.addEventListener?.('voiceschanged', pump, { once: true }); return; }
-    u.voice = mine.find(v => v.default) || mine[0]; u.lang = u.voice.lang; speaking = u; paint();
-    const done = () => { if (speaking !== u) return; speaking = null; paint(); pump(); };
-    u.onend = done;
+    if (!v) { waiting.unshift(text); waiting = waiting.slice(0, MAX + 1); synth.addEventListener?.('voiceschanged', pump, { once: true }); return; }
+    const u = utter(text, v);
     // Rien n'a encore été cliqué dans la fenêtre : la phrase attend le premier geste.
-    u.onerror = e => { if (e.error === 'not-allowed' && speaking === u) { speaking = null; waiting.unshift(text); paint(); for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, pump, { once: true }); } else done(); };
+    u.onerror = e => { if (e.error === 'not-allowed' && speaking === u) { speaking = null; waiting.unshift(text); paint(); for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, pump, { once: true }); } else u.onend(); };
     synth.speak(u);
   }
   const say = lines => { if (!on || !lines.length) return; waiting.push(...lines); waiting = waiting.slice(-6); pump(); };
@@ -65,5 +85,5 @@
     return /Win/.test(p) ? 'Pour dicter : clique dans le champ, puis appuie sur Windows + H.' : /Mac/.test(p) ? 'Pour dicter : clique dans le champ, puis lance la dictée du Mac (touche micro, ou Fn deux fois).' : '';
   }
   window.speechSynthesis?.getVoices(); // sous Chromium, la liste se charge au premier appel
-  window.aiosVoice = Object.freeze({ follow: (snapshot, needs) => say(fresh(events(snapshot, needs))), button, hint, dictating, isOn: () => on });
+  window.aiosVoice = Object.freeze({ follow: (snapshot, needs) => say(fresh(events(snapshot, needs))), button, hint, dictating, isOn: () => on, voices, chosen, choose, sample });
 })();

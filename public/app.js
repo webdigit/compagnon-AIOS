@@ -1185,6 +1185,22 @@ function renderInspector(agent) {
   }
   panel.append(el('p', 'À SAVOIR', 'label'), el('p', 'Les données reflètent les fichiers, pas une activité IA en direct. Les sessions ouvertes dans un terminal restent indépendantes d’AIOS.', 'muted'));
 }
+// La voix d'AIOS (voice.js) : une des voix installées sur l'ordinateur, à écouter avant de la garder.
+function voiceChoice() {
+  const voice = window.aiosVoice, pick = el('select'), feedback = el('p', '', 'theme-message'), row = el('div', undefined, 'theme-choices voice-choice'); pick.id = 'voicePick'; pick.setAttribute('aria-label', 'Voix d’AIOS'); feedback.setAttribute('role', 'status');
+  const listen = button('Écouter', () => { if (!voice.sample()) feedback.textContent = 'Cette voix ne répond pas.'; }); listen.id = 'voiceListen';
+  const fill = () => {
+    const list = voice.voices(), usual = list.find(v => v.usual);
+    pick.replaceChildren(new Option(usual ? `Par défaut (${usual.label})` : 'Aucune voix disponible', ''), ...list.map(v => new Option(v.label, v.name)));
+    pick.value = voice.chosen(); pick.disabled = listen.disabled = !list.length; feedback.textContent = list.length ? '' : 'Aucune voix dans cette langue n’est installée sur cet ordinateur : AIOS reste muet.';
+  };
+  pick.onchange = () => { voice.choose(pick.value); feedback.textContent = voice.isOn() ? 'Voix enregistrée.' : 'Voix enregistrée. Le son est coupé pour l’instant : le haut-parleur, en haut, le remet.'; };
+  // La liste arrive parfois après l'affichage. Un écran remplacé entre-temps n'est plus rempli.
+  const late = () => { if (row.isConnected) fill(); else window.speechSynthesis.removeEventListener('voiceschanged', late); };
+  window.speechSynthesis.addEventListener?.('voiceschanged', late);
+  fill(); row.append(pick, listen);
+  return [el('h2', 'Voix'), el('p', 'La voix qui annonce un travail terminé ou une question pour toi. Seules les voix installées sur cet ordinateur sont proposées : rien ne part en ligne.', 'muted'), row, feedback];
+}
 function renderSettings() {
   const panel = $('settings'); panel.hidden = false;
   panel.replaceChildren(el('h2', 'Répertoires parcourus'), el('p', 'Ajouter ou retirer un emplacement change uniquement le périmètre de lecture d’AIOS. Aucun dossier ni fichier d’agent n’est modifié ou supprimé.', 'muted'));
@@ -1218,6 +1234,7 @@ function renderSettings() {
     choice.id = `language-${value}`; choice.dataset.language = value; choice.setAttribute('aria-pressed', String((window.aiosI18n?.lang || 'fr') === value)); langs.append(choice);
   }
   appearance.append(el('h2', 'Langue'), el('p', 'La langue de l’interface. AIOS se recharge pour l’appliquer. Les fichiers des compagnons et ce qui part dans le terminal restent en français.', 'muted'), langs, langFeedback);
+  if (window.speechSynthesis && window.aiosVoice) appearance.append(...voiceChoice());
   panel.prepend(appearance);
   const toolsSection = el('section', undefined, 'appearance');
   toolsSection.append(el('h2', 'Outil IA par défaut'), el('p', 'Seuls les CLI détectés, exécutables et pris en charge sont proposés. La connexion au compte et les droits du projet se vérifient dans la session. Actualiser relance la détection.', 'muted'));

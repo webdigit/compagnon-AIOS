@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 // Charge la voix dans un faux navigateur : les phrases dites sont gardées dans `said`.
-async function load({ lang = 'fr', voices = [{ name: 'Hortense', lang: 'fr-FR', localService: true }, { name: 'Zira', lang: 'en-US', localService: true }], stored = null, refuse = 0, platform = 'Win32' } = {}) {
-  const said = [], store = new Map(stored ? [['aios-voice', stored]] : []), listeners = {}, document = { documentElement: {}, activeElement: null, createTreeWalker() {}, addEventListener: (t, f) => (listeners[t] ||= []).push(f), createElement: () => ({ classList: { toggle() {} }, setAttribute() {} }) };
+async function load({ lang = 'fr', voices = [{ name: 'Hortense', lang: 'fr-FR', localService: true }, { name: 'Zira', lang: 'en-US', localService: true }], stored = null, picked = null, refuse = 0, platform = 'Win32' } = {}) {
+  const said = [], store = new Map([...(stored ? [['aios-voice', stored]] : []), ...(picked ? [['aios-voice-fr', picked]] : [])]), listeners = {}, document = { documentElement: {}, activeElement: null, createTreeWalker() {}, addEventListener: (t, f) => (listeners[t] ||= []).push(f), createElement: () => ({ classList: { toggle() {} }, setAttribute() {} }) };
   const speechSynthesis = { cancelled: 0, getVoices: () => voices, cancel() { this.cancelled++; }, addEventListener() {}, speak(u) { if (refuse-- > 0) return u.onerror({ error: 'not-allowed' }); said.push(u); } };
   const window = { aios: { initialLanguage: lang }, speechSynthesis }, localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const ctx = vm.createContext({ window, document, localStorage, navigator: { platform }, MutationObserver: class { observe() {} }, NodeFilter: {}, SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } }, setTimeout: () => 0, clearTimeout() {} });
@@ -45,4 +45,19 @@ test('voix : pendant une dictée, AIOS se tait ; la consigne suit l’ordinateur
   const { voice, texts, document, listeners } = await load(), area = { tagName: 'TEXTAREA', closest: () => ({}) }; document.activeElement = area; listeners.input[0]({ target: area });
   assert.equal(voice.dictating(), true); voice.follow(board()); voice.follow(board({ done: [done(1)] })); assert.deepEqual(texts(), []); document.activeElement = null; assert.equal(voice.dictating(), false);
   assert.match(voice.hint(), /Windows \+ H/); assert.match((await load({ platform: 'MacIntel' })).voice.hint(), /Mac/); assert.equal((await load({ platform: 'Linux x86_64' })).voice.hint(), '');
+});
+const three = [{ name: 'Microsoft Hortense - French (France)', lang: 'fr-FR', localService: true, default: true }, { name: 'Microsoft Paul - French (France)', lang: 'fr-FR', localService: true }, { name: 'Nuage', lang: 'fr-FR', localService: false }, { name: 'Zira', lang: 'en-US', localService: true }];
+test('voix choisie : seules les voix locales de la langue sont proposées, et le choix est retenu par langue', async () => {
+  const a = await load({ voices: three }); assert.equal(JSON.stringify(a.voice.voices().map(v => [v.label, v.usual])), JSON.stringify([['Hortense', true], ['Paul', false]])); assert.equal(a.voice.chosen(), '');
+  a.voice.choose(three[1].name); assert.equal(a.store.get('aios-voice-fr'), three[1].name); a.voice.follow(board()); a.voice.follow(board({ done: [done(1)] })); assert.equal(a.said[0].voice.name, three[1].name);
+  const b = await load({ voices: three, picked: three[1].name }); assert.equal(b.voice.chosen(), three[1].name); b.voice.choose(''); assert.equal(b.voice.chosen(), '');
+});
+test('voix choisie : retirée de l’ordinateur ou en ligne, elle laisse la place à celle par défaut', async () => {
+  for (const picked of ['Disparue', 'Nuage']) { const { voice, said } = await load({ voices: three, picked }); assert.equal(voice.chosen(), ''); voice.sample(); assert.equal(said[0].voice.name, three[0].name); }
+  assert.equal((await load({ voices: [three[2]] })).voice.sample(), false);
+});
+test('voix : « Écouter » marche même voix coupée, et la phrase interrompue est relue', async () => {
+  const off = await load({ voices: three, stored: 'off' }); assert.equal(off.voice.sample(), true); assert.match(off.said[0].text, /voici ma voix/); assert.equal(off.voice.isOn(), false);
+  const { voice, texts, said } = await load({ voices: three }); voice.follow(board()); voice.follow(board({ done: [done(1)] })); voice.sample(); voice.sample(); assert.equal(said.length, 3);
+  const all = texts(); assert.equal(all.length, 4); assert.equal(all[3], all[0]);
 });
