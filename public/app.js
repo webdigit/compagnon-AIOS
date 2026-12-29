@@ -173,6 +173,7 @@ async function submitCompanionCreate() {
     companionCreate.close();
     snapshot = await window.aios.snapshot();
     window.aiosTerminal?.setDecisions?.(snapshot.agents);
+    if (pairsChanged && companionSettings.open && !settingPair) renderCompanionPilot();
     const agent = snapshot.agents.find(item => item.path.replace(/\\/g, '/').toLowerCase() === result.path.replace(/\\/g, '/').toLowerCase());
     if (!agent) throw Error('Le compagnon a été créé, mais la relecture ne le trouve pas.');
     freshCompanions.set(agent.path, { version: result.version });
@@ -408,7 +409,8 @@ function renderCompanionPilot() {
   const agent = snapshot?.agents.find(a => a.path === settingsCompanion?.path);
   companionPilot.replaceChildren(); if (!agent) return;
   const own = (snapshot.coordination?.groups || []).find(g => samePath(g.coordinatorPath, agent.path));
-  const member = pilotMemberControl(agent, renderCompanionPilot);
+  const member = pilotMemberControl(agent, renderCompanionPilot), relay = pairRelayControl(agent);
+  if (relay) companionPilot.append(relay);
   if (!own && !member) return;
   companionPilot.append(el('h3', 'Le pilote et ses membres'),
     el('p', 'Maintenance : le pilote tranche, à la place de l’agent, ce qui reste de sa maintenance (ce qui sort d’un fichier trop lourd, un doublon qui diffère, les règles qui ne mûrissent pas). Il archive, il ne supprime jamais. Jamais un grade, ni sa propre maintenance.', 'muted'),
@@ -572,6 +574,57 @@ async function autoTasks() {
   try { const { started } = await window.aios.startDueTask(); if (started) { await window.aiosTerminal.open(started.session, { background: true }); load(); } }
   catch { /* un échec est noté sur la fiche de la tâche */ }
   finally { startingTask = false; }
+}
+// Les échanges entre paires (pair-relay.mjs) : qui réveiller, quand et combien de fois se décide là-bas.
+let startingPair = false, settingPair = false;
+const pairMessages = new Map();
+async function autoPairs() {
+  if (!window.aios?.startDuePair || startingPair) return;
+  startingPair = true;
+  try { const { started } = await window.aios.startDuePair(); if (started) { await window.aiosTerminal.open(started.session, { background: true }); load(); } }
+  catch { /* un échec est noté sous la paire */ }
+  finally { startingPair = false; }
+}
+async function changePair(pilot, work) {
+  if (settingPair) return; settingPair = true; pairMessages.delete(pilot.path); renderCompanionPilot();
+  try { const r = await work(); if (!r?.ok) throw Error(r?.error || 'Réglage refusé.'); await reload(); }
+  catch (e) { pairMessages.set(pilot.path, e.message); }
+  finally { settingPair = false; renderCompanionPilot(); }
+}
+function pairRelayControl(pilot) {
+  const members = ((snapshot.missions?.groups || []).find(g => samePath(g.coordinatorPath, pilot.path))?.members || []).filter(m => m.targetPath && m.relay);
+  if (!members.length || !window.aios?.setPairRelay) return null;
+  const box = el('div', undefined, 'pilot-maintenance'), tasks = new Map(); box.id = 'pairRelay';
+  box.append(el('h3', 'Échanges entre paires'), el('p', 'Dès qu’un agent a répondu, AIOS réveille l’autre dans son terminal, puis referme la session. Si un échange n’avance plus, le pilote le reprend. S’il reste bloqué, AIOS s’arrête et l’affiche ici. Rien à traiter, personne n’est réveillé.', 'muted'));
+  for (const m of members) {
+    const r = m.relay, row = el('div', undefined, 'pair-relay'), label = el('label', undefined, 'pilot-toggle'), input = el('input');
+    const name = snapshot.agents.find(a => samePath(a.path, m.targetPath))?.name || m.name;
+    input.type = 'checkbox'; input.checked = r.enabled; input.disabled = settingPair || (!r.enabled && !r.possible); input.dataset.pair = m.targetPath;
+    input.addEventListener('change', () => changePair(pilot, () => window.aios.setPairRelay(pilot.path, m.targetPath, input.checked)));
+    label.append(input, el('span', `${pilot.name} et ${name}`)); row.append(label);
+    const say = (text, tone = 'muted') => row.append(el('p', text, tone));
+    if (r.error) say(r.error, 'warning');
+    if (!r.possible) say('Les deux agents doivent déclarer cette paire dans leur paire.md, avec le même partage des rôles.', 'warning');
+    if (r.enabled) {
+      if (r.asks) say(`${r.asks} attend sans doute une réponse de ta part dans son terminal.`, 'warning');
+      else if (r.running) say(`${r.running} y travaille en ce moment.`);
+      for (const s of r.stopped) say(s.reason === 'loop' ? `Mission ${s.id || s.title} arrêtée : l’échange tourne en rond.` : `Mission ${s.id || s.title} arrêtée : l’échange n’avance plus.`, 'warning');
+      if (r.stopped.length) { const again = button('Relancer', () => changePair(pilot, () => window.aios.retryPairRelay(pilot.path, m.targetPath))); again.type = 'button'; again.disabled = settingPair; again.dataset.retry = m.targetPath; row.append(again); }
+      if (r.failure) say(`Terminal non ouvert. ${r.failure}`, 'warning');
+      if (r.waiting && !r.running) say(r.waiting > 1 ? `${r.waiting} missions à faire avancer, dès que l’agent attendu est au repos.` : 'Une mission à faire avancer, dès que l’agent attendu est au repos.');
+      if (r.unfinished) say(r.unfinished > 1 ? `${r.unfinished} dépôts sans ligne de fin : AIOS attend qu’ils soient complets.` : 'Un dépôt sans ligne de fin : AIOS attend qu’il soit complet.');
+      if (r.operator) say(r.operator > 1 ? `${r.operator} missions attendent ta décision.` : 'Une mission attend ta décision.');
+      if (!r.asks && !r.running && !r.stopped.length && !r.failure && !r.waiting && !r.unfinished && !r.operator) say('Rien à traiter.');
+      if (r.last) say(`Dernier réveil : ${new Date(r.last).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}.`);
+      for (const t of r.tasks) tasks.set(`${t.agent} · ${t.name} (${t.host})`, t);
+    }
+    box.append(row);
+  }
+  if (tasks.size) box.append(el('p', `Ces tâches encore actives relèvent peut-être déjà ces paires : ${[...tasks.keys()].join(', ')}. Coupe-les pour ne pas payer deux passages. AIOS n’y touche pas.`, 'warning'));
+  box.append(el('p', 'Un seul ordinateur s’en charge : celui où la case est cochée, tant qu’AIOS y est ouvert.', 'muted'));
+  const message = pairMessages.get(pilot.path);
+  if (message) { const note = el('p', message, 'warning'); note.setAttribute('role', 'alert'); box.append(note); }
+  return box;
 }
 // Le soin fini libère l'agent (demande de JC du 29/12/2026) : quand le Docteur ne signale plus rien depuis une minute et
 // que le terminal se tait, AIOS clôture la session du soin, réparation simple ou correctif accepté. Un peu plus tard si
@@ -1783,6 +1836,7 @@ async function load(forceRelease = false) {
     else { const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status); next = await response.json(); }
     next = withoutDeparted(next);
     const progressChanged = reconcileUpdateProgress(next.agents);
+    const pairs = g => JSON.stringify((g?.missions?.groups || []).map(x => x.members.map(m => m.relay))), pairsChanged = !!snapshot && pairs(snapshot) !== pairs(next);
     const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.missions, snapshot.coordination, snapshot.departments, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.missions, next.coordination, next.departments, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
     window.aiosTerminal?.setDecisions?.(snapshot.agents);
     if (window.aiosTerminal?.renameAgent) for (const agent of snapshot.agents) window.aiosTerminal.renameAgent(agent.path, agent.name);
@@ -1801,6 +1855,7 @@ async function load(forceRelease = false) {
     setTimeout(autoPilotRecos, 12000);
     setTimeout(closeFinishedCare, 1000);
     setTimeout(autoTasks, 4500);
+    setTimeout(autoPairs, 7500);
     setTimeout(closeFinishedRecos, 1000);
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }

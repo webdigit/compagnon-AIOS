@@ -7,11 +7,10 @@
 import { readdir, readFile, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { entryKind } from './directory-entries.mjs';
-import { handoffSlug } from './missions-exchange.mjs';
+import { handoffSlug, WAITS_FOR_HOST } from './missions-exchange.mjs';
+export { WAITS_FOR_HOST };
 
 const U_FILE = /^(\d{4}-\d{2}-\d{2})_(\d{6})_(U\d+)-(\p{L}+)-.*\.md$/iu;
-// La réponse d'un membre qui n'a pas pu écrire : la forme du gabarit 0.55.0, et celle d'avant.
-export const WAITS_FOR_HOST = /attend un h[ôo]te qui [ée]crit|attend une session o[ùu] (?:je peux|il peut|on peut) [ée]crire/i;
 const READ_LIMIT = 200000;
 
 export function parseUpdateFile(name) {

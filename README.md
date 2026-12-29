@@ -45,6 +45,10 @@ change them. AIOS also has **its own scheduled tasks**: a sentence and a schedul
 terminal, whatever its AI, as long as the computer is on and AIOS is open. A Claude or Codex task can be copied
 into AIOS; the copy waits until the old one is stopped.
 
+**Exchanges between pairs**: when two agents work as a pair and one has replied, AIOS can wake the other in its terminal,
+then close the session. It is off by default and ticked pair by pair, on the pilot. An exchange that stops moving goes
+back to the pilot, then AIOS stops and says so. Same condition: the computer is on and AIOS is open.
+
 Clicking “You” (*Toi*) opens the **settings for everyone**: one rule for the whole team or a whole
 department (model, maintenance, updates, best practices, delegations), and the agents that are exceptions.
 An exception stays in place when you change the rule.
