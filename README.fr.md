@@ -56,6 +56,9 @@ La Carte suit les dossiers parcourus. Dès que deux d'entre eux contiennent des 
 devient un **département** d'une entreprise, avec son responsable (le pilote de ses agents) et un nom
 que vous pouvez changer. Avec un seul dossier, rien ne change.
 
+**Droits et grades**, chez un agent, permet d'ajouter, de modifier ou de retirer une compétence en une phrase. AIOS la
+transmet à l'agent, qui l'inscrit lui-même. Une nouvelle compétence démarre au grade de stagiaire.
+
 **Nouvel agent** crée un agent là où vous êtes : son nom, son rôle, et si vous voulez sa mission, son
 IA, son modèle, ses interdits et sa façon de travailler. AIOS crée son dossier et ouvre sa première
 session, où l'agent inscrit lui-même cette fiche dans sa mémoire.

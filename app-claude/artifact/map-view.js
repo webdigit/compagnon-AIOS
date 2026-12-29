@@ -158,7 +158,9 @@
       const dels = agent.delegations || [], active = dels.filter(d => d.state === 'active').length;
       list.push(theme('autonomy', dels.map((d, i) => item(`d${i}`, d.name, d.state === 'active' ? d.threshold || 'active' : d.state === 'retirée' ? 'retirée' : 'état non reconnu', 'base', d.does || 'Décision que l’agent prend seul, puis annonce.', { own: true, ownValue: d.state === 'active' && !!d.threshold, ownDesc: !!d.does, set: true, control: { kind: 'delegation', agent, name: d.name }, file: file(agent, 'capabilities.md', d.line) })), dels.length ? `${plural(active, 'délégation active', 'délégations actives')} sur ${dels.length}` : 'aucune délégation', 'Ce que l’agent fait seul, sans te le demander, à partir du seuil que tu fixes.', 'Aucune délégation dans capabilities.md. Elles arrivent avec la version 0.46.0 du gabarit.'));
       const skills = agent.competencies || [];
-      list.push(theme('skills', skills.map((s, i) => item(`s${i}`, s.name, s.grade || 'non renseigné', 'you', 'Un grade se gagne sur des preuves et s’accorde par ta décision, jamais par un simple bouton.', { own: true, file: { ...file(agent, 'capabilities.md', 0), needle: s.name } })), skills.length ? plural(skills.length, 'compétence', 'compétences') : 'non renseigné', 'Ce que l’agent a le droit de faire, compétence par compétence.', 'Compétences non renseignées ou format non reconnu.'));
+      // Par nom, pas par rang : une compétence retirée ne laisse pas sa fiche ouverte sur la suivante.
+      list.push(theme('skills', skills.map(s => item(`s:${s.name}`, s.name, s.grade || 'non renseigné', 'you', 'Un grade se gagne sur des preuves et s’accorde par ta décision, jamais par un simple bouton.', { own: true, set: !!api.skills, control: api.skills ? { kind: 'skill', agent, name: s.name } : null, file: { ...file(agent, 'capabilities.md', 0), needle: s.name } })), skills.length ? plural(skills.length, 'compétence', 'compétences') : 'non renseigné', 'Ce que l’agent a le droit de faire, compétence par compétence.', 'Compétences non renseignées ou format non reconnu.'));
+      if (api.skills) list[list.length - 1].hidden = [item('new', 'Nouvelle compétence', 'une phrase suffit', 'you', 'Elle démarre au grade de stagiaire : il prépare et propose, tu décides.', { set: true, control: { kind: 'newSkill', agent }, where: 'capabilities.md, chez l’agent' })];
       list.push(theme('memory', [
         item('version', 'Version du gabarit', agent.version || 'non renseignée', 'base', 'Le modèle compagnon qui organise sa mémoire. La mise à jour ouvre le terminal et demande ton accord avant d’écrire.', { set: true, control: { kind: 'update', agent }, file: file(agent, 'VERSION.md', 0) }),
         item('name', 'Nom affiché', agent.name, 'you', 'Le nom que tu vois dans AIOS. Le dossier et les fichiers ne changent pas.', { ownValue: true, set: true, control: { kind: 'name', agent }, where: CONFIG }),
@@ -167,7 +169,7 @@
       const date = v => new Date(v).toLocaleString(api.language === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
       const mine = (agent.tasks || []).map(t => item(`aios:${t.id}`, t.name, describeWhen(t.when), 'aios', 'AIOS la lance dans le terminal de l’agent, avec son IA, son modèle et ses droits habituels.', { own: true, tag: AIOS_STATES[t.state], on: ['active', 'running'].includes(t.state), extra: t.next ? `Prochain passage : ${date(t.next)}` : '', set: true, control: { kind: 'task', agent, task: t }, where: CONFIG }));
       const taken = t => (agent.tasks || []).find(x => x.takeover?.host === t.host && x.takeover.id === t.id), hidden = [];
-      if (api.tasks) hidden.push(item('new', 'Nouvelle tâche', 'à remplir', 'you', 'Une phrase et un horaire. Le reste est déjà réglé.', { set: true, control: { kind: 'newTask', agent }, where: CONFIG }));
+      if (api.tasks) hidden.push(item('new', 'Nouvelle tâche', 'une phrase et un horaire', 'you', 'Une phrase et un horaire. Le reste est déjà réglé.', { set: true, control: { kind: 'newTask', agent }, where: CONFIG }));
       const tasks = (Array.isArray(agent.schedules) ? agent.schedules : []).map((t, i) => {
         if (api.tasks && t.id && !taken(t)) hidden.push(item(`take:${t.host}:${t.id}`, 'Reprendre dans AIOS', t.name, 'you', 'La consigne et l’horaire sont copiés dans AIOS. La nouvelle tâche attend que l’ancienne soit arrêtée : elle ne part donc jamais deux fois.', { twin: true, ownValue: true, set: true, control: { kind: 'takeTask', agent, source: { host: t.host, id: t.id, name: t.name, schedule: t.schedule } }, where: CONFIG }));
         const on = t.state === 'Active', ran = t.lastRunAt && date(t.lastRunAt);
@@ -479,7 +481,7 @@
     return draw.node(x, y, w, 62, { t: self ? agent.name : t, own: !!self, s, icon: self ? initials(agent.name) : icon, c: src, key: `src:${src}`, go: src === 'base' && agent ? () => go([...model.pathOf(agent).slice(0, -1), 'common']) : null });
   }
   function drawTheme(draw, model, chain, go) {
-    const adds = chain[chain.length - 1].hidden?.some(x => x.id === 'new');
+    const adds = chain[chain.length - 1].hidden?.find(x => x.id === 'new');
     const { side, midX, midW, rightX } = draw, t = chain[chain.length - 1], agent = chain.find(n => n.agent)?.agent, dept = ['config', 'team'].includes(t.id) ? chain[1].dept || null : null, srcs = [...new Set(t.items.map(i => i.src))], items = srcs.flatMap(s => t.items.filter(i => i.src === s)), H = Math.max(480, (items.length + (adds ? 1 : 0)) * 70 + 90), long = items.length > 8, cy = long ? 260 : H / 2 + 20;
     draw.heads('D’où ça vient', agent ? 'Chez l’agent' : dept ? 'Le département' : t.id === 'app' ? 'AIOS' : 'Pour toute l’équipe', 'Ce que ça contient');
     const sy = draw.column(srcs.length, 62, 36, long ? 480 : H), ry = draw.column(items.length + (adds ? 1 : 0), 58, 12, H), at = s => cy + (srcs.indexOf(s) - (srcs.length - 1) / 2) * 20;
@@ -488,7 +490,7 @@
     const desc = mk('p', 'map-desc', t.desc); Object.assign(desc.style, { left: `${midX}px`, top: `${mid.y + mid.h + 10}px`, width: `${midW}px` }); draw.stage.append(desc);
     if (t.warning) desc.append(mk('span', 'map-warning', t.warning));
     items.forEach((x, i) => { const n = x.tag ? taskNode(draw, x, rightX - 70, ry(i), side + 70, 58, x.id, () => go([...t.path, x.id])) : draw.node(rightX, ry(i), side, 58, { t: x.title, own: x.own, s: x.value, ownS: x.ownValue, icon: SOURCES[x.src][2], c: x.src, tag: x.set ? 'réglable' : '', key: x.id, go: () => go([...t.path, x.id]) }); draw.link(midX + midW, at(x.src), n.x, n.my, x.tag ? x.on ? 'own' : 'plain' : x.src); });
-    if (adds) draw.node(rightX - 70, ry(items.length), side + 70, 58, { t: 'Nouvelle tâche', s: 'une phrase et un horaire', icon: '+', c: 'you', key: 'new', cls: 'is-new', go: () => go([...t.path, 'new']) });
+    if (adds) draw.node(rightX - 70, ry(items.length), side + 70, 58, { t: adds.title, s: adds.value, icon: '+', c: 'you', key: 'new', cls: 'is-new', go: () => go([...t.path, 'new']) });
     if (!items.length && !adds) { const p = mk('p', 'map-desc is-empty', t.empty); Object.assign(p.style, { left: `${rightX}px`, top: `${cy - 20}px`, width: `${side}px` }); draw.stage.append(p); }
     draw.height = Math.max(draw.height, H);
   }

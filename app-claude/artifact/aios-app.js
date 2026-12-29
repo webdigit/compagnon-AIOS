@@ -5527,11 +5527,11 @@ function delegationPrompt(delegations, change) {
   if (found.length !== 1) throw Error("Délégation introuvable ou en double dans capabilities.md. Actualisez la vue.");
   const d = found[0];
   const where = `la ligne « ${d.name} » de la section « Délégations » de ai-memory/capabilities.md`;
-  const common4 = "Cette demande vient de moi, ton opérateur, envoyée par AIOS dans ton terminal (noyau/delegations.md, « La retirer »). Ne touche à rien d'autre que cette cellule. Relis la ligne, montre-la avant et après, et inscris ma demande dans « Décisions de l'opérateur » du journal de la session. Si la section, la ligne ou la valeur actuelle ne correspond pas à ce que je décris, n'écris rien et dis-moi ce que tu vois.";
+  const common5 = "Cette demande vient de moi, ton opérateur, envoyée par AIOS dans ton terminal (noyau/delegations.md, « La retirer »). Ne touche à rien d'autre que cette cellule. Relis la ligne, montre-la avant et après, et inscris ma demande dans « Décisions de l'opérateur » du journal de la session. Si la section, la ligne ou la valeur actuelle ne correspond pas à ce que je décris, n'écris rien et dis-moi ce que tu vois.";
   if (change.action === "retire" || change.action === "activate") {
     const target = change.action === "retire" ? "retirée" : "active";
     if (d.state === target) throw Error(`Cette délégation est déjà ${target}.`);
-    return `Je change ${where} : passe sa colonne « État » de « ${d.state} » à « ${target} ». ${common4}`;
+    return `Je change ${where} : passe sa colonne « État » de « ${d.state} » à « ${target} ». ${common5}`;
   }
   if (change.action === "threshold") {
     if (d.value === null) throw Error("Le seuil de cette délégation ne porte aucun nombre lisible.");
@@ -5539,7 +5539,7 @@ function delegationPrompt(delegations, change) {
     const [min, max] = LIMITS[d.unit] || LIMITS[""];
     if (!Number.isInteger(value) || value < min || value > max) throw Error(`Le seuil doit être un nombre entier entre ${min} et ${max}.`);
     if (value === d.value) throw Error("Ce seuil est déjà en place.");
-    return `Je change ${where} : dans sa colonne « Seuil », remplace le nombre ${d.value} par ${value}, sans changer le reste du texte (actuellement : « ${d.threshold} »). ${common4}`;
+    return `Je change ${where} : dans sa colonne « Seuil », remplace le nombre ${d.value} par ${value}, sans changer le reste du texte (actuellement : « ${d.threshold} »). ${common5}`;
   }
   throw Error("Action de délégation non reconnue.");
 }
@@ -13352,8 +13352,8 @@ var isPilotReco = (item) => FILES.includes(item.file) && !!item.decisionKey && !
 var recoKey = (item) => `${item.file}|${item.file === "report.md" ? plain4(item.title).toLowerCase() : item.sourceId}`.slice(0, 500);
 var wordsOf = (title) => plain4(title).toLowerCase().match(/[\p{L}][\p{L}\d]+/gu) || [];
 function sameQuestion(a, b) {
-  const x = wordsOf(a), y = wordsOf(b), one = new Set(x), two2 = new Set(y), common4 = [...one].filter((w2) => two2.has(w2)).length;
-  return x.length >= 3 && x[0] === y[0] && common4 / (one.size + two2.size - common4) >= 0.7;
+  const x = wordsOf(a), y = wordsOf(b), one = new Set(x), two2 = new Set(y), common5 = [...one].filter((w2) => two2.has(w2)).length;
+  return x.length >= 3 && x[0] === y[0] && common5 / (one.size + two2.size - common5) >= 0.7;
 }
 function trackRecos(previous, agent, now = Date.now()) {
   const before = previous && typeof previous === "object" ? previous : {}, next = {}, settled = [], at = new Date(now).toISOString();
@@ -14794,6 +14794,62 @@ function createTransmissions({
 // src/backend.mjs
 init_delegations();
 
+// ../competency-change.mjs
+init_globals();
+init_folder_names();
+var PHRASE_MAX = 1e3;
+function competencyPhrase(value) {
+  const text2 = String(value ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/gu, " ").trim();
+  if (!text2) throw Error("Écris la compétence en une phrase.");
+  if (text2.length > PHRASE_MAX) throw Error("La phrase doit tenir en 1 000 caractères.");
+  return text2;
+}
+var START = "Cette demande vient de moi, ton opérateur : je l’ai écrite dans la Carte d’AIOS, qui te la transmet. Lis tes instructions avant de travailler.";
+var quoted = (text2) => `> ${text2.replace(/\n+/g, "\n> ")}`;
+var common4 = (what, noted) => `En cliquant, j’ai donné mon accord pour ${what}. Fais-le maintenant, sans me redemander, dans la forme que tes fichiers portent déjà. ${noted} Inscris ma décision au registre de capabilities.md et dans « Décisions de l’opérateur » du journal de la session, à la date du jour.
+
+Cette demande n’ouvre aucun droit de plus et ne change aucun autre grade. Ne touche ni aux noyaux, ni aux règles apprises, ni aux erreurs, ni aux cas du journal. Si un texte que tu ne peux pas modifier dit encore autre chose, signale-le-moi en une ligne.`;
+var END = "Dis-moi ensuite, en deux ou trois lignes, ce que tu as écrit. N’invente rien. Si ma phrase peut se comprendre de deux façons, ou si tes fichiers ne correspondent pas à ce que je décris, n’écris rien et pose-moi une seule question.";
+function competencyPrompt(competencies, change) {
+  if (!change || typeof change !== "object") throw Error("Demande de compétence invalide.");
+  if (change.action === "add") return [
+    START,
+    "J’ajoute une compétence :",
+    quoted(competencyPhrase(change.text)),
+    common4("l’activer", "Donne-lui l’identifiant libre suivant et un nom court tiré de mes mots, au grade de départ : stagiaire, date du jour, accordé par « activation ». Ajoute-la à « Grades actuels » de capabilities.md, et ce qu’elle couvre dans l’identité de operational-state.md. Si une de tes compétences couvre déjà ce travail, n’écris rien et dis-moi laquelle."),
+    END
+  ].join("\n\n");
+  const found = competencies.filter((c) => c.name === change.name);
+  if (found.length !== 1) throw Error("Compétence introuvable ou en double dans capabilities.md. Actualisez la vue.");
+  const name = found[0].name;
+  if (change.action === "edit") return [
+    START,
+    `Je modifie ta compétence « ${name} » :`,
+    quoted(competencyPhrase(change.text)),
+    common4("changer cette compétence, et elle seule", "Garde son identifiant, son grade et sa date. Corrige son nom s’il ne dit plus ce qu’elle couvre, et ce qu’elle couvre là où tu le tiens."),
+    "Si ma phrase élargit cette compétence, ce que ton registre t’ouvre reste limité à ce qu’elle couvrait avant : sur la partie ajoutée, tu prépares et tu proposes, comme un stagiaire, jusqu’à ma prochaine décision de grade. Note-le au registre.",
+    END
+  ].join("\n\n");
+  if (change.action === "remove") {
+    if (competencies.length < 2) throw Error("C’est sa seule compétence. Ajoute d’abord la nouvelle, ou modifie celle-ci.");
+    return [
+      START,
+      `Je retire ta compétence « ${name} » : tu ne l’exerces plus.`,
+      common4("la retirer", "Enlève sa ligne de « Grades actuels » et de l’identité de operational-state.md, et referme au registre ce qui était ouvert sur elle seule. Garde l’historique : rien ne s’efface du journal, des règles ni des décisions passées. Si je te la redonne un jour, elle repartira stagiaire."),
+      END
+    ].join("\n\n");
+  }
+  throw Error("Action de compétence non reconnue.");
+}
+var FILES2 = ["capabilities.md", "operational-state.md", "journal/**"];
+function competencyArguments(provider, names = []) {
+  if (provider !== "claude") return [];
+  return ["--settings", JSON.stringify({ permissions: { allow: editRules(FILES2, names), ...names.length ? { additionalDirectories: names } : {} } })];
+}
+
+// src/backend.mjs
+init_folder_names();
+
 // ../team-channel.mjs
 init_globals();
 init_lib();
@@ -15411,11 +15467,11 @@ function terminalEnv(env = host.env) {
   const lang = env.LANG || env.LC_ALL || "en_US.UTF-8";
   return { ...env, TERM: env.TERM && env.TERM !== "dumb" ? env.TERM : "xterm-256color", COLORTERM: env.COLORTERM || "truecolor", LANG: lang, LC_CTYPE: env.LC_CTYPE || lang };
 }
-var quoted = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
+var quoted2 = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
 async function posixCommand({ agent, mode, prompt, provider, model = "", args = [] }) {
   if (!isSupportedCli(provider)) throw Error("CLI non pris en charge.");
   await ensurePath();
-  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...args.map(quoted), ...modelArguments(provider, model).map((a) => a === model ? '"$AIOS_MODEL"' : a), ...promptArguments(provider, prompt), ...prompt ? ['"$AIOS_PROMPT"'] : []].join(" ");
+  const launch = ['exec "$AIOS_CLI"', ...qualityArguments(mode, provider), ...args.map(quoted2), ...modelArguments(provider, model).map((a) => a === model ? '"$AIOS_MODEL"' : a), ...promptArguments(provider, prompt), ...prompt ? ['"$AIOS_PROMPT"'] : []].join(" ");
   const script2 = `PATH="$AIOS_PATH"; export PATH
 cd "$AIOS_AGENT_DIRECTORY" || exit 1
 unset AIOS_PATH AIOS_AGENT_DIRECTORY
@@ -15658,13 +15714,18 @@ async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive("Une ouverture est déjà en cours.", async () => {
         if (typeof directory !== "string" || !path_default.isAbsolute(directory)) throw Error("Dossier invalide.");
-        if (!["session", "update", "create", "delegation", "team-channel", "member-channel", "pilot-round", "pilot-update", "mission"].includes(mode)) throw Error("Action non reconnue.");
+        if (!["session", "update", "create", "delegation", "team-channel", "member-channel", "pilot-round", "pilot-update", "mission", "competency"].includes(mode)) throw Error("Action non reconnue.");
         const agent = knownAgents.get(path_default.resolve(directory).toLowerCase());
         if (!agent) throw Error("Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.");
         let delegationText = "";
         if (mode === "delegation") {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
           delegationText = delegationPrompt(parseDelegations(await readMemoryFile(agent.path, "capabilities.md")), createdVersion);
+        }
+        if (mode === "competency") {
+          delegationText = competencyPrompt(parse3({ "capabilities.md": await readMemoryFile(agent.path, "capabilities.md") }).competencies, createdVersion);
+          const open2 = terminals.findRunning(agent.path);
+          if (open2) return pasteMission(terminals, open2, delegationText);
         }
         if (mode === "pilot-round") {
           if (!agent.team) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.");
@@ -15709,8 +15770,8 @@ async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider(agent);
-        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : ["delegation", "team-channel", "member-channel", "pilot-round", "pilot-update", "mission"].includes(mode) ? delegationText : "";
-        return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
+        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : ["delegation", "team-channel", "member-channel", "pilot-round", "pilot-update", "mission", "competency"].includes(mode) ? delegationText : "";
+        return { ok: true, session: await terminals.start(agent, mode, prompt, chosen, mode === "competency" ? { args: competencyArguments(chosen, await folderNames(agent.path)) } : {}) };
       });
     } catch (e) {
       if (updateRecorded) await doctor.launchFailed(directory).catch(() => {
@@ -15852,6 +15913,7 @@ async function createBackend({ copyText }) {
     startNewCompanion: (directory, creation) => openClaude(directory, "create", creation),
     updateCompanion: (directory) => openClaude(directory, "update"),
     changeDelegation: (directory, change) => openClaude(directory, "delegation", change),
+    changeCompetency: (directory, change) => openClaude(directory, "competency", change),
     openTeamChannel: (directory, members) => openClaude(directory, "team-channel", { members }),
     startPilotRound: (directory) => openClaude(directory, "pilot-round"),
     startMemberUpdate: (directory, pilot) => openClaude(directory, "pilot-update", { pilot }),
