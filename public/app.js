@@ -1018,8 +1018,8 @@ const modules = [
   { id: 'interventions', icon: '◷', name: 'Interventions' },
   // Hors menu : ouverte depuis un compagnon, par « Voir les fichiers ».
   { id: 'files', name: 'Fichiers', hidden: true },
-  { id: 'missions', icon: '⚑', name: 'Missions', description: 'Le pilote et les agents qu’il pilote, d’après les fichiers paire.md.' },
   { id: 'coordination', icon: '⌘', name: 'Coordination', description: 'Les coordinateurs et leurs équipes, d’après les fichiers equipe.md.' },
+  { id: 'missions', icon: '⚑', name: 'Missions', description: 'Le pilote et les agents qu’il pilote, d’après les fichiers paire.md.' },
   { id: 'settings', icon: '⚙', name: 'Réglages' },
   { id: 'health', icon: '✚', name: 'Docteur', description: 'Bilan de santé : contrôles factuels des fichiers et déclarations, sans correction automatique.' }
 ];
