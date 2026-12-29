@@ -12,7 +12,7 @@ export function handoffSlug(name) {
 export function parseHandoffFile(name) {
   const match = /^(\d{4}-\d{2}-\d{2})_(\d{6})_(.+)\.md$/i.exec(name);
   if (!match) return null;
-  const numbered = /^(D\d+|\d+)-([^\W\d_]+)-(.+)$/iu.exec(match[3]);
+  const numbered = /^([DUC]?\d+)-([^\W\d_]+)-(.+)$/iu.exec(match[3]);
   return {
     stamp: `${match[1]}_${match[2]}`,
     missionId: numbered ? numbered[1].toUpperCase() : '',
@@ -32,9 +32,22 @@ export function formatHandoffStamp(stamp) {
 function titleFrom(head, slug) {
   const heading = String(head || '').split(/\r?\n/).find(line => /^#\s+\S/.test(line));
   const text = heading
-    ? heading.replace(/^#\s+/, '').replace(/^(?:mission\s+)?(?:D?\d+\s*[·:.-]\s*)/i, '').replace(/^(?:demande|réponse|revue|complément|clôture)\s*[:·-]\s*/i, '').trim()
+    ? heading.replace(/^#\s+/, '').replace(/^(?:mission\s+)?(?:[DUC]?\d+\s*[·:.-]\s*)/i, '').replace(/^(?:demande|réponse|revue|complément|clôture)\s*[:·-]\s*/i, '').trim()
     : slug.replace(/-/g, ' ');
   return text.replace(/\s+/g, ' ').slice(0, 140);
+}
+
+// Une mission est close par une revue « Verdict : accepté », par un complément qui en cite l'abandon, ou
+// par un fichier de clôture (gabarit, noyau/en-paire.md, « La mission »), même si personne ne l'a encore
+// rangée dans _clos. L'abandon se lit au titre du complément, jamais dans une phrase du corps.
+const plain = text => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export function closesMission(file) {
+  const kind = plain(file.kind);
+  if (kind === 'cloture') return true;
+  const head = plain(file.head).replace(/[*_`\\]/g, '');
+  if (kind === 'revue') return /^\s*verdict\s*:\s*acceptee?\b/m.test(head);
+  if (kind === 'complement') return /^#\s.*\bmission\b(?!.*\b(?:pas|non|jamais)\b).*\babandonnee\b/m.test(head);
+  return false;
 }
 
 export function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
@@ -50,10 +63,10 @@ export function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
   const exchanges = [];
   for (const files of grouped.values()) {
     files.sort((a, b) => b.stamp.localeCompare(a.stamp) || a.name.localeCompare(b.name, 'fr'));
+    if (files.some(closesMission)) continue;
     const latest = files[0];
     const tied = files.filter(file => file.stamp === latest.stamp);
     const both = tied.some(file => file.side === 'pilot') && tied.some(file => file.side === 'executor');
-    const closed = latest.kind === 'cloture' || latest.kind === 'clôture';
     exchanges.push({
       id: latest.missionId,
       title: titleFrom(latest.head, latest.slug),
@@ -61,8 +74,8 @@ export function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
       authorSide: latest.side,
       atLabel: formatHandoffStamp(latest.stamp),
       stamp: latest.stamp,
-      waitingFor: both || closed ? '' : latest.side === 'pilot' ? 'executor' : 'pilot',
-      waitingNote: both ? 'Deux dépôts à la même heure. Le sens de l’attente n’est pas tranché.' : closed ? 'Clôture déposée, encore hors de _clos.' : '',
+      waitingFor: both ? '' : latest.side === 'pilot' ? 'executor' : 'pilot',
+      waitingNote: both ? 'Deux dépôts à la même heure. Le sens de l’attente n’est pas tranché.' : '',
       file: latest.name
     });
   }

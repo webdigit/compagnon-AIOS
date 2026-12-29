@@ -220,7 +220,6 @@ window.AIOS_EN = {
 "Clique sur un compagnon": "Click a companion",
 "Cliquez sur « Demander sa recommandation à l’agent » : il la prépare dans le terminal et ne l’écrit qu’après votre accord.": "Click “Ask the agent for its recommendation”: it prepares it in the terminal and only writes it after your approval.",
 "Cliquez sur « Proposer un correctif avec l’IA » : l’agent prépare le fichier manquant depuis le gabarit, et rien n’est écrit sans votre accord.": "Click “Propose a fix with AI”: the agent prepares the missing file from the template, and nothing is written without your approval.",
-"Clôture déposée, encore hors de _clos.": "Closing deposited, still outside _clos.",
 "Clôturer la session": "Close the session",
 "Code à recopier : ": "Code to copy: ",
 "Commencer avec le CLI": "Start with the CLI",
