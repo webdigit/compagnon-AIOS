@@ -1117,5 +1117,6 @@
     if (!scene.amb) scene.amb = setInterval(ambient, 2400);
   }
 
-  window.aiosOffice = Object.freeze({ render });
+  // Les mêmes personnages servent aux vues Missions et Coordination (team-view.js).
+  window.aiosOffice = Object.freeze({ render, FIGURES, PILOT, PALETTE });
 })();

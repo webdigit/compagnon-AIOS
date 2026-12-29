@@ -26,9 +26,9 @@ var __export = (target, all) => {
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key3 of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key3) && key3 !== except)
-        __defProp(to, key3, { get: () => from[key3], enumerable: !(desc = __getOwnPropDesc(from, key3)) || desc.enumerable });
+    for (let key4 of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key4) && key4 !== except)
+        __defProp(to, key4, { get: () => from[key4], enumerable: !(desc = __getOwnPropDesc(from, key4)) || desc.enumerable });
   }
   return to;
 };
@@ -3884,7 +3884,7 @@ var init_path = __esm({
     w = wrap(mod_exports);
     p = wrap(mod_exports2);
     current = () => host.platform === "win32" ? w : p;
-    path = new Proxy({}, { get: (_t, key3) => key3 === "win32" ? w : key3 === "posix" ? p : current()[key3] });
+    path = new Proxy({}, { get: (_t, key4) => key4 === "win32" ? w : key4 === "posix" ? p : current()[key4] });
     path_default = path;
     join3 = (...a) => current().join(...a);
     resolve3 = (...a) => current().resolve(...a);
@@ -4180,9 +4180,9 @@ function competencyDescription(memory, name, row, line) {
     while (i + 1 < state.length && state[i + 1].trim() && !/^\s*[-*#>]/.test(state[i + 1])) description += " " + state[++i];
     if (useful(description)) candidates2.push({ text: description, file: "operational-state.md", line: sourceLine, priority: 2 });
   }
-  for (const key3 of ["Résumé", "Description"]) if (useful(row[key3])) candidates2.push({ text: row[key3], file: "capabilities.md", line, priority: 0 });
-  const label = name.match(/^[\w.-]+\s*[:·]\s*(.+)$/)?.[1] || name.replace(/^(?:C\d+|Compétence\s+\d+)\b\s*[:·—-]?\s*/i, "");
-  if (label !== name && useful(label)) candidates2.push({ text: label, file: "capabilities.md", line, priority: 3 });
+  for (const key4 of ["Résumé", "Description"]) if (useful(row[key4])) candidates2.push({ text: row[key4], file: "capabilities.md", line, priority: 0 });
+  const label2 = name.match(/^[\w.-]+\s*[:·]\s*(.+)$/)?.[1] || name.replace(/^(?:C\d+|Compétence\s+\d+)\b\s*[:·—-]?\s*/i, "");
+  if (label2 !== name && useful(label2)) candidates2.push({ text: label2, file: "capabilities.md", line, priority: 3 });
   candidates2.sort((a, b) => a.priority - b.priority);
   const first = candidates2[0];
   if (!first || candidates2.some((c) => c.priority === first.priority && plain(c.text) !== plain(first.text))) return null;
@@ -4655,9 +4655,9 @@ async function readReceipts(agent) {
   }
   return result;
 }
-async function currentDecision(agent, key3, revision) {
+async function currentDecision(agent, key4, revision) {
   const { parse: parse4 } = await Promise.resolve().then(() => (init_lib(), lib_exports));
-  if (!/^[a-f0-9]{64}$/.test(key3 || "") || !/^[a-f0-9]{64}$/.test(revision || "")) throw Error("Référence de décision invalide.");
+  if (!/^[a-f0-9]{64}$/.test(key4 || "") || !/^[a-f0-9]{64}$/.test(revision || "")) throw Error("Référence de décision invalide.");
   const memory = await memoryPath(agent);
   const texts = {};
   for (const file of ["operational-state.md", "report.md", "capabilities.md", "mistakes.md"]) {
@@ -4669,7 +4669,7 @@ async function currentDecision(agent, key3, revision) {
       if (e.code !== "ENOENT") throw e;
     }
   }
-  const item = parse4(texts).items.find((i) => i.decisionKey === key3);
+  const item = parse4(texts).items.find((i) => i.decisionKey === key4);
   if (!item || item.revision !== revision) throw Error("La décision a changé ou disparu. Actualisez avant de décider.");
   return item;
 }
@@ -4681,8 +4681,8 @@ async function recordedReceipts(agent, receipts, journal) {
   const known = await Promise.all(receipts.map((r) => journal.knows(agent, r)));
   return receipts.filter((_, i) => known[i]);
 }
-async function previewDecision(agent, key3, revision, { journal } = {}) {
-  const item = await currentDecision(agent, key3, revision), memory = await memoryPath(agent);
+async function previewDecision(agent, key4, revision, { journal } = {}) {
+  const item = await currentDecision(agent, key4, revision), memory = await memoryPath(agent);
   if (item.acceptanceReason || !item.recommendation) throw Error(item.acceptanceReason || "Recommandation absente.");
   const receipts = await readReceipts(agent);
   let integrationReady = false;
@@ -4699,18 +4699,18 @@ function acceptanceOf(recorded, receipts, item) {
   const existing = findReceipt(recorded, item);
   return { existing, unrecorded: !existing && !!findReceipt(receipts, item) };
 }
-async function acceptDecision(agent, key3, revision, { journal } = {}) {
+async function acceptDecision(agent, key4, revision, { journal } = {}) {
   if (locks.has(agent)) throw Error("Un accord est déjà en cours d’enregistrement pour cet agent.");
   locks.add(agent);
   let temporary;
   try {
-    const item = await previewDecision(agent, key3, revision, { journal });
+    const item = await previewDecision(agent, key4, revision, { journal });
     if (item.existing) return item.existing;
     const memory = await memoryPath(agent), dir = path_default.join(memory, folder);
     await mkdir(dir, { recursive: true });
     await regular(dir, true);
     if (path_default.dirname(await realpath(dir)).toLowerCase() !== (await realpath(memory)).toLowerCase()) throw Error("Dossier des accords hors de la mémoire.");
-    const receipt = { schema, status: "accepted", id: randomUUID(), decisionKey: key3, acceptedAt: (/* @__PURE__ */ new Date()).toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", source: { file: item.file, section: item.sourceSection, sectionId: item.sourceId, line: item.line, sha256: revision }, question: item.title, recommendation: item.recommendation, agreementScope: item.agreementScope || "Accord sur le texte de la recommandation ; l’agent doit vérifier ses autorisations avant toute exécution.", operatorResponse: "Accepter la recommandation", execution: "not-started" };
+    const receipt = { schema, status: "accepted", id: randomUUID(), decisionKey: key4, acceptedAt: (/* @__PURE__ */ new Date()).toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", source: { file: item.file, section: item.sourceSection, sectionId: item.sourceId, line: item.line, sha256: revision }, question: item.title, recommendation: item.recommendation, agreementScope: item.agreementScope || "Accord sur le texte de la recommandation ; l’agent doit vérifier ses autorisations avant toute exécution.", operatorResponse: "Accepter la recommandation", execution: "not-started" };
     temporary = path_default.join(dir, `.${receipt.id}.tmp`);
     const handle = await open(temporary, "wx");
     try {
@@ -4722,7 +4722,7 @@ async function acceptDecision(agent, key3, revision, { journal } = {}) {
     await regular(path_default.join(memory, item.file));
     if (fingerprint(await readFile(path_default.join(memory, item.file), "utf8")) !== revision) throw Error("Le fichier a changé pendant l’enregistrement. Actualisez.");
     await journal?.recordDecision(agent, receipt);
-    const target = `${key3}-${receipt.id}.json`;
+    const target = `${key4}-${receipt.id}.json`;
     await rename(temporary, path_default.join(dir, target));
     temporary = null;
     return { ...receipt, receiptFile: `${folder}/${target}` };
@@ -4763,8 +4763,8 @@ function createAgreementJournal(file) {
       if (e.code !== "ENOENT" && !(e instanceof SyntaxError)) throw e;
     }
     const decisions = {}, pilots = {};
-    for (const [key3, list2] of Object.entries(data?.decisions || {})) if (Array.isArray(list2)) decisions[key3] = list2.filter((h) => HASH.test(h));
-    for (const [key3, hash] of Object.entries(data?.pilots || {})) if (HASH.test(hash)) pilots[key3] = hash;
+    for (const [key4, list2] of Object.entries(data?.decisions || {})) if (Array.isArray(list2)) decisions[key4] = list2.filter((h) => HASH.test(h));
+    for (const [key4, hash] of Object.entries(data?.pilots || {})) if (HASH.test(hash)) pilots[key4] = hash;
     return { decisions, pilots };
   }
   function change(work) {
@@ -4849,13 +4849,13 @@ function keyLine(line, keys) {
   const rest = line.slice(first[0].length);
   const next = new RegExp(`\\s+·\\s+(${keys.map(escape).join("|")})\\s*:\\s*`, "g");
   const values = {};
-  let key3 = first[1], start2 = 0, m;
+  let key4 = first[1], start2 = 0, m;
   while (m = next.exec(rest)) {
-    values[key3] = rest.slice(start2, m.index).trim();
-    key3 = m[1];
+    values[key4] = rest.slice(start2, m.index).trim();
+    key4 = m[1];
     start2 = m.index + m[0].length;
   }
-  values[key3] = rest.slice(start2).trim();
+  values[key4] = rest.slice(start2).trim();
   return values;
 }
 function sectionLines(text2 = "") {
@@ -4951,10 +4951,10 @@ function formFindings(records, parseTables) {
   const modele = text2("modele.md");
   if (modele !== void 0) {
     const { values } = modelLines(modele);
-    for (const key3 of Object.values(MODEL_KEYS)) {
-      const mine = values.filter((v) => v.key === key3);
-      if (mine.length > 1) push("modele.md", mine[1].line, `« ${key3} » apparaît ${mine.length} fois. Une seule ligne par IA : en attendant, AIOS reste en automatique.`, mine[1].text);
-      else if (mine.length && mine[0].value.toLowerCase() !== "automatique" && !validModel(mine[0].value)) push("modele.md", mine[0].line, `« ${key3} » doit valoir « automatique » ou un nom de modèle sans espace : en attendant, AIOS reste en automatique.`, mine[0].text);
+    for (const key4 of Object.values(MODEL_KEYS)) {
+      const mine = values.filter((v) => v.key === key4);
+      if (mine.length > 1) push("modele.md", mine[1].line, `« ${key4} » apparaît ${mine.length} fois. Une seule ligne par IA : en attendant, AIOS reste en automatique.`, mine[1].text);
+      else if (mine.length && mine[0].value.toLowerCase() !== "automatique" && !validModel(mine[0].value)) push("modele.md", mine[0].line, `« ${key4} » doit valoir « automatique » ou un nom de modèle sans espace : en attendant, AIOS reste en automatique.`, mine[0].text);
     }
   }
   for (const spec of FROZEN_TABLES) {
@@ -4989,9 +4989,9 @@ function formFindings(records, parseTables) {
     if (/^en attente\b/i.test(decision) && decision !== "en attente") push("capabilities.md", row.line, `Une demande en attente s’écrit exactement « en attente » dans « Décision » (lu : « ${decision} »). Les précisions vont dans « Rappels » ou au journal.`, raw("capabilities.md", row.line));
     else if (!/^en attente\b/i.test(decision) && /\ben attente\b/i.test(decision) && !plain2(row.values.Par)) push("capabilities.md", row.line, `« en attente » est écrit au milieu de la cellule « Décision » (lu : « ${decision} ») : AIOS ne la compte pas comme une demande. Écrire exactement « en attente », ou la décision prise et son auteur dans « Par ».`, raw("capabilities.md", row.line));
   }
-  for (const row of rows("equipe.md", /^Les membres$/i)) for (const key3 of ["Relançable", "Décisions", "Consignes"]) {
-    if (!row.values.Membre || !Object.hasOwn(row.values, key3)) continue;
-    if (!["oui", "non"].includes(plain2(row.values[key3]).toLowerCase())) push("equipe.md", row.line, `« ${key3} » de ${row.values.Membre} vaut « ${row.values[key3]} » : seuls « oui » et « non » sont lus.`, raw("equipe.md", row.line));
+  for (const row of rows("equipe.md", /^Les membres$/i)) for (const key4 of ["Relançable", "Décisions", "Consignes"]) {
+    if (!row.values.Membre || !Object.hasOwn(row.values, key4)) continue;
+    if (!["oui", "non"].includes(plain2(row.values[key4]).toLowerCase())) push("equipe.md", row.line, `« ${key4} » de ${row.values.Membre} vaut « ${row.values[key4]} » : seuls « oui » et « non » sont lus.`, raw("equipe.md", row.line));
   }
   for (const row of rows("paire.md", /^Mes paires$/i)) {
     if (!row.values["Collègue"] || !Object.hasOwn(row.values, "Mon rôle")) continue;
@@ -5127,9 +5127,9 @@ function auditAgent(agent, records, parseTables) {
       checks++;
       const id = row.values["#"];
       if (id) {
-        const key3 = `${row.section}|${id}`;
-        if (seen.has(key3)) add("DUPLICATE_ID", "confirmed", shown(file), row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key3)}.`, text2.split(/\r?\n/)[row.line - 1]);
-        else seen.set(key3, row.line);
+        const key4 = `${row.section}|${id}`;
+        if (seen.has(key4)) add("DUPLICATE_ID", "confirmed", shown(file), row.line, `Le point ${id} apparaît déjà dans cette section à la ligne ${seen.get(key4)}.`, text2.split(/\r?\n/)[row.line - 1]);
+        else seen.set(key4, row.line);
       }
       const isDecision = file === "report.md" || row.values.Type === "décision";
       const expectsRecommendation = file === "report.md" && !!profile || file === "operational-state.md" && !!profile?.hotPointRecommendation || Object.hasOwn(row.values, "Recommandation");
@@ -5246,35 +5246,46 @@ function parseHandoffFile(name) {
     slug: numbered ? numbered[3] : match[3]
   };
 }
-function formatHandoffStamp(stamp5) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(stamp5);
-  if (!match) return stamp5;
+function formatHandoffStamp(stamp6) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(stamp6);
+  if (!match) return stamp6;
   const month = months[Number(match[2]) - 1];
-  if (!month) return stamp5;
+  if (!month) return stamp6;
   return `${Number(match[3])} ${month} ${match[1]} à ${Number(match[4])} h ${match[5]}`;
 }
-function titleFrom(head, slug) {
-  const heading = String(head || "").split(/\r?\n/).find((line) => /^#\s+\S/.test(line));
+function titleFrom(head2, slug) {
+  const heading = String(head2 || "").split(/\r?\n/).find((line) => /^#\s+\S/.test(line));
   const text2 = heading ? heading.replace(/^#\s+/, "").replace(/^(?:mission\s+)?(?:[DUC]?\d+\s*[·:.-]\s*)/i, "").replace(/^(?:demande|réponse|revue|complément|clôture)\s*[:·-]\s*/i, "").trim() : slug.replace(/-/g, " ");
   return text2.replace(/\s+/g, " ").slice(0, 140);
 }
 function closesMission(file) {
   const kind = plain3(file.kind);
   if (kind === "cloture") return true;
-  const head = plain3(file.head).replace(/[*_`\\]/g, "");
-  if (kind === "revue") return /^\s*verdict\s*:\s*acceptee?\b/m.test(head);
-  if (kind === "complement") return /^#\s.*\bmission\b(?!.*\b(?:pas|non|jamais)\b).*\babandonnee\b/m.test(head);
+  const head2 = plain3(file.head).replace(/[*_`\\]/g, "");
+  if (kind === "revue") return /^\s*verdict\s*:\s*acceptee?\b/m.test(head2);
+  if (kind === "complement") return /^#\s.*\bmission\b(?!.*\b(?:pas|non|jamais)\b).*\babandonnee\b/m.test(head2);
   return false;
+}
+function asksOperator(file) {
+  return plain3(file.kind) === "revue" && /^\s*verdict\s*:\s*decision operateur necessaire\b/m.test(plain3(file.head).replace(/[*_`\\]/g, ""));
+}
+function missionPlan(head2) {
+  const text2 = String(head2 || "").replace(/\r/g, ""), clean3 = (v) => v.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().slice(0, 140);
+  const title = /^[\s*_-]*Plan[*_]*\s*:\s*(.+)$/im.exec(text2), at = /^[\s*_-]*[ÉE]tape[*_]*\s*:[\s*_]*(\d{1,2})\s+sur\s+(\d{1,2})\b/im.exec(text2);
+  if (!title || !at || +at[1] < 1 || +at[1] > +at[2] || +at[2] > 20) return null;
+  const list2 = /^##\s+Le plan\s*$([\s\S]*?)(?=^#|$(?![\s\S]))/im.exec(text2)?.[1] || "";
+  const steps = [...list2.matchAll(/^\s*(\d{1,2})[.)]\s+(.+)$/gm)].filter((m, i) => +m[1] === i + 1).map((m) => clean3(m[2]));
+  return { title: clean3(title[1]), step: +at[1], total: +at[2], steps: steps.length === +at[2] ? steps : [] };
 }
 function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
   const grouped = /* @__PURE__ */ new Map();
   for (const file of [...pilotFiles.map((item) => ({ ...item, side: "pilot" })), ...executorFiles.map((item) => ({ ...item, side: "executor" }))]) {
     const parsed = parseHandoffFile(file.name);
     if (!parsed) continue;
-    const key3 = parsed.missionId || `fichier:${file.side}:${file.name}`;
-    const list2 = grouped.get(key3) || [];
+    const key4 = parsed.missionId || `fichier:${file.side}:${file.name}`;
+    const list2 = grouped.get(key4) || [];
     list2.push({ ...file, ...parsed });
-    grouped.set(key3, list2);
+    grouped.set(key4, list2);
   }
   const exchanges = [];
   for (const files2 of grouped.values()) {
@@ -5283,6 +5294,7 @@ function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
     const latest = files2[0];
     const tied = files2.filter((file) => file.stamp === latest.stamp);
     const both = tied.some((file) => file.side === "pilot") && tied.some((file) => file.side === "executor");
+    const opening = [...files2].reverse().find((file) => file.kind === "demande");
     exchanges.push({
       id: latest.missionId,
       title: titleFrom(latest.head, latest.slug),
@@ -5290,16 +5302,18 @@ function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
       authorSide: latest.side,
       atLabel: formatHandoffStamp(latest.stamp),
       stamp: latest.stamp,
-      waitingFor: both ? "" : latest.side === "pilot" ? "executor" : "pilot",
+      plan: missionPlan(opening?.head),
+      openedBy: opening ? opening.side : latest.missionId.startsWith("D") ? "executor" : "pilot",
+      waitingFor: both ? "" : asksOperator(latest) ? "operator" : latest.side === "pilot" ? "executor" : "pilot",
       waitingNote: both ? "Deux dépôts à la même heure. Le sens de l’attente n’est pas tranché." : "",
       file: latest.name
     });
   }
   exchanges.sort((a, b) => b.stamp.localeCompare(a.stamp) || a.title.localeCompare(b.title, "fr"));
-  return exchanges.slice(0, 80).map(({ stamp: stamp5, ...exchange }) => exchange);
+  return exchanges.slice(0, 80);
 }
-async function childDir(parent, label) {
-  const wanted = handoffSlug(label);
+async function childDir(parent, label2) {
+  const wanted = handoffSlug(label2);
   if (!wanted) return "";
   let entries2;
   try {
@@ -5341,6 +5355,12 @@ async function readPairExchanges(pilot, executor, colleagueName) {
     listOpen(await childDir(path_default.join(executor.path, "handoff"), path_default.basename(pilot.path)))
   ]);
   return missionExchanges({ pilotFiles, executorFiles });
+}
+async function readExchangeFile(pilot, executor, colleagueName, side, name) {
+  const dir = side === "pilot" ? await childDir(path_default.join(pilot.path, "handoff"), colleagueName) : await childDir(path_default.join(executor.path, "handoff"), path_default.basename(pilot.path));
+  if (!(await listOpen(dir)).some((file2) => file2.name === name)) throw Error("Ce fichier n’est plus dans le dossier d’échange. Actualisez la vue.");
+  const file = path_default.join(dir, name);
+  return { path: file, text: await readFile(file, "utf8") };
 }
 async function attachMissionExchanges(agents, graph) {
   const byPath = new Map(agents.map((agent) => [agent.path, agent]));
@@ -5482,8 +5502,8 @@ var init_delegations = __esm({
 // ../agent-model.mjs
 function parseModels(text2 = "") {
   const { values, resets } = modelLines(text2), out = {};
-  for (const [id, key3] of Object.entries(MODEL_KEYS)) {
-    const found = values.filter((v) => v.key === key3), reset = resets.find((r) => r.values[RESET] === key3);
+  for (const [id, key4] of Object.entries(MODEL_KEYS)) {
+    const found = values.filter((v) => v.key === key4), reset = resets.find((r) => r.values[RESET] === key4);
     out[id] = { model: found.length === 1 && validModel(found[0].value) ? found[0].value : "", line: found[0]?.line || 0, reset: reset && validModel(reset.values[RESET_KEYS[1]]) ? { model: reset.values[RESET_KEYS[1]], date: /^\d{2}\/\d{2}\/\d{4}$/.test(reset.values[RESET_KEYS[2]] || "") ? reset.values[RESET_KEYS[2]] : "" } : null };
   }
   return out;
@@ -5503,15 +5523,15 @@ async function readModels(agentDir) {
   return { text: text2, models: parseModels(text2) };
 }
 function withModel(source, provider, model, refused = "", date2 = /* @__PURE__ */ new Date()) {
-  const key3 = supported(provider), text2 = source.trim() ? source : TEMPLATE, eol = /\r\n/.test(text2) ? "\r\n" : "\n", lines = text2.split(/\r?\n/);
-  const { values, resets } = modelLines(text2), mine = values.filter((v) => v.key === key3), drop = new Set([...mine.slice(1), ...resets.filter((r) => r.values[RESET] === key3)].map((v) => v.line - 1));
-  const row = `${key3} : ${model || AUTO}`;
+  const key4 = supported(provider), text2 = source.trim() ? source : TEMPLATE, eol = /\r\n/.test(text2) ? "\r\n" : "\n", lines = text2.split(/\r?\n/);
+  const { values, resets } = modelLines(text2), mine = values.filter((v) => v.key === key4), drop = new Set([...mine.slice(1), ...resets.filter((r) => r.values[RESET] === key4)].map((v) => v.line - 1));
+  const row = `${key4} : ${model || AUTO}`;
   if (mine.length) lines[mine[0].line - 1] = row;
   let kept = lines.map((line, i) => ({ line, i })).filter(({ i }) => !drop.has(i));
   const after = Math.max(-1, ...values.map((v) => kept.findIndex((k) => k.i === v.line - 1)));
   const end = kept.findIndex((k) => /^\[fin de /.test(k.line)), at = after >= 0 ? after + 1 : end >= 0 ? end : kept.length, added = [];
   if (!mine.length) added.push(row);
-  if (refused) added.push(`${RESET} : ${key3} · ${RESET_KEYS[1]} : ${refused} · ${RESET_KEYS[2]} : ${[date2.getDate(), date2.getMonth() + 1].map((n) => String(n).padStart(2, "0")).join("/")}/${date2.getFullYear()}`);
+  if (refused) added.push(`${RESET} : ${key4} · ${RESET_KEYS[1]} : ${refused} · ${RESET_KEYS[2]} : ${[date2.getDate(), date2.getMonth() + 1].map((n) => String(n).padStart(2, "0")).join("/")}/${date2.getFullYear()}`);
   if (after < 0 && added.length) added.push("");
   kept.splice(at, 0, ...added.map((line) => ({ line })));
   return kept.map((k) => k.line).join(eol);
@@ -5741,21 +5761,21 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kin
   if (!["granted", "withdrawn"].includes(status)) throw Error("Choix de maintenance inconnu.");
   if (!PILOT_KINDS[kind]) throw Error("Accord inconnu.");
   if (!Array.isArray(memberPaths) || !memberPaths.length || memberPaths.length > 50) throw Error("Aucun compagnon choisi.");
-  const key3 = (p2) => path_default.resolve(p2).toLowerCase();
-  const group = (snapshot?.coordination?.groups || []).find((g) => key3(g.coordinatorPath) === key3(pilotPath));
+  const key4 = (p2) => path_default.resolve(p2).toLowerCase();
+  const group = (snapshot?.coordination?.groups || []).find((g) => key4(g.coordinatorPath) === key4(pilotPath));
   if (!group) throw Error("Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez.");
-  const pilot = snapshot.agents.find((a) => key3(a.path) === key3(pilotPath));
-  if (locks3.has(key3(pilotPath))) throw Error("Un réglage de maintenance est déjà en cours pour ce pilote.");
-  locks3.add(key3(pilotPath));
+  const pilot = snapshot.agents.find((a) => key4(a.path) === key4(pilotPath));
+  if (locks3.has(key4(pilotPath))) throw Error("Un réglage de maintenance est déjà en cours pour ce pilote.");
+  locks3.add(key4(pilotPath));
   try {
     const done = [], at = /* @__PURE__ */ new Date();
     for (const memberPath of memberPaths) {
-      const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key3(m.targetPath) === key3(memberPath));
+      const member = group.members.find((m) => m.status === "resolved" && m.targetPath && key4(m.targetPath) === key4(memberPath));
       if (!member) throw Error("Ce compagnon ne fait pas partie de l’équipe du pilote. Actualisez.");
-      if (key3(member.targetPath) === key3(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
-      const id = randomUUID(), stamp5 = at.toISOString().slice(0, 19).replace(/:/g, "");
+      if (key4(member.targetPath) === key4(pilotPath)) throw Error("Le pilote ne décide jamais de sa propre maintenance.");
+      const id = randomUUID(), stamp6 = at.toISOString().slice(0, 19).replace(/:/g, "");
       const receipt = { schema: PILOT_KINDS[kind].schema, status, id, pilot: pilot?.name || pilot?.folderName || path_default.basename(pilotPath), pilotPath: group.coordinatorPath, member: member.name, memberPath: member.targetPath, at: at.toISOString(), operator: os_default.userInfo().username, recordedBy: "AIOS", module: PILOT_KINDS[kind].module };
-      const name = `${PILOT_KINDS[kind].prefix}-${stamp5}-${id.slice(0, 8)}.json`;
+      const name = `${PILOT_KINDS[kind].prefix}-${stamp6}-${id.slice(0, 8)}.json`;
       await journal?.recordPilot([{ memberPath: member.targetPath, kind, receipt }]);
       await publishReceipt(member.targetPath, receipt, name);
       await publishReceipt(group.coordinatorPath, receipt, name);
@@ -5763,7 +5783,7 @@ async function setPilotMaintenance(snapshot, pilotPath, memberPaths, status, kin
     }
     return { status, kind, done };
   } finally {
-    locks3.delete(key3(pilotPath));
+    locks3.delete(key4(pilotPath));
   }
 }
 var PILOT_SCHEMA, PILOT_KINDS, folder2, pattern, kindOf, locks3, valid;
@@ -5918,11 +5938,11 @@ function missionsGraph(agents) {
       continue;
     }
     const pilot = pair.role === "pilote" ? owner : target, executor = pair.role === "pilote" ? target : owner;
-    const key3 = JSON.stringify([pilot.path, executor.path]);
-    const edge = edges.get(key3) || { pilot, executor, name: pair.role === "pilote" ? pair.name : owner.name, evidence: [] };
+    const key4 = JSON.stringify([pilot.path, executor.path]);
+    const edge = edges.get(key4) || { pilot, executor, name: pair.role === "pilote" ? pair.name : owner.name, evidence: [] };
     if (pair.role === "pilote") edge.name = pair.name;
     edge.evidence.push({ ownerPath: owner.path, role: pair.role, line: pair.line });
-    edges.set(key3, edge);
+    edges.set(key4, edge);
   }
   const groups = /* @__PURE__ */ new Map(), involved = /* @__PURE__ */ new Set();
   for (const edge of edges.values()) {
@@ -6547,7 +6567,7 @@ function displayName(value) {
 }
 function displayNames(value = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Noms personnalisés invalides.");
-  return Object.fromEntries(Object.entries(value).map(([key3, name]) => [agentDisplayKey(key3), displayName(name)]).filter(([, name]) => name));
+  return Object.fromEntries(Object.entries(value).map(([key4, name]) => [agentDisplayKey(key4), displayName(name)]).filter(([, name]) => name));
 }
 function applyAgentDisplayNames(snapshot, names = {}) {
   for (const agent of snapshot.agents) {
@@ -6557,10 +6577,10 @@ function applyAgentDisplayNames(snapshot, names = {}) {
   return snapshot;
 }
 async function saveAgentDisplayName(file, directory, value, defaults = []) {
-  const key3 = agentDisplayKey(directory), name = displayName(value), current2 = await loadConfig(file, defaults);
+  const key4 = agentDisplayKey(directory), name = displayName(value), current2 = await loadConfig(file, defaults);
   const names = { ...current2.agentDisplayNames };
-  if (name) names[key3] = name;
-  else delete names[key3];
+  if (name) names[key4] = name;
+  else delete names[key4];
   await writeConfiguration(file, { ...current2, agentDisplayNames: names });
   return names;
 }
@@ -6571,8 +6591,8 @@ function normalizeRoots(roots) {
   const unique = /* @__PURE__ */ new Map();
   for (const root of roots) {
     const resolved = path_default.resolve(root.trim());
-    const key3 = process.platform === "win32" ? resolved.toLowerCase() : resolved;
-    if (!unique.has(key3)) unique.set(key3, resolved);
+    const key4 = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+    if (!unique.has(key4)) unique.set(key4, resolved);
   }
   return [...unique.values()];
 }
@@ -6590,9 +6610,9 @@ async function loadConfig(file, defaults) {
 function agentTools(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out = {};
-  for (const [key3, tool] of Object.entries(value)) {
+  for (const [key4, tool] of Object.entries(value)) {
     try {
-      if (isSupportedCli(tool)) out[agentDisplayKey(key3)] = tool;
+      if (isSupportedCli(tool)) out[agentDisplayKey(key4)] = tool;
     } catch {
     }
   }
@@ -6604,20 +6624,20 @@ function applyAgentTools(snapshot, tools = {}) {
   return snapshot;
 }
 async function saveAgentTool(file, directory, tool, defaults = []) {
-  const key3 = agentDisplayKey(directory);
+  const key4 = agentDisplayKey(directory);
   if (tool !== "" && !isSupportedCli(tool)) throw Error("CLI non pris en charge.");
   const current2 = await loadConfig(file, defaults), tools = { ...current2.agentTools };
-  if (tool) tools[key3] = tool;
-  else delete tools[key3];
+  if (tool) tools[key4] = tool;
+  else delete tools[key4];
   await writeConfiguration(file, { ...current2, agentTools: tools });
   return tools;
 }
 function pilotRounds(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out = {};
-  for (const [key3, round] of Object.entries(value)) {
+  for (const [key4, round] of Object.entries(value)) {
     try {
-      out[agentDisplayKey(key3)] = normalizeRound(round);
+      out[agentDisplayKey(key4)] = normalizeRound(round);
     } catch {
     }
   }
@@ -6626,23 +6646,23 @@ function pilotRounds(value) {
 function teamMeetings(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out = {};
-  for (const [key3, meeting] of Object.entries(value)) {
+  for (const [key4, meeting] of Object.entries(value)) {
     try {
-      out[agentDisplayKey(key3)] = normalizeMeeting(meeting);
+      out[agentDisplayKey(key4)] = normalizeMeeting(meeting);
     } catch {
     }
   }
   return out;
 }
 async function saveTeamMeeting(file, directory, patch, defaults = []) {
-  const key3 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
-  const meetings = { ...current2.teamMeetings, [key3]: normalizeMeeting({ ...current2.teamMeetings[key3], ...patch }) };
+  const key4 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
+  const meetings = { ...current2.teamMeetings, [key4]: normalizeMeeting({ ...current2.teamMeetings[key4], ...patch }) };
   await writeConfiguration(file, { ...current2, teamMeetings: meetings });
   return meetings;
 }
 async function savePilotRound(file, directory, patch, defaults = []) {
-  const key3 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
-  const rounds = { ...current2.pilotRounds, [key3]: normalizeRound({ ...current2.pilotRounds[key3], ...patch }) };
+  const key4 = agentDisplayKey(directory), current2 = await loadConfig(file, defaults);
+  const rounds = { ...current2.pilotRounds, [key4]: normalizeRound({ ...current2.pilotRounds[key4], ...patch }) };
   await writeConfiguration(file, { ...current2, pilotRounds: rounds });
   return rounds;
 }
@@ -6759,7 +6779,7 @@ function terminalCommand(directory, executable, env = process.env, prompt = "", 
   const shell2 = path_default.join(env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   if (typeof prompt !== "string" || prompt.length > 8e3) throw Error("Demande de lancement invalide.");
   if (cliArgs.some((a) => typeof a !== "string" || /[\r\n\0]/.test(a))) throw Error("Arguments de lancement invalides.");
-  const safeEnv = Object.fromEntries(Object.entries(env).filter(([key3]) => key3.toLowerCase() !== "nodefaultcurrentdirectoryinexepath"));
+  const safeEnv = Object.fromEntries(Object.entries(env).filter(([key4]) => key4.toLowerCase() !== "nodefaultcurrentdirectoryinexepath"));
   const script2 = `
 $agentDirectory = $env:AIOS_AGENT_DIRECTORY
 $claudeExecutable = $env:AIOS_CLAUDE_EXECUTABLE
@@ -7397,10 +7417,10 @@ var PROFILE = { name: ["Nom de l’agent", 80], role: ["Première compétence", 
 function companionProfile(value) {
   if (!value || typeof value !== "object") return null;
   const out = {};
-  for (const [key3, [label, max]] of Object.entries(PROFILE)) {
-    const text2 = String(value[key3] ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu, "").trim();
-    if (text2.length > max) throw Error(`« ${label} » doit tenir en ${max} caractères.`);
-    out[key3] = max > 160 ? text2 : text2.replace(/\s+/g, " ");
+  for (const [key4, [label2, max]] of Object.entries(PROFILE)) {
+    const text2 = String(value[key4] ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu, "").trim();
+    if (text2.length > max) throw Error(`« ${label2} » doit tenir en ${max} caractères.`);
+    out[key4] = max > 160 ? text2 : text2.replace(/\s+/g, " ");
   }
   if (!out.name || !out.role) throw Error("Il faut au moins un nom et un rôle.");
   return out;
@@ -7411,7 +7431,7 @@ function creationPrompt(creation) {
   const start2 = `Cette instance vient d’être créée depuis le gabarit Compagnon ${version}. Lis les instructions de cet agent avant de travailler. template/ a été copié dans ai-memory/, et CLAUDE.md, AGENTS.md et GEMINI.md sont à la racine. equipe.md et paire.md n’ont pas été installés.`;
   const sheet = companionProfile(profile);
   if (!sheet) return `${start2} L’identité, la mission et les règles locales ne sont pas encore définies. Aide-moi à les définir, et inscris ${version} comme version courante de cette copie. Propose les changements, puis attends mon accord explicite avant toute écriture. Ne modifie pas les noyaux ni le mécanisme de démarrage. N’invente pas de faits absents de nos échanges.`;
-  const lines = Object.entries(PROFILE).filter(([key3]) => sheet[key3]).map(([key3, [label]]) => `- ${label} : ${sheet[key3].replace(/\n+/g, "\n  ")}`);
+  const lines = Object.entries(PROFILE).filter(([key4]) => sheet[key4]).map(([key4, [label2]]) => `- ${label2} : ${sheet[key4].replace(/\n+/g, "\n  ")}`);
   return `${start2}
 
 J’ai rempli cette fiche dans AIOS :
@@ -7476,10 +7496,10 @@ function departmentName(value) {
 function departmentNames(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const out = {};
-  for (const [key3, name] of Object.entries(value)) {
+  for (const [key4, name] of Object.entries(value)) {
     try {
       const clean3 = departmentName(name);
-      if (clean3) out[agentDisplayKey(key3)] = clean3;
+      if (clean3) out[agentDisplayKey(key4)] = clean3;
     } catch {
     }
   }
@@ -7507,11 +7527,11 @@ function applyDepartments(snapshot, names = {}) {
   return snapshot;
 }
 async function saveDepartmentName(file, root, value, defaults = []) {
-  const key3 = agentDisplayKey(root), name = departmentName(value), current2 = await loadConfig(file, defaults);
-  if (!current2.roots.some((r) => agentDisplayKey(r) === key3)) throw Error("Ce dossier n’est plus parcouru par AIOS. Actualisez.");
+  const key4 = agentDisplayKey(root), name = departmentName(value), current2 = await loadConfig(file, defaults);
+  if (!current2.roots.some((r) => agentDisplayKey(r) === key4)) throw Error("Ce dossier n’est plus parcouru par AIOS. Actualisez.");
   const names = departmentNames(current2.departmentNames);
-  if (name) names[key3] = name;
-  else delete names[key3];
+  if (name) names[key4] = name;
+  else delete names[key4];
   await writeConfiguration(file, { ...current2, departmentNames: names });
   return names;
 }
@@ -7687,8 +7707,8 @@ function claudeTasksFromDocument(doc, now = Date.now()) {
     return [{ id, rule: typeof item.cronExpression === "string" && item.cronExpression.length < 80 ? item.cronExpression : "", host: "Claude", name: cleanName(item.displayName, id), schedule, state, detail, lastRunAt, targets }];
   });
 }
-function tomlValue(text2, key3) {
-  const match = text2.match(new RegExp(`^${key3} = "((?:\\\\.|[^"\\\\])*)"`, "m"));
+function tomlValue(text2, key4) {
+  const match = text2.match(new RegExp(`^${key4} = "((?:\\\\.|[^"\\\\])*)"`, "m"));
   if (!match) return "";
   try {
     return JSON.parse(`"${match[1]}"`);
@@ -7716,15 +7736,15 @@ function assignSchedules(agents, tasks) {
   const byPath = /* @__PURE__ */ new Map();
   const byFolder = /* @__PURE__ */ new Map();
   for (const agent of agents) {
-    const key3 = schedulePathKey(agent.path);
-    if (!key3) continue;
-    byPath.set(key3, agent);
-    const folder3 = path_default.basename(key3).toLowerCase();
+    const key4 = schedulePathKey(agent.path);
+    if (!key4) continue;
+    byPath.set(key4, agent);
+    const folder3 = path_default.basename(key4).toLowerCase();
     const list2 = byFolder.get(folder3) || [];
     list2.push(agent);
     byFolder.set(folder3, list2);
   }
-  const assigned = new Map([...byPath.keys()].map((key3) => [key3, []]));
+  const assigned = new Map([...byPath.keys()].map((key4) => [key4, []]));
   for (const task of tasks) {
     const targets = [...new Set((task.targets || []).map(normalizeSchedulePath).filter(Boolean))];
     const matched = /* @__PURE__ */ new Set();
@@ -7961,21 +7981,21 @@ function trackCare(previous, findings, now = Date.now()) {
   const next = {}, before = previous && typeof previous === "object" ? previous : {}, at = new Date(now).toISOString();
   const recent = (entry) => entry.askedAt && now - Date.parse(entry.askedAt) < CARE_QUIET_MS;
   const keys = new Set(findings.filter(isCareable).map(careKey));
-  for (const key3 of keys) {
-    const entry = before[key3];
-    if (!entry || entry.goneAt && !recent(entry)) next[key3] = { seenAt: at };
+  for (const key4 of keys) {
+    const entry = before[key4];
+    if (!entry || entry.goneAt && !recent(entry)) next[key4] = { seenAt: at };
     else {
       const { goneAt, ...kept } = entry;
-      next[key3] = kept;
+      next[key4] = kept;
     }
   }
-  for (const [key3, entry] of Object.entries(before)) if (!keys.has(key3) && recent(entry)) {
+  for (const [key4, entry] of Object.entries(before)) if (!keys.has(key4) && recent(entry)) {
     const { falseAlarm, ...kept } = entry;
-    next[key3] = { ...kept, goneAt: entry.goneAt || at };
+    next[key4] = { ...kept, goneAt: entry.goneAt || at };
   }
   return next;
 }
-var careDue = (tracked, now = Date.now()) => Object.entries(tracked || {}).filter(([, e]) => !e.goneAt && !e.askedAt && now - Date.parse(e.seenAt) >= CARE_WAIT_MS && !(e.retryAt && now < Date.parse(e.retryAt))).map(([key3]) => key3);
+var careDue = (tracked, now = Date.now()) => Object.entries(tracked || {}).filter(([, e]) => !e.goneAt && !e.askedAt && now - Date.parse(e.seenAt) >= CARE_WAIT_MS && !(e.retryAt && now < Date.parse(e.retryAt))).map(([key4]) => key4);
 function carePilot(agent, data, active = (round) => round?.care !== false) {
   const receipt = agent.pilotMaintenance?.asMember;
   if (receipt?.status !== "granted" || receipt.recorded !== true) return null;
@@ -8064,8 +8084,8 @@ function trackRecos(previous, agent, now = Date.now()) {
   const before = previous && typeof previous === "object" ? previous : {}, next = {}, settled = [], at = new Date(now).toISOString();
   const present2 = new Set((agent.items || []).map(recoKey)), renamed = /* @__PURE__ */ new Set();
   for (const item of (agent.items || []).filter(isPilotReco)) {
-    const key3 = recoKey(item);
-    let entry = before[key3];
+    const key4 = recoKey(item);
+    let entry = before[key4];
     if (!entry && item.file === "report.md") {
       const old = Object.keys(before).find((k) => k.startsWith("report.md|") && before[k].askedAt && !present2.has(k) && !renamed.has(k) && sameQuestion(before[k].title, plain5(item.title).slice(0, 300)));
       if (old) {
@@ -8074,21 +8094,21 @@ function trackRecos(previous, agent, now = Date.now()) {
       }
     }
     if (!entry) {
-      next[key3] = { title: plain5(item.title).slice(0, 300), seenAt: at };
+      next[key4] = { title: plain5(item.title).slice(0, 300), seenAt: at };
       continue;
     }
     const { goneAt, ...kept } = entry;
     if (kept.askedAt && kept.rev !== RECOS_REV) delete kept.askedAt;
-    next[key3] = kept;
+    next[key4] = kept;
   }
-  for (const [key3, entry] of Object.entries(before)) {
-    if (next[key3] || renamed.has(key3) || !entry.askedAt) continue;
-    if (present2.has(key3) || typeof agent.texts?.[key3.split("|")[0]] !== "string") {
-      next[key3] = entry;
+  for (const [key4, entry] of Object.entries(before)) {
+    if (next[key4] || renamed.has(key4) || !entry.askedAt) continue;
+    if (present2.has(key4) || typeof agent.texts?.[key4.split("|")[0]] !== "string") {
+      next[key4] = entry;
       continue;
     }
     if (!entry.goneAt) settled.push(entry.title);
-    if (now - Date.parse(entry.goneAt || at) < RECOS_KEEP_MS) next[key3] = { ...entry, goneAt: entry.goneAt || at };
+    if (now - Date.parse(entry.goneAt || at) < RECOS_KEEP_MS) next[key4] = { ...entry, goneAt: entry.goneAt || at };
   }
   return { tracked: next, settled };
 }
@@ -8096,7 +8116,7 @@ function recosDue(care, now = Date.now()) {
   const entries2 = Object.entries(care?.autoRecos || {});
   if (care?.recosRetryAt && now < Date.parse(care.recosRetryAt)) return [];
   if (entries2.some(([, e]) => e.askedAt && now - Date.parse(e.askedAt) < RECOS_EVERY_MS)) return [];
-  return entries2.filter(([, e]) => !e.askedAt && now - Date.parse(e.seenAt) >= RECOS_WAIT_MS).map(([key3]) => key3);
+  return entries2.filter(([, e]) => !e.askedAt && now - Date.parse(e.seenAt) >= RECOS_WAIT_MS).map(([key4]) => key4);
 }
 function attachPilotRecos(data, now = Date.now()) {
   for (const agent of data.agents) {
@@ -8266,8 +8286,8 @@ function createDoctorCare(file, fetcher = globalThis.fetch) {
     // Avant une réparation sans opérateur : une copie des fichiers, à l'octet près, dans le dossier d'AIOS, et les
     // modules absents téléchargés à la version du compagnon. Une copie impossible arrête tout.
     async secureRepair(directory, findings, version) {
-      const stamp5 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace(/:/g, "");
-      const backup = path_default.join(path_default.dirname(file), "soins-archives", `${stamp5}-${path_default.basename(directory).replace(/[^\p{L}\p{N}_-]/gu, "_")}-${randomUUID().slice(0, 8)}`), referenceDir = path_default.join(backup, "reference"), references = {};
+      const stamp6 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace(/:/g, "");
+      const backup = path_default.join(path_default.dirname(file), "soins-archives", `${stamp6}-${path_default.basename(directory).replace(/[^\p{L}\p{N}_-]/gu, "_")}-${randomUUID().slice(0, 8)}`), referenceDir = path_default.join(backup, "reference"), references = {};
       for (const name of new Set(findings.filter((f) => f.rule !== "FILE_MISSING").map((f) => f.file))) {
         const source = path_default.join(directory, "ai-memory", ...name.split("/")), target = path_default.join(backup, "avant", ...name.split("/")), info = await lstat(source);
         if (!info.isFile() || info.isSymbolicLink()) throw Error(`${name} n’est pas un fichier ordinaire : réparation refusée.`);
@@ -8293,8 +8313,8 @@ function createDoctorCare(file, fetcher = globalThis.fetch) {
     // Le soin demandé au nom du pilote : noté avant l'ouverture, pour ne jamais partir deux fois.
     careRequested: (directory, pilot, proposal) => transact((data) => {
       const care = entry(data, directory), tracked = care.autoCare || {};
-      if (!proposal.keys.length || proposal.keys.some((key3) => !tracked[key3] || tracked[key3].askedAt)) throw Error("Ce soin a déjà été demandé.");
-      for (const key3 of proposal.keys) tracked[key3].askedAt = (/* @__PURE__ */ new Date()).toISOString();
+      if (!proposal.keys.length || proposal.keys.some((key4) => !tracked[key4] || tracked[key4].askedAt)) throw Error("Ce soin a déjà été demandé.");
+      for (const key4 of proposal.keys) tracked[key4].askedAt = (/* @__PURE__ */ new Date()).toISOString();
       append(care, "pilot-care", proposal.repairs?.length ? `Réparation simple demandée au nom de ${pilot}, copie des fichiers gardée` : `Correctif demandé au nom de ${pilot}, rien n’est écrit sans votre accord`, { pilot, ...proposal.backup ? { backup: proposal.backup } : {}, asked: proposal.findings, message: proposal.message, revision: proposal.revision });
     }),
     // Le soin demandé par l'opérateur (« Soigner maintenant ») : noté une fois le terminal ouvert, autant de fois qu'il
@@ -8302,19 +8322,19 @@ function createDoctorCare(file, fetcher = globalThis.fetch) {
     careByOperator: (directory, proposal) => transact((data) => {
       const care = entry(data, directory), at = (/* @__PURE__ */ new Date()).toISOString();
       care.autoCare ||= {};
-      for (const key3 of proposal.keys) care.autoCare[key3] = { seenAt: at, ...care.autoCare[key3], askedAt: at };
+      for (const key4 of proposal.keys) care.autoCare[key4] = { seenAt: at, ...care.autoCare[key4], askedAt: at };
       append(care, "operator-care", proposal.repairs?.length ? "Soin demandé par l’opérateur, copie des fichiers gardée" : "Soin demandé par l’opérateur, rien n’est écrit sans votre accord", { ...proposal.backup ? { backup: proposal.backup } : {}, asked: proposal.findings, message: proposal.message, revision: proposal.revision });
     }),
     // L'agent a vérifié et conclu à une fausse alerte : ces constats, tels quels, ne le retiennent plus à l'infirmerie.
     careFalseAlarm: (directory, prints) => transact((data) => {
       const care = entry(data, directory);
-      for (const [key3, print] of Object.entries(prints)) if (care.autoCare?.[key3]) care.autoCare[key3].falseAlarm = print;
+      for (const [key4, print] of Object.entries(prints)) if (care.autoCare?.[key4]) care.autoCare[key4].falseAlarm = print;
       append(care, "care-false-alarm", "Fausse alerte : l’agent a vérifié, rien n’a été changé");
     }),
     careFailed: (directory, keys) => transact((data) => {
       const care = entry(data, directory);
-      for (const key3 of keys) {
-        const tracked = care.autoCare?.[key3];
+      for (const key4 of keys) {
+        const tracked = care.autoCare?.[key4];
         if (!tracked) continue;
         tracked.failures = (tracked.failures || 0) + 1;
         if (tracked.failures < CARE_TRIES) {
@@ -8327,13 +8347,13 @@ function createDoctorCare(file, fetcher = globalThis.fetch) {
     // Les recommandations d'entretien demandées au nom du pilote (pilot-recos.mjs) : notées avant l'ouverture, une seule fois.
     recosRequested: (directory, pilot, proposal, backup) => transact((data) => {
       const care = entry(data, directory), tracked = care.autoRecos || {};
-      if (!proposal.keys.length || proposal.keys.some((key3) => !tracked[key3] || tracked[key3].askedAt)) throw Error("Ces recommandations ont déjà été demandées.");
-      for (const key3 of proposal.keys) Object.assign(tracked[key3], { askedAt: (/* @__PURE__ */ new Date()).toISOString(), rev: RECOS_REV });
+      if (!proposal.keys.length || proposal.keys.some((key4) => !tracked[key4] || tracked[key4].askedAt)) throw Error("Ces recommandations ont déjà été demandées.");
+      for (const key4 of proposal.keys) Object.assign(tracked[key4], { askedAt: (/* @__PURE__ */ new Date()).toISOString(), rev: RECOS_REV });
       append(care, "pilot-recos", `Recommandations d’entretien acceptées au nom de ${pilot}, copie des fichiers gardée`, { pilot, backup, asked: proposal.items, message: proposal.message, revision: proposal.revision });
     }),
     recosFailed: (directory, keys) => transact((data) => {
       const care = entry(data, directory);
-      for (const key3 of keys) if (care.autoRecos?.[key3]) delete care.autoRecos[key3].askedAt;
+      for (const key4 of keys) if (care.autoRecos?.[key4]) delete care.autoRecos[key4].askedAt;
       care.recosRetryAt = new Date(Date.now() + RECOS_RETRY_MS).toISOString();
       append(care, "pilot-recos-failed", "Le terminal ne s’est pas ouvert, aucune recommandation n’a été transmise");
     }),
@@ -8424,18 +8444,18 @@ Un accord déjà pris en compte dans les journaux ne se journalise pas une secon
 }
 function createDecisionDelivery({ terminals, getProvider, preview = previewDecision }) {
   const pending = /* @__PURE__ */ new Set(), launched = /* @__PURE__ */ new Map();
-  async function prepare(agent, key3, revision) {
-    const decision = await preview(agent.path, key3, revision);
+  async function prepare(agent, key4, revision) {
+    const decision = await preview(agent.path, key4, revision);
     if (!decision.existing) throw Error("Enregistrez votre accord avant de le transmettre.");
-    return { receipt: decision.existing, question: decision.title, message: decisionMessage(decision.existing), directory: agent.path, decisionKey: key3, revision };
+    return { receipt: decision.existing, question: decision.title, message: decisionMessage(decision.existing), directory: agent.path, decisionKey: key4, revision };
   }
   return {
     prepare,
-    async transmit(agent, key3, revision) {
+    async transmit(agent, key4, revision) {
       if (pending.has(agent.path)) throw Error("Une transmission est déjà en cours pour cet agent.");
       pending.add(agent.path);
       try {
-        const delivery = await prepare(agent, key3, revision);
+        const delivery = await prepare(agent, key4, revision);
         const launchKey = `${agent.path}\0${delivery.receipt.id}`;
         const previous = launched.get(launchKey);
         if (previous) {
@@ -8479,10 +8499,10 @@ function explicitOptions(value = "") {
   if (options.some((o) => !o || /<[^>]*>/.test(o.label)) || new Set(options.map((o) => o.code)).size !== options.length) return [];
   return options;
 }
-async function prepareDecisionReply(agent, key3, revision, { journal } = {}) {
-  const item = await currentDecision(agent.path, key3, revision);
+async function prepareDecisionReply(agent, key4, revision, { journal } = {}) {
+  const item = await currentDecision(agent.path, key4, revision);
   if (!item.decisionIdentified) throw Error("Décision mal identifiée : consulter la source avant de répondre.");
-  if ((await recordedReceipts(agent.path, await readReceipts(agent.path), journal)).some((r) => r.decisionKey === key3)) throw Error("Un accord est déjà enregistré. Utilisez sa transmission ; une autre option nécessite une correction explicite auprès de l’agent.");
+  if ((await recordedReceipts(agent.path, await readReceipts(agent.path), journal)).some((r) => r.decisionKey === key4)) throw Error("Un accord est déjà enregistré. Utilisez sa transmission ; une autre option nécessite une correction explicite auprès de l’agent.");
   const text2 = await readMemoryFile(agent.path, item.file);
   if (fingerprint(text2) !== revision) throw Error("La source a changé. Actualisez.");
   const row = tables(text2).find((r) => r.line === item.line);
@@ -8490,7 +8510,7 @@ async function prepareDecisionReply(agent, key3, revision, { journal } = {}) {
   const options = explicitOptions(row?.values.Options || "").map((o) => ({ ...o, reply: `${prefix}, je choisis l’option ${o.code} : ${o.label}` }));
   const recommendationReply = item.recommendation && !item.acceptanceReason ? `${prefix}, j’accepte la recommandation suivante : ${item.recommendation}` : "";
   const message = recommendationReply || `${prefix}, voici ma réponse : `;
-  return { directory: agent.path, decisionKey: key3, revision, question: item.title, source: `${item.file} · point ${item.sourceId}`, recommendationReply, options, message };
+  return { directory: agent.path, decisionKey: key4, revision, question: item.title, source: `${item.file} · point ${item.sourceId}`, recommendationReply, options, message };
 }
 function validateReplyText(text2) {
   if (typeof text2 !== "string" || !text2.trim() || text2.length > 8e3 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text2)) throw Error("Réponse vide, trop longue (8 000 caractères maximum) ou contenant des caractères de contrôle.");
@@ -8634,7 +8654,7 @@ function createTransmissions({
   getRoots = () => [],
   doctor = null,
   journal = null,
-  prepare: { decision = (agent, key3, revision) => previewDecision(agent, key3, revision, { journal }), reply = (agent, key3, revision) => prepareDecisionReply(agent, key3, revision, { journal }), health = prepareHealthRepair, care = preparePilotCare, recos = preparePilotRecos, mistake = prepareMistakeProposal } = {}
+  prepare: { decision = (agent, key4, revision) => previewDecision(agent, key4, revision, { journal }), reply = (agent, key4, revision) => prepareDecisionReply(agent, key4, revision, { journal }), health = prepareHealthRepair, care = preparePilotCare, recos = preparePilotRecos, mistake = prepareMistakeProposal } = {}
 }) {
   const engineFor = (agent, kind) => {
     const id = chooseEngine(agent, kind), engine = engines[id];
@@ -8926,6 +8946,160 @@ function teamMembersOf(pilot, coordination, agentByPath) {
   return (group?.members || []).filter((m) => m.status === "resolved" && m.targetPath).map((m) => ({ name: m.name, agent: agentByPath(m.targetPath) })).filter((m) => m.agent);
 }
 
+// ../mission-actions.mjs
+init_globals();
+init_path();
+init_missions_exchange();
+var STALE_DAYS = 7;
+var key2 = (p2) => path_default.resolve(p2).toLowerCase();
+var STALE_VIEW = "Cette mission ou cette paire a changé. Actualisez la vue.";
+function missionAge(stamp6, now = Date.now()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})$/.exec(stamp6 || "");
+  return m ? Math.max(0, Math.floor((now - new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime()) / 864e5)) : 0;
+}
+var stamp5 = (ms) => {
+  const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+};
+var label = (exchange) => exchange.id ? `la mission ${exchange.id}` : `le dépôt sans numéro « ${exchange.file} »`;
+var head = (now, name, other, exchange) => `[mission · AIOS · ${stamp5(now)}] ${name}, c'est moi, ton opérateur, par AIOS dans ton terminal. Il s'agit de ${label(exchange)} avec ${other} (noyau/en-paire.md). Dernier dépôt : ${exchange.file}.`;
+function answerText(value, empty = "Écrivez votre réponse avant de l’envoyer.") {
+  const text2 = typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim() : "";
+  if (!text2) throw Error(empty);
+  if (text2.length > 2e3 || /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/u.test(text2)) throw Error("Le texte doit tenir en 2 000 caractères, sans caractère spécial de contrôle.");
+  return text2;
+}
+function missionTarget(action, exchange) {
+  if (action === "push") return exchange.waitingFor === "executor" ? "executor" : "pilot";
+  return exchange.id ? exchange.openedBy : exchange.authorSide;
+}
+function missionPrompt(action, name, other, exchange, { text: text2 = "", now = Date.now() } = {}) {
+  const intro = head(now, name, other, exchange);
+  if (action === "push") return `${intro} La main est à toi et je te relance. Relis les fichiers de cette mission, puis fais ce qui t'attend maintenant, selon ce module, et dépose ton fichier. Si elle est déjà close, range-la. Si quelque chose te bloque ou demande ma décision, dis-le-moi ici. Ne traite que cette mission. Termine en me disant en quelques lignes où elle en est.`;
+  if (action === "stop" && !exchange.id) return `${intro} Ma décision : « J'arrête ce dépôt, il n'appelle plus de suite. » Déplace ce seul fichier dans _clos/, dans le même sous-dossier d'échange, sans changer son nom ni son contenu. N'efface rien. Confirme-moi en une ligne.`;
+  if (action === "stop") return `${intro} Ma décision, à citer mot pour mot : « J'arrête la mission ${exchange.id}. » Dépose le complement qui en cite l'abandon, avec la date d'aujourd'hui, l'en-tête et le marqueur de fin habituels. Son titre est exactement « # Mission ${exchange.id} abandonnée », rien d'autre sur cette ligne : c'est ce qu'AIOS lit pour la retirer. Puis range selon ce module, dans l'ordre prévu. N'efface aucun fichier et n'entreprends rien d'autre. Confirme-moi en une ligne.`;
+  if (action === "answer") return `${intro} Tu as demandé ma décision. La voici, à citer mot pour mot :
+« ${text2} »
+Dépose le complement qui la cite avec la date d'aujourd'hui, sans la reformuler, et la mission reprend. Si j'arrête la mission, le titre du complement est exactement « # Mission ${exchange.id} abandonnée ». Si ma réponse ne suffit pas pour trancher, dis-le-moi ici et n'écris rien. Inscris-la aussi dans « Décisions de l'opérateur » du journal de la session.`;
+  throw Error("Action non reconnue.");
+}
+function sortPrompt(pilot, waiting, now = Date.now()) {
+  const lines = waiting.map(({ name, exchange }) => `- ${name} · ${exchange.id ? `mission ${exchange.id}` : "sans numéro"} · ${exchange.file} · ${missionAge(exchange.stamp, now)} jours`);
+  return `[tri des missions · AIOS · ${stamp5(now)}] ${pilot.name}, c'est moi, ton opérateur, par AIOS dans ton terminal. Ces missions n'ont pas bougé depuis plus d'une semaine (noyau/en-paire.md) :
+${lines.join("\n")}
+Pour chacune, relis ses fichiers. Si la main est à toi, traite-la maintenant : ta revue, ou ta réponse. Si la main est à l'autre, dis-moi si elle a encore un sens. Ne relance personne toi-même. Puis présente-moi en une seule liste courte celles que tu proposes d'arrêter, avec la raison en quelques mots, et attends mon accord : l'abandon est ma décision. Pour chaque mission que j'arrête, dépose le complement qui cite mes mots, au titre exact « # Mission <numéro> abandonnée ». N'efface aucun fichier.`;
+}
+function attachMissionLeads(data) {
+  const byKey = new Map(data.agents.map((a) => [key2(a.path), a])), led = /* @__PURE__ */ new Map();
+  for (const graph of [data.coordination, data.missions]) for (const g of graph?.groups || []) {
+    const lead = byKey.get(key2(g.coordinatorPath));
+    if (!lead) continue;
+    const team = led.get(lead) || /* @__PURE__ */ new Set();
+    led.set(lead, team);
+    for (const m of g.members) {
+      const agent = m.targetPath && byKey.get(key2(m.targetPath));
+      if (agent && agent !== lead) team.add(agent);
+    }
+  }
+  const leads = /* @__PURE__ */ new Map();
+  for (const [lead, team] of led) {
+    const home = lead.department || "", size = [...team].filter((a) => (a.department || "") === home).length, best = leads.get(home);
+    if (size && (!best || size > best.size)) leads.set(home, { lead, size });
+  }
+  for (const agent of data.agents) {
+    const lead = leads.get(agent.department || "")?.lead;
+    agent.missionLead = lead && lead !== agent ? lead.path : null;
+    agent.leadsMissions = lead === agent;
+  }
+  return data;
+}
+function missionPair(graph, lead, agent) {
+  const find = (a, b) => (graph?.groups || []).find((g) => key2(g.coordinatorPath) === key2(a.path))?.members.find((m) => m.targetPath && key2(m.targetPath) === key2(b.path));
+  const member = find(lead, agent), says = (who) => !!member?.evidence?.some((e) => key2(e.ownerPath) === key2(who.path));
+  return { member, reversed: !!find(agent, lead), pilotSide: says(lead), executorSide: says(agent) };
+}
+var PAIR_HEAD = "| Collègue | Son projet | Ce qu'il m'adresse | Mon rôle | Chantier | Relais | Depuis le |\n|---|---|---|---|---|---|---|";
+function pairLine(other, otherName, myName, role, now) {
+  const d = new Date(now), p2 = (n) => String(n).padStart(2, "0"), address = handoffPath(other.path, myName);
+  return `ajoute cette ligne sous « ## Mes paires » de ton paire.md. C'est ta zone manuelle et c'est moi, ton opérateur, qui te la dicte :
+${PAIR_HEAD}
+| ${otherName} | ${otherName}, ${other.path} | ${address} | ${role} | aucun | aucun | ${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} |
+Si paire.md n'existe pas, crée-le dans ta mémoire avec le titre, cette section et ce tableau, et son marqueur de fin. Crée aussi, s'il manque, ton sous-dossier ../handoff/${otherName}/. Ne touche à aucune autre ligne, et inscris ma demande dans « Décisions de l'opérateur » du journal de la session.`;
+}
+function pairNames(lead, agent, coordination) {
+  const member = (coordination?.groups || []).find((g) => key2(g.coordinatorPath) === key2(lead.path))?.members.find((m) => m.targetPath && key2(m.targetPath) === key2(agent.path));
+  return { lead: path_default.basename(lead.path), agent: member?.name || path_default.basename(agent.path) };
+}
+function openPrompt(lead, agent, text2, pairing = "", now = Date.now()) {
+  return `[nouvelle mission · AIOS · ${stamp5(now)}] ${lead.name}, c'est moi, ton opérateur, par AIOS dans ton terminal. Je veux confier ceci à ${agent.name}, et c'est toi qui suis la mission jusqu'à sa clôture :
+« ${text2} »${pairing ? `
+D'abord, vous n'êtes pas encore en paire de ton côté : ${pairing}` : ""}
+Si une information te manque, ou si une mission ouverte couvre déjà ce sujet, pose-moi la question ici avant de déposer.
+Si la demande est simple, ouvre la mission maintenant, selon noyau/en-paire.md, « La mission » : une demande au numéro suivant, avec le but, le contexte, le périmètre, ce qui ne se fait pas, les critères d'acceptation et la preuve exigée. Cite ma demande mot pour mot. Ne fais pas le travail à sa place.
+Si elle est grande (plusieurs résultats à livrer l'un après l'autre, ou plusieurs agents), ne dépose rien encore. Montre-moi ici un plan court : deux à huit étapes, et pour chacune l'agent et le résultat attendu. N'y mets que des agents avec qui tu es en paire, et dis-moi s'il en manque un. J'approuve ce plan une seule fois. Ensuite, chaque étape est une mission à part, pour un seul exécutant : ouvre la première tout de suite, puis la suivante dès que tu as accepté celle dont elle dépend, en lui donnant le résultat obtenu. Garde le plan approuvé dans operational-state.md, pour qu'une étape acceptée appelle toujours la suivante. Dans la demande de chaque étape, sous l'en-tête, écris ces lignes telles quelles, AIOS les lit pour me montrer l'avancement :
+Plan : <titre court>
+Étape : <numéro> sur <total>
+## Le plan
+1. <agent> : <résultat attendu>
+2. <agent> : <résultat attendu>
+Reviens vers moi seulement si une étape change le plan ou demande ma décision.
+Termine en me donnant le numéro et le sujet de la mission ouverte, et ce que tu attends de ${agent.name}.`;
+}
+function pairPrompt(agent, lead, line, now = Date.now()) {
+  return `[paire · AIOS · ${stamp5(now)}] ${agent.name}, c'est moi, ton opérateur, par AIOS dans ton terminal. ${lead.name} va suivre tes missions : ${line} Ensuite, relève ce qu'il t'adresse (noyau/en-paire.md, « La relève »). Si sa demande est déjà là, traite-la maintenant. Sinon, dis-le-moi en une ligne : elle arrivera au passage suivant.`;
+}
+function pairOf(graph, agentAt, pilotPath, executorPath) {
+  if (typeof pilotPath !== "string" || typeof executorPath !== "string") throw Error(STALE_VIEW);
+  const group = (graph?.groups || []).find((g) => key2(g.coordinatorPath) === key2(pilotPath));
+  const member = group?.members.find((m) => m.targetPath && key2(m.targetPath) === key2(executorPath));
+  const pilot = agentAt(pilotPath), executor = agentAt(executorPath);
+  if (!member || !pilot || !executor || key2(pilotPath) === key2(executorPath)) throw Error(STALE_VIEW);
+  return { member, pilot, executor };
+}
+async function prepareMission({ missions: graph, coordination }, agentAt, request, now = Date.now()) {
+  const { action, pilot: pilotPath, executor: executorPath, file, text: text2 } = request && typeof request === "object" ? request : {};
+  if (action === "sort") {
+    const pilot2 = typeof pilotPath === "string" && agentAt(pilotPath), group = pilot2 && (graph?.groups || []).find((g) => key2(g.coordinatorPath) === key2(pilotPath));
+    if (!group) throw Error(STALE_VIEW);
+    const waiting = [];
+    for (const member2 of group.members) {
+      const executor2 = member2.targetPath && agentAt(member2.targetPath);
+      if (!executor2 || key2(executor2.path) === key2(pilot2.path)) continue;
+      for (const exchange2 of await readPairExchanges(pilot2, executor2, member2.name)) if (missionAge(exchange2.stamp, now) >= STALE_DAYS) waiting.push({ name: executor2.name, exchange: exchange2 });
+    }
+    if (!waiting.length) throw Error("Aucune mission n’attend plus depuis une semaine. Actualisez la vue.");
+    return { agent: pilot2, prompt: sortPrompt(pilot2, waiting, now) };
+  }
+  if (action === "open" || action === "pair") {
+    const agent2 = typeof executorPath === "string" && agentAt(executorPath), lead = agent2?.missionLead && agentAt(agent2.missionLead);
+    if (!agent2) throw Error(STALE_VIEW);
+    if (!lead) throw Error("Aucun responsable ne suit ce compagnon. Déclarez d’abord son équipe dans equipe.md.");
+    if (typeof pilotPath !== "string" || key2(pilotPath) !== key2(lead.path)) throw Error(STALE_VIEW);
+    const pair = missionPair(graph, lead, agent2), names = pairNames(lead, agent2, coordination);
+    if (pair.reversed) throw Error("Dans paire.md, ce compagnon pilote son responsable. Corrigez la paire avant d’ouvrir une mission.");
+    if (action === "pair") {
+      if (pair.executorSide) throw Error(STALE_VIEW);
+      return { agent: agent2, prompt: pairPrompt(agent2, lead, pairLine(lead, names.lead, pair.member?.name || names.agent, "exécutant", now), now) };
+    }
+    return { agent: lead, prompt: openPrompt(lead, agent2, answerText(text2, "Écrivez votre demande avant de l’envoyer."), pair.pilotSide ? "" : pairLine(agent2, names.agent, names.lead, "pilote", now), now) };
+  }
+  if (!["push", "stop", "answer"].includes(action)) throw Error("Action non reconnue.");
+  const { member, pilot, executor } = pairOf(graph, agentAt, pilotPath, executorPath);
+  const exchange = (await readPairExchanges(pilot, executor, member.name)).find((e) => e.file === file);
+  if (!exchange || action === "answer" !== (exchange.waitingFor === "operator") && action !== "stop") throw Error(STALE_VIEW);
+  const side = missionTarget(action, exchange), agent = side === "pilot" ? pilot : executor, other = side === "pilot" ? executor : pilot;
+  return { agent, prompt: missionPrompt(action, agent.name, other.name, exchange, { text: action === "answer" ? answerText(text2) : "", now }) };
+}
+async function readMission(graph, agentAt, request) {
+  const { member, pilot, executor } = pairOf(graph, agentAt, request?.pilot, request?.executor);
+  return readExchangeFile(pilot, executor, member.name, request.side === "executor" ? "executor" : "pilot", request.file);
+}
+function pasteMission(terminals, session, prompt) {
+  if (session.unattended || session.care) throw Error("Ce compagnon mène un travail seul dans son terminal. Attendez qu’il ait fini.");
+  terminals.write(session.id, `\x1B[200~${String(prompt).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "")}\x1B[201~`);
+  return { ok: true, session, pasted: true };
+}
+
 // ../instructions.mjs
 init_globals();
 init_directory_entries();
@@ -9006,7 +9180,7 @@ init_crypto();
 init_path();
 init_lib();
 var TTL = 3 * 60 * 1e3;
-var key2 = (value) => path_default.resolve(value).replace(/[\\/]+$/, "").toLowerCase();
+var key3 = (value) => path_default.resolve(value).replace(/[\\/]+$/, "").toLowerCase();
 var inside2 = (root, target) => {
   const r = path_default.relative(path_default.resolve(root), path_default.resolve(target));
   return !!r && !r.startsWith("..") && !path_default.isAbsolute(r);
@@ -9025,7 +9199,7 @@ async function findNested(dir, depth) {
 }
 async function checkDeletable(agent, roots) {
   if (!agent?.path || !path_default.isAbsolute(agent.path)) throw Error("Compagnon hors du périmètre parcouru. Actualisez.");
-  if (roots.some((root) => key2(root) === key2(agent.path))) throw Error("Ce dossier est un dossier parcouru par AIOS : il ne peut pas être supprimé d’ici.");
+  if (roots.some((root) => key3(root) === key3(agent.path))) throw Error("Ce dossier est un dossier parcouru par AIOS : il ne peut pas être supprimé d’ici.");
   if (!roots.some((root) => inside2(root, agent.path))) throw Error("Ce compagnon n’est pas dans un dossier parcouru par AIOS.");
   const info = await lstat(agent.path);
   if (!info.isDirectory() || info.isSymbolicLink()) throw Error("Le dossier du compagnon est un lien ou n’est pas un dossier : suppression refusée.");
@@ -9037,7 +9211,7 @@ async function checkDeletable(agent, roots) {
 function teamReferences(agent, agents) {
   const folder3 = path_default.basename(agent.path).toLowerCase(), refs = [];
   for (const other of agents) {
-    if (key2(other.path) === key2(agent.path)) continue;
+    if (key3(other.path) === key3(agent.path)) continue;
     for (const file of ["equipe.md", "paire.md"]) {
       const text2 = other.texts?.[file] || "";
       if (text2.toLowerCase().includes(folder3)) refs.push({ name: other.name, path: other.path, file });
@@ -9051,7 +9225,7 @@ function createAgentDeletion({ trash, findRunning, now = () => Date.now() }) {
     async prepare(agent, roots, agents) {
       await checkDeletable(agent, roots);
       if (findRunning(agent.path)) throw Error("Un terminal est ouvert pour ce compagnon. Arrêtez-le avant de le supprimer.");
-      for (const [token2, entry] of pending) if (entry.expires < now() || key2(entry.path) === key2(agent.path)) pending.delete(token2);
+      for (const [token2, entry] of pending) if (entry.expires < now() || key3(entry.path) === key3(agent.path)) pending.delete(token2);
       const token = randomUUID(), code = String(randomInt(0, 1e4)).padStart(4, "0");
       pending.set(token, { path: agent.path, code, expires: now() + TTL });
       return { token, code, folder: path_default.basename(agent.path), path: agent.path, references: teamReferences(agent, agents) };
@@ -9060,7 +9234,7 @@ function createAgentDeletion({ trash, findRunning, now = () => Date.now() }) {
       const entry = pending.get(token);
       pending.delete(token);
       if (!entry || entry.expires < now()) throw Error("Le code a expiré. Recommencez la suppression.");
-      if (key2(entry.path) !== key2(agent.path)) throw Error("Ce code ne correspond pas à ce compagnon. Recommencez la suppression.");
+      if (key3(entry.path) !== key3(agent.path)) throw Error("Ce code ne correspond pas à ce compagnon. Recommencez la suppression.");
       if (String(typedFolder || "").trim() !== path_default.basename(agent.path)) throw Error("Le nom du dossier recopié ne correspond pas. Rien n’a été supprimé.");
       if (String(typedCode || "").trim() !== entry.code) throw Error("Le code recopié ne correspond pas. Rien n’a été supprimé.");
       await checkDeletable(agent, roots);
@@ -9378,7 +9552,7 @@ async function createBackend({ copyText }) {
     }
   }), win ? null : posixCommand, agentModels);
   let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds: pilotRounds2, teamMeetings: teamMeetings2, agentTools: agentTools2 } = await loadConfig(configFile, [path_default.join(host.homedir, "Claude"), path_default.join(host.homedir, "Codex")]);
-  let saving = false, creatingCompanion = false, pending = null, knownAgents = /* @__PURE__ */ new Map(), knownCoordination = null;
+  let saving = false, creatingCompanion = false, pending = null, knownAgents = /* @__PURE__ */ new Map(), knownCoordination = null, knownMissions = null;
   const result = async (work) => {
     try {
       return { ok: true, ...await work() };
@@ -9451,7 +9625,7 @@ async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive("Une ouverture est déjà en cours.", async () => {
         if (typeof directory !== "string" || !path_default.isAbsolute(directory)) throw Error("Dossier invalide.");
-        if (!["session", "update", "create", "delegation", "team-channel", "member-channel", "pilot-round", "pilot-update"].includes(mode)) throw Error("Action non reconnue.");
+        if (!["session", "update", "create", "delegation", "team-channel", "member-channel", "pilot-round", "pilot-update", "mission"].includes(mode)) throw Error("Action non reconnue.");
         const agent = knownAgents.get(path_default.resolve(directory).toLowerCase());
         if (!agent) throw Error("Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.");
         let delegationText = "";
@@ -9469,17 +9643,24 @@ async function createBackend({ copyText }) {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon : la mise à jour attendra.");
           const pilot = typeof createdVersion?.pilot === "string" && knownAgents.get(path_default.resolve(createdVersion.pilot).toLowerCase());
           if (!pilot?.team) throw Error("Ce pilote ne fait plus partie des répertoires parcourus. Actualisez la vue.");
-          const key3 = (p2) => path_default.resolve(p2).toLowerCase();
-          const waiting = (await pendingMemberUpdates(pilot, teamMembersOf(pilot, knownCoordination, (p2) => knownAgents.get(key3(p2))))).find((u) => key3(u.member) === key3(agent.path));
+          const key4 = (p2) => path_default.resolve(p2).toLowerCase();
+          const waiting = (await pendingMemberUpdates(pilot, teamMembersOf(pilot, knownCoordination, (p2) => knownAgents.get(key4(p2))))).find((u) => key4(u.member) === key4(agent.path));
           if (!waiting) throw Error("Aucune mission de mise à jour n’attend ce compagnon. Actualisez la vue.");
           delegationText = memberUpdatePrompt(pilot, waiting);
         }
+        if (mode === "mission") {
+          const request = await prepareMission({ missions: knownMissions, coordination: knownCoordination }, (p2) => knownAgents.get(path_default.resolve(p2).toLowerCase()), createdVersion);
+          if (path_default.resolve(request.agent.path).toLowerCase() !== path_default.resolve(agent.path).toLowerCase()) throw Error("Cette mission ou cette paire a changé. Actualisez la vue.");
+          const open2 = terminals.findRunning(agent.path);
+          if (open2) return pasteMission(terminals, open2, request.prompt);
+          delegationText = request.prompt;
+        }
         if (mode === "member-channel") {
           if (terminals.findRunning(agent.path)) throw Error("Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.");
-          const key3 = (p2) => path_default.resolve(p2).toLowerCase();
-          const group = (knownCoordination?.groups || []).find((g) => typeof createdVersion?.coordinator === "string" && key3(g.coordinatorPath) === key3(createdVersion.coordinator));
-          const member = group?.members.find((m) => m.status === "resolved" && m.targetPath && key3(m.targetPath) === key3(agent.path));
-          const coordinator = group && knownAgents.get(key3(group.coordinatorPath));
+          const key4 = (p2) => path_default.resolve(p2).toLowerCase();
+          const group = (knownCoordination?.groups || []).find((g) => typeof createdVersion?.coordinator === "string" && key4(g.coordinatorPath) === key4(createdVersion.coordinator));
+          const member = group?.members.find((m) => m.status === "resolved" && m.targetPath && key4(m.targetPath) === key4(agent.path));
+          const coordinator = group && knownAgents.get(key4(group.coordinatorPath));
           if (!member || !coordinator) throw Error("Ce compagnon ne figure pas dans l’équipe de ce coordinateur (equipe.md). Actualisez la vue.");
           delegationText = memberChannelPrompt(coordinator, member.name);
         }
@@ -9495,7 +9676,7 @@ async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider(agent);
-        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : ["delegation", "team-channel", "member-channel", "pilot-round", "pilot-update"].includes(mode) ? delegationText : "";
+        const prompt = mode === "update" ? UPDATE_PROMPT : mode === "create" ? creationPrompt(createdVersion) : ["delegation", "team-channel", "member-channel", "pilot-round", "pilot-update", "mission"].includes(mode) ? delegationText : "";
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -9545,9 +9726,11 @@ async function createBackend({ copyText }) {
         await withSchedules(data, schedules);
         await tasks.attach(data);
         applyDepartments(data, namedDepartments);
+        attachMissionLeads(data);
         if (roots === scannedRoots) {
           knownAgents = new Map(data.agents.map((a) => [path_default.resolve(a.path).toLowerCase(), a]));
           knownCoordination = data.coordination;
+          knownMissions = data.missions;
         }
         return data;
       });
@@ -9633,6 +9816,8 @@ async function createBackend({ copyText }) {
     openTeamChannel: (directory, members) => openClaude(directory, "team-channel", { members }),
     startPilotRound: (directory) => openClaude(directory, "pilot-round"),
     startMemberUpdate: (directory, pilot) => openClaude(directory, "pilot-update", { pilot }),
+    askMission: (directory, request) => openClaude(directory, "mission", request),
+    readMission: (request) => result(() => readMission(knownMissions, (p2) => knownAgents.get(path_default.resolve(p2).toLowerCase()), request)),
     startPilotCare: (directory) => result(() => transmissions.deliver({ agent: agentFor(directory), kind: "care" })),
     startCareNow: (directory) => result(() => transmissions.deliver({ agent: agentFor(directory), kind: "care", ref: { operator: true } })),
     startPilotRecos: (directory) => result(() => transmissions.deliver({ agent: agentFor(directory), kind: "recos" })),
@@ -9706,15 +9891,15 @@ async function createBackend({ copyText }) {
     confirmAgreements: (shown) => result(() => confirmPilotAgreements({ coordination: knownCoordination, agents: [...knownAgents.values()] }, journal, shown).finally(() => {
       pending = null;
     })),
-    previewDecision: (directory, key3, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key3, revision, { journal }) })),
-    acceptDecision: (directory, key3, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key3, revision, { journal }) })),
-    previewDecisionTransmission: (directory, key3, revision) => result(async () => {
-      const agent = agentFor(directory), decision = await previewDecision(agent.path, key3, revision, { journal });
+    previewDecision: (directory, key4, revision) => result(async () => ({ decision: await previewDecision(agentFor(directory).path, key4, revision, { journal }) })),
+    acceptDecision: (directory, key4, revision) => result(async () => ({ decision: await acceptDecision(agentFor(directory).path, key4, revision, { journal }) })),
+    previewDecisionTransmission: (directory, key4, revision) => result(async () => {
+      const agent = agentFor(directory), decision = await previewDecision(agent.path, key4, revision, { journal });
       return { decision: { ...decision, message: decisionMessage(decision.existing, decision), terminalSession: terminals.findRunning(agent.path) } };
     }),
     transmitDecisions: (directory, items) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: "decisions", ref: { items } }) })),
-    transmitDecision: (directory, key3, revision) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: "decision", ref: { key: key3, revision } }) })),
-    prepareDecisionReply: (directory, key3, revision) => result(async () => ({ reply: await transmissions.deliver({ agent: agentFor(directory), kind: "reply", ref: { key: key3, revision } }) })),
+    transmitDecision: (directory, key4, revision) => result(async () => ({ delivery: await transmissions.deliver({ agent: agentFor(directory), kind: "decision", ref: { key: key4, revision } }) })),
+    prepareDecisionReply: (directory, key4, revision) => result(async () => ({ reply: await transmissions.deliver({ agent: agentFor(directory), kind: "reply", ref: { key: key4, revision } }) })),
     sendTransmission: (kind, sessionId, directory, ref) => result(async () => {
       const agent = kind === "closure" ? null : agentFor(directory);
       const sent = await transmissions.send({ kind, sessionId, agent, ref: ref && typeof ref === "object" ? ref : {} });
@@ -9856,9 +10041,9 @@ var say = (title, text2, actions2 = []) => {
   const p2 = document.createElement("p");
   p2.textContent = text2;
   box.append(h, p2);
-  for (const [label, action] of actions2) {
+  for (const [label2, action] of actions2) {
     const b = document.createElement("button");
-    b.textContent = label;
+    b.textContent = label2;
     b.onclick = async () => {
       b.disabled = true;
       try {
@@ -9918,7 +10103,7 @@ async function boot(desktop) {
   const { api } = await createBackend({ copyText: (text2) => navigator.clipboard.writeText(text2) });
   window.aios = Object.freeze({ ...api, chooseDirectory: () => chooseDirectory(desktop, host) });
   gate.hidden = true;
-  for (const src of ["./theme.js", "./i18n-en.js", "./i18n.js", "./vendor/xterm.js", "./vendor/addon-fit.js", "./terminal-panel.js", "./office-view.js", "./map-view.js", "./map-settings.js", "./app.js"]) await loadScript(src);
+  for (const src of ["./theme.js", "./i18n-en.js", "./i18n.js", "./vendor/xterm.js", "./vendor/addon-fit.js", "./terminal-panel.js", "./office-view.js", "./map-view.js", "./team-view.js", "./map-settings.js", "./app.js"]) await loadScript(src);
   checkAiosRelease(AIOS_VERSION).catch(() => {
   });
 }
