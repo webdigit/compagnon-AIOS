@@ -209,7 +209,7 @@ Dans la Carte, **Nouvel agent** figure sous les agents de l’équipe ou du dép
 
 Dans la Carte, ouvrir un agent, puis **Droits et grades**. **Nouvelle compétence** en ajoute une ; un clic sur une compétence permet de la **modifier** ou de la **retirer**. Une phrase suffit. AIOS ouvre le terminal de l’agent à l’arrière-plan et lui transmet la demande. S’il est déjà ouvert, la demande y est écrite, et vous l’envoyez avec Entrée.
 
-AIOS n’écrit rien dans la mémoire de l’agent : le clic vaut accord pour qu’il inscrive lui-même le changement. Avec Claude, cette session peut écrire sans redemander dans `capabilities.md`, `operational-state.md` et `journal/`, et nulle part ailleurs. Les autres IA gardent leurs propres demandes.
+AIOS n’écrit rien dans la mémoire de l’agent : le clic vaut accord pour qu’il inscrive lui-même le changement. Avec Claude, cette session peut écrire sans redemander dans `capabilities.md`, `operational-state.md` et `journal/`. Tout autre fichier suit ses droits habituels. Les autres IA gardent leurs propres demandes.
 
 - **Une compétence ajoutée** démarre au grade de stagiaire : l’agent prépare et propose, vous décidez.
 - **Une compétence modifiée** garde son grade. Si elle s’élargit, ce qui était ouvert reste limité à ce qu’elle couvrait avant.
