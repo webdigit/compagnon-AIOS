@@ -19,7 +19,7 @@ export async function folderNames(directory, resolve = realpath) {
   return names;
 }
 // Une règle d'écriture doit couvrir le chemin demandé et le chemin réel : relative au dossier, puis sous chaque nom.
-export const editRules = (files, names = []) => files.flatMap(f => [`Edit(ai-memory/${f})`, ...names.map(n => `Edit(${permissionPath(n)}/ai-memory/${f})`)]);
+export const editRules = (files, names = [], base = 'ai-memory/') => files.flatMap(f => [`Edit(${base}${f})`, ...names.map(n => `Edit(${permissionPath(n)}/${base}${f})`)]);
 // Pour une session sans réglages propres : seulement les autres noms de son dossier.
 export async function folderArguments(provider, directory, args = []) {
   if (provider !== 'claude' || args.includes('--settings')) return args;

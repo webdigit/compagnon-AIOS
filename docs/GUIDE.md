@@ -86,7 +86,7 @@ applique ce qui est de l'entretien, ferme le point et ne pose aucune question. L
 - **Jamais transmis** : les recommandations des erreurs et du registre des capacités, et celles que vous avez déjà acceptées.
 - **Laissé par l'agent** : clients, argent, engagements, envois, outils extérieurs, grades, permissions, règles actives,
   suppressions, et tout ce qui est douteux. C'est l'agent qui trie, selon une liste fermée ; AIOS ne juge pas le texte.
-- **Droits de la session** (Claude seulement) : écrire dans ses fichiers de suivi, son journal et ses archives. Pas de
+- **Droits de la session** (Claude seulement) : écrire dans ses fichiers de suivi, son journal, ses archives et son écran de lecture (`_ecran/etat.js`). Pas de
   terminal, pas de connecteur, pas de web, et refus sans question pour tout autre fichier.
 - **Trace** : une copie des fichiers dans `soins-archives/`, un reçu `recos-pilote-….json` chez le membre, distinct de
   vos accords, et l'historique du Docteur, qui dit aussi quels points ne vous attendent plus.
@@ -94,7 +94,9 @@ applique ce qui est de l'entretien, ferme le point et ne pose aucune question. L
 Si le dossier de l'agent existe sous deux noms (Google Drive sous Windows : espace insécable et espace ordinaire), AIOS
 déclare à Claude les deux, seulement s'ils mènent au même dossier. Cela vaut pour toutes les sessions Claude qu'il ouvre.
 
-Une demande par membre et par jour au plus, et une seule fois par point. La session se ferme après dix minutes de calme.
+Une demande par membre et par jour au plus, et une seule fois par point : un point laissé n'est pas redemandé, même si le
+rapport le reformule un peu. L'agent annonce la fin, même quand il a tout laissé ; AIOS clôture alors son terminal et le
+compagnon quitte son poste. Sans cette annonce, la clôture vient après deux minutes de silence.
 
 ## Recommandation dans une erreur
 

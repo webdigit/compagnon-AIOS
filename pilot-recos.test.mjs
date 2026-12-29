@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { isPilotReco, trackRecos, recosDue, attachPilotRecos, recosArguments, preparePilotRecos, RECOS_WAIT_MS, RECOS_EVERY_MS, RECOS_KEEP_MS, RECOS_REV } from './pilot-recos.mjs';
 import { folderNames, folderArguments } from './folder-names.mjs';
+import { announced } from './agent-tasks.mjs';
 import { createDoctorCare } from './doctor-care.mjs';
 import { createTransmissions } from './transmissions.mjs';
 import { createAgreementJournal } from './agreement-journal.mjs';
@@ -53,6 +54,7 @@ test('recos du pilote : droits réduits, aucune question possible', () => {
   const [flag, mode, , json] = recosArguments(), { allow, deny } = JSON.parse(json).permissions;
   assert.deepEqual([flag, mode], ['--permission-mode', 'dontAsk']);
   for (const f of ['capabilities.md', 'principles.md', 'noyau/**', 'decisions-operateur-aios/**']) { assert.ok(deny.includes(`Edit(ai-memory/${f})`)); assert.ok(!allow.includes(`Edit(ai-memory/${f})`)); }
+  assert.ok(allow.includes('Edit(_ecran/etat.js)')); assert.ok(!allow.some(r => r.includes('_ecran/') && !r.endsWith('etat.js)')));
   for (const t of ['Bash', 'PowerShell', 'mcp__*', 'WebFetch']) assert.ok(deny.includes(t));
 });
 
@@ -97,6 +99,7 @@ test('recos du pilote : copie, reçu distinct, un seul départ, et les boutons d
   fail = false; const done = await go();
   assert.equal(starts[0].kind, 'recos'); assert.equal(starts[0].options.unattended, true); assert.ok(starts[0].message.length <= 8000);
   assert.match(starts[0].message, /Volume du journal/); assert.doesNotMatch(starts[0].message, /Déjà accepté/); assert.match(starts[0].message, /Ne me pose aucune question/);
+  assert.match(starts[0].options.endCode, /^\d{6}$/); assert.ok(starts[0].message.includes(`FINI et ${starts[0].options.endCode}`) && !announced(starts[0].message, starts[0].options.endCode)); assert.ok(announced(`AIOS-FINI-${starts[0].options.endCode}`, starts[0].options.endCode));
   await assert.rejects(go(), /déjà été demandées/); assert.equal(starts.length, 1);
   const receipt = JSON.parse(await readFile(path.join(memory, done.proposal.receiptFile), 'utf8')); assert.equal(receipt.schema, 'compagnon-aios.pilot-recommendations.v1');
   assert.equal((await readReceipts(directory)).length, 1); // celui de l'opérateur seulement
@@ -106,4 +109,14 @@ test('recos du pilote : copie, reçu distinct, un seul départ, et les boutons d
   assert.match((await read()).doctor[0].events.find(e => e.type === 'pilot-recos-settled').title, /Volume du journal/);
   await assert.rejects(preparePilotRecos([root], directory, keys, 'Vincent', { journal }), /plus en attente/);
   await rm(root, { recursive: true });
+});
+
+test('recos du pilote : un point laissé que le rapport reformule n’est pas redemandé, un autre client si', () => {
+  const r = title => reco({ file: 'report.md', sourceId: '01', title });
+  let tracked = trackRecos(undefined, member([r('Dupont 2285 (30H, 90 %) : quel renouvellement préparer au tarif du type ?')]), T).tracked;
+  for (const e of Object.values(tracked)) Object.assign(e, { askedAt: new Date(T).toISOString(), rev: RECOS_REV });
+  const again = trackRecos(tracked, member([r('Dupont 2285 (30H, 93 %) : quel renouvellement préparer au tarif du type 112 ?')]), T + RECOS_EVERY_MS);
+  assert.deepEqual(again.settled, []); assert.deepEqual(recosDue({ autoRecos: again.tracked }, T + 2 * RECOS_EVERY_MS), []);
+  const other = trackRecos(tracked, member([r('Martin 2255 (30H, 90 %) : quel renouvellement préparer au tarif du type ?')]), T + RECOS_EVERY_MS);
+  assert.equal(recosDue({ autoRecos: other.tracked }, T + 2 * RECOS_EVERY_MS).length, 1);
 });

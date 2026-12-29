@@ -150,7 +150,7 @@ export function createTransmissions({
           const proposal = await recos([...getRoots()], agent.path, agent.pilotRecos.keys, agent.pilotRecos.pilot, { journal });
           const { backup } = await doctor.secureRepair(agent.path, (await recosBackupFiles(agent.path)).map(file => ({ file })), '');
           await doctor.recosRequested(agent.path, agent.pilotRecos.pilot, proposal, backup);
-          try { await publishRecosReceipt(agent.path, proposal); return { proposal, session: await engine.start(agent, 'recos', proposal.message, chosen, { args: recosArguments(await folderNames(agent.path)), unattended: true }), status: 'started' }; }
+          try { await publishRecosReceipt(agent.path, proposal); return { proposal, session: await engine.start(agent, 'recos', proposal.message, chosen, { args: recosArguments(await folderNames(agent.path)), unattended: true, endCode: proposal.endCode }), status: 'started' }; }
           catch (e) { await doctor.recosFailed(agent.path, proposal.keys).catch(() => {}); throw e; }
         });
       case 'closure':

@@ -12,6 +12,7 @@ await writeFile(path.join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi
 printf '%s\\n' "$@" >> "$PWD/../../demandes-$(basename "$PWD").txt"
 sed -i '/Volume du journal/d' ai-memory/operational-state.md; touch -d '1 hour ago' ai-memory/operational-state.md; echo "1 réglé, 2 laissé."
+code=$(printf '%s' "$*" | sed -n 's/.*AIOS, FINI et \\([0-9]*\\).*/\\1/p'); while [ ! -f "$PWD/../../fin" ]; do sleep 1; done; echo "AIOS-FINI-$code"
 while read line; do echo "recu: $line"; done
 `);
 await chmod(path.join(bin, 'claude'), 0o755);
@@ -64,10 +65,12 @@ await step('le point réglé disparaît, l’autre garde ses boutons et sa note'
   if (shots) await page.screenshot({ path: path.join(shots, 'plateau.png') });
   const doctor = await readFile(path.join(config, 'doctor-state.json'), 'utf8'); if (!doctor.includes('Ne t’attend plus : Volume du journal')) throw Error('historique muet');
 });
-await step('la session se ferme après le calme', async () => {
-  await page.evaluate(() => closeFinishedRecos()); if (!await page.evaluate(() => window.aiosTerminal.runningSessions().some(s => s.mode === 'recos'))) throw Error('fermée trop tôt');
-  await page.evaluate(() => { for (const id of recosSeen.keys()) recosSeen.set(id, Date.now() - RECOS_CLOSE_MS); return closeFinishedRecos(); });
-  await page.waitForFunction(() => !window.aiosTerminal.runningSessions().some(s => s.mode === 'recos'), null, { timeout: 10000 });
+await step('sans annonce, la session reste ; l’annonce la clôture et l’agent quitte son poste', async () => {
+  const open = () => page.evaluate(() => window.aiosTerminal.runningSessions().some(s => s.mode === 'recos'));
+  await page.evaluate(() => closeFinishedRecos()); if (!await open()) throw Error('fermée trop tôt');
+  await writeFile(path.join(home, 'fin'), '');
+  await page.waitForFunction(() => !window.aiosTerminal.runningSessions().some(s => s.mode === 'recos'), null, { timeout: 45000 });
+  await page.waitForFunction(d => { const a = snapshot.agents.find(a => a.path === d); return !outsideWork(a); }, alice, { timeout: 20000 });
 });
 if (errors.length) { console.log('Erreurs de page :', errors); process.exitCode = 1; }
 await browser.close(); server.close(); process.exit();
