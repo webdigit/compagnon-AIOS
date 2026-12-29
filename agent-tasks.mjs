@@ -224,7 +224,7 @@ export function createAgentTasks({ file, terminals, launch, opening = () => fals
       if (!run.doneAt && s && (s.finished || announced(s.output, run.code))) { run.doneAt = now(); await end('done'); }
       if (!s?.running) { if (!run.doneAt) await end('stopped'); runs.delete(id); }
       else if (run.doneAt && s.typed) runs.delete(id);
-      else if (run.doneAt && now() - run.doneAt >= CLOSE_MS) { terminals.stop(id); runs.delete(id); }
+      else if (run.doneAt && now() - Math.max(run.doneAt, s.touchedAt || 0) >= CLOSE_MS) { terminals.stop(id); runs.delete(id); }
     }
   }
   // À chaque lecture : un seul départ à la fois, le plus ancien d'abord. Un agent occupé fait attendre sa tâche.

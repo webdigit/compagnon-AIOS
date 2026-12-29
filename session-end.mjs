@@ -3,6 +3,7 @@
 // croit que si l'opérateur n'a rien tapé depuis. La ligne porte un numéro qui monte à chaque fois : un écran qui se
 // redessine remontre l'ancienne ligne, jamais une nouvelle.
 import { announced, plainOutput } from './agent-tasks.mjs';
+import { lookedByUser, touchedByUser, typedByUser } from './agent-model.mjs';
 
 // -1 : rien d'annoncé ; 0 : la ligne demandée au lancement (AIOS-FINI-code) ; 1 et plus : les suivantes.
 export function endLevel(output, code) {
@@ -14,6 +15,26 @@ export function endLevel(output, code) {
 export const newEnd = code => ({ code, level: -1, typedLevel: -1 });
 export function readEnd(end, output) { end.level = Math.max(end.level, endLevel(output, end.code)); return end; }
 export function operatorTyped(end, output) { readEnd(end, output); end.typedLevel = end.level; }
+
+// Un clic n'est pas une réponse, sauf s'il remet au travail un agent au repos : l'écran bouge encore bien après.
+// Une sélection ou un message « copié » ne le font bouger qu'un instant.
+export const REST_MS = 3000, RESTART_MS = 10_000, WATCH_MS = 30_000;
+// L'écran a changé.
+export function moved(s, at) {
+  s.stillSince = at; if (!s.touch) return;
+  const since = at - s.touch.at; if (since < RESTART_MS) return;
+  if (since <= WATCH_MS) { s.typed = true; s.end.typedLevel = Math.max(s.end.typedLevel, s.touch.level); }
+  s.touch = null; // au-delà, le clic est trop ancien pour en être la cause
+}
+// Ce que l'opérateur envoie au terminal.
+export function noteInput(s, data, at) {
+  if (s.touch && at - s.touch.at > WATCH_MS) s.touch = null;
+  if (typedByUser(data)) { s.typed = true; s.touch = null; s.screen.read(); operatorTyped(s.end, s.output); }
+  else if (touchedByUser(data)) {
+    s.screen.read(); readEnd(s.end, s.output); s.touchedAt = at;
+    if (s.touch) s.touch.at = at; else if (at - s.stillSince >= REST_MS) s.touch = { at, level: s.end.level };
+  } else if (s.touch && lookedByUser(data)) s.touch.at = at; // la molette fait bouger l'écran, pas l'agent
+}
 export const isOver = end => !!end.code && end.level > end.typedLevel;
 
 // La consigne, ajoutée à celles de Claude pour cette session. Les autres CLI n'ont pas d'option sûre pour ça : leurs

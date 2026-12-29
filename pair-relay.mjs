@@ -222,7 +222,7 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
       run.asks = !run.doneAt && quiet >= QUIET_MS;
       // Quelqu'un y a tapé : la session est à lui, elle ne se ferme plus seule.
       if (run.doneAt && s.typed) runs.delete(id);
-      else if (run.doneAt && at - run.doneAt >= CLOSE_MS) { terminals.stop(id); runs.delete(id); }
+      else if (run.doneAt && at - Math.max(run.doneAt, s.touchedAt || 0) >= CLOSE_MS) { terminals.stop(id); runs.delete(id); }
     }
   }
 
@@ -231,7 +231,7 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
   const silent = id => { try { const s = terminals.state(id); return s.running && now() - quietSince(s, now()) >= QUIET_MS ? s : null; } catch { return null; } };
   function freeOrHold(agent, session, count) {
     if (runs.get(session.id)?.doneAt) return; // une relève finie, qui se referme déjà
-    const s = silent(session.id); if (!s) return;
+    const s = silent(session.id); if (!s || now() - (s.touchedAt || 0) < CLOSE_MS) return; // un clic à l'instant : il y est encore
     if (s.over) { terminals.stop(session.id); runs.delete(session.id); }
     else held.push({ id: session.id, path: agent.path, name: agent.name, count, said: !!s.said });
   }
