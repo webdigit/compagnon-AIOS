@@ -596,7 +596,7 @@ async function closeFinishedCare() {
     } catch { /* déjà fermée */ }
   }
 }
-// Les traces laissées par le soin (dernier échange, dernière écriture) ne font pas un agent au travail.
+// Les traces laissées par le soin ou l'entretien (dernier échange, dernière écriture) ne font pas un agent au travail.
 const outsideWork = agent => agent.background && !(agent.background.since <= (careReleased.get(agent.path) || 0) + 5000) ? agent.background : null;
 // Les recommandations d'entretien, au nom du pilote (pilot-recos.mjs) : l'agent les mène au bout seul. Deux à la fois.
 const RECOS_MAX = 2, RECOS_CLOSE_MS = 12 * 60000;
@@ -618,15 +618,26 @@ async function autoPilotRecos() {
   } catch (e) { pilotMessages.set(pilotPath, { error: true, text: `${agent.name} : ${e.message}` }); }
   finally { agent.pilotRecos = null; startingRecos = false; if (companionSettings.open) renderCompanionPilot(); }
 }
-// Sa session se ferme quand l'agent n'a plus rien écrit ni dit depuis dix minutes, sauf si quelqu'un y a tapé.
+// Fini, l'agent quitte son poste, même s'il a tout laissé (demande de JC du 29/12/2026) : AIOS clôture la session dès
+// que l'agent a écrit sa ligne de fin. Sans elle, après deux minutes de silence ; Claude au travail fait bouger l'écran
+// sans arrêt et ne peut rien demander ici. Si quelqu'un y a tapé, deux minutes de silence aussi.
+const RECOS_CLOSE = { finished: 10000, quiet: 120000 };
 async function closeFinishedRecos() {
   const open = (window.aiosTerminal?.runningSessions?.() || []).filter(s => s.mode === 'recos');
   for (const id of recosSeen.keys()) if (!open.some(s => s.id === id)) recosSeen.delete(id);
   for (const s of open) {
-    if (!recosSeen.has(s.id)) recosSeen.set(s.id, Date.now());
-    const agent = snapshot?.agents.find(a => samePath(a.path, s.directory));
-    if (!agent || agent.background || Date.now() - recosSeen.get(s.id) < RECOS_CLOSE_MS) continue;
-    try { if (!(await window.aios.terminalState(s.id)).typed) await window.aios.terminalStop(s.id); } catch { /* déjà fermée */ }
+    if (!recosSeen.has(s.id)) recosSeen.set(s.id, { at: Date.now(), finishedAt: 0 });
+    const seen = recosSeen.get(s.id), agent = snapshot?.agents.find(a => samePath(a.path, s.directory));
+    try {
+      const { typed, changedAt, finished } = await window.aios.terminalState(s.id), now = Date.now();
+      if (finished && !seen.finishedAt) seen.finishedAt = now;
+      const done = !typed && seen.finishedAt && now - seen.finishedAt >= RECOS_CLOSE.finished;
+      // Un écran qui bouge sans fin ne retient pas l'agent : sans rien écrire depuis dix minutes, il a fini.
+      const stale = !typed && agent && !agent.background && now - seen.at >= RECOS_CLOSE_MS;
+      if (!done && !stale && now - changedAt < RECOS_CLOSE.quiet) continue;
+      careReleased.set(agent?.path || s.directory, now);
+      await window.aios.terminalStop(s.id);
+    } catch { /* déjà fermée */ }
   }
 }
 async function savePilotRound(pilot, patch) {
@@ -1018,8 +1029,8 @@ const modules = [
   { id: 'interventions', icon: '◷', name: 'Interventions' },
   // Hors menu : ouverte depuis un compagnon, par « Voir les fichiers ».
   { id: 'files', name: 'Fichiers', hidden: true },
-  { id: 'missions', icon: '⚑', name: 'Missions', description: 'Le pilote et les agents qu’il pilote, d’après les fichiers paire.md.' },
   { id: 'coordination', icon: '⌘', name: 'Coordination', description: 'Les coordinateurs et leurs équipes, d’après les fichiers equipe.md.' },
+  { id: 'missions', icon: '⚑', name: 'Missions', description: 'Le pilote et les agents qu’il pilote, d’après les fichiers paire.md.' },
   { id: 'settings', icon: '⚙', name: 'Réglages' },
   { id: 'health', icon: '✚', name: 'Docteur', description: 'Bilan de santé : contrôles factuels des fichiers et déclarations, sans correction automatique.' }
 ];

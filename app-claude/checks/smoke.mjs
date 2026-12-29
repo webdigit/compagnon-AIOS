@@ -45,6 +45,7 @@ await step('aucun écran d’accueil restant', async () => { if (await page.loca
 await step('menu sans entrée inutile, fichiers ouverts depuis le compagnon', async () => {
   const menu = await page.locator('#navigation button').allTextContents();
   if (menu.length !== 8 || /Dossiers|Apprentissage|Catalogue|Historique|À venir/.test(menu.join(' '))) throw Error('menu inattendu : ' + menu.join(' | '));
+  if (menu.findIndex(t => t.includes('Coordination')) !== menu.findIndex(t => t.includes('Missions')) - 1) throw Error('Coordination doit précéder Missions : ' + menu.join(' | '));
   await page.locator('.agent-nav', { hasText: 'Alice' }).click();
   await page.locator('#inspector button', { hasText: 'Voir les fichiers' }).click();
   await page.waitForSelector('#details .file-row', { timeout: 10000 });
