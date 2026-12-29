@@ -4,7 +4,7 @@
 // Electron sont remplacés (voir src/shims et build.mjs).
 import path from 'node:path';
 import { readMemoryFile } from '../../directory-entries.mjs';
-import { discover, parseVersion } from '../../lib.mjs';
+import { discover, parse, parseVersion } from '../../lib.mjs';
 import { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting, saveAgentTool, agentTool, applyAgentTools } from '../../config.mjs';
 import { meetingLaunch, readMeeting } from '../../team-meeting.mjs';
 import { createToolDetector, cliDefinitions, runCli } from '../../cli-tools.mjs';
@@ -30,6 +30,8 @@ import { createTransmissions, createTerminalEngine, bracketedPaste } from '../..
 import { prepareHealthRepair } from '../../health-repair.mjs';
 import { prepareMistakeProposal } from '../../mistake-proposal.mjs';
 import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
+import { competencyPrompt, competencyArguments } from '../../competency-change.mjs';
+import { folderNames } from '../../folder-names.mjs';
 import { teamChannelPrompt, memberChannelPrompt } from '../../team-channel.mjs';
 import { pilotRoundPrompt } from '../../pilot-round.mjs';
 import { pendingMemberUpdates, memberUpdatePrompt, teamMembersOf } from '../../member-updates.mjs';
@@ -138,13 +140,18 @@ export async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
         if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission'].includes(mode)) throw Error('Action non reconnue.');
+        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency'].includes(mode)) throw Error('Action non reconnue.');
         const agent = knownAgents.get(path.resolve(directory).toLowerCase());
         if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
         let delegationText = '';
         if (mode === 'delegation') {
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
           delegationText = delegationPrompt(parseDelegations(await readMemoryFile(agent.path, 'capabilities.md')), createdVersion);
+        }
+        if (mode === 'competency') {
+          // Une compétence ajoutée, changée ou retirée depuis la Carte : la liste est relue, puis la phrase part à l'agent.
+          delegationText = competencyPrompt(parse({ 'capabilities.md': await readMemoryFile(agent.path, 'capabilities.md') }).competencies, createdVersion);
+          const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, delegationText);
         }
         if (mode === 'pilot-round') {
           if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
@@ -190,8 +197,8 @@ export async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider(agent);
-        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission'].includes(mode) ? delegationText : '';
-        return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
+        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency'].includes(mode) ? delegationText : '';
+        return { ok: true, session: await terminals.start(agent, mode, prompt, chosen, mode === 'competency' ? { args: competencyArguments(chosen, await folderNames(agent.path)) } : {}) };
       });
     } catch (e) {
       if (updateRecorded) await doctor.launchFailed(directory).catch(() => {});
@@ -271,6 +278,7 @@ export async function createBackend({ copyText }) {
     startNewCompanion: (directory, creation) => openClaude(directory, 'create', creation),
     updateCompanion: directory => openClaude(directory, 'update'),
     changeDelegation: (directory, change) => openClaude(directory, 'delegation', change),
+    changeCompetency: (directory, change) => openClaude(directory, 'competency', change),
     openTeamChannel: (directory, members) => openClaude(directory, 'team-channel', { members }),
     startPilotRound: directory => openClaude(directory, 'pilot-round'),
     startMemberUpdate: (directory, pilot) => openClaude(directory, 'pilot-update', { pilot }),

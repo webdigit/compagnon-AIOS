@@ -205,6 +205,16 @@ Dans la Carte, **Nouvel agent** figure sous les agents de l’équipe ou du dép
 
 **Créer l’agent** copie le gabarit comme ci-dessus, enregistre l’IA et le modèle choisis, puis ouvre la première session avec la fiche. AIOS n’inscrit pas la fiche lui-même : le clic vaut accord pour que l’agent l’écrive dans sa mémoire, elle seule. Il commence au grade de stagiaire. Tout le reste demande un accord dans la session. Si la session ne s’ouvre pas, l’agent existe déjà et sa fiche de la Carte garde le bouton **Ouvrir sa première session**, tant qu’AIOS n’est pas fermé.
 
+## Changer les compétences d’un compagnon
+
+Dans la Carte, ouvrir un agent, puis **Droits et grades**. **Nouvelle compétence** en ajoute une ; un clic sur une compétence permet de la **modifier** ou de la **retirer**. Une phrase suffit. AIOS ouvre le terminal de l’agent à l’arrière-plan et lui transmet la demande. S’il est déjà ouvert, la demande y est écrite, et vous l’envoyez avec Entrée.
+
+AIOS n’écrit rien dans la mémoire de l’agent : le clic vaut accord pour qu’il inscrive lui-même le changement. Avec Claude, cette session peut écrire sans redemander dans `capabilities.md`, `operational-state.md` et `journal/`, et nulle part ailleurs. Les autres IA gardent leurs propres demandes.
+
+- **Une compétence ajoutée** démarre au grade de stagiaire : l’agent prépare et propose, vous décidez.
+- **Une compétence modifiée** garde son grade. Si elle s’élargit, ce qui était ouvert reste limité à ce qu’elle couvrait avant.
+- **Une compétence retirée** n’est plus exercée. L’historique reste. Redonnée plus tard, elle repart stagiaire. La seule compétence d’un agent ne se retire pas.
+
 ## Tâches planifiées d’un compagnon
 
 Ouvrir un compagnon affiche, sous les boutons du CLI, les tâches planifiées lisibles sur ce PC. Pour chacune : le nom, Claude ou Codex, l’horaire, l’état, le dernier passage lorsqu’il est connu, et le dossier réellement visé.

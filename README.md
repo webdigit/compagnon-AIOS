@@ -60,6 +60,9 @@ The Map follows the scanned folders. As soon as two of them contain agents, each
 **department** of a company, with its head (the pilot of its agents) and a name you can change. With
 a single folder, nothing changes.
 
+**Rights and grades**, on an agent, lets you add, change or remove a skill in one sentence. AIOS passes it to the
+agent, which writes it down itself. A new skill starts at trainee grade.
+
 **New agent** (*Nouvel agent*) creates an agent right where you are: its name, its role and, if you
 wish, its mission, AI, model, hard limits and way of working. AIOS creates its folder and opens its
 first session, where the agent writes this sheet into its own memory.

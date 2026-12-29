@@ -12,7 +12,7 @@ const smoke = process.argv.includes('--smoke-test');
 if (smoke) app.setPath('userData', path.join(os.tmpdir(), 'compagnon-aios-smoke'));
 
 async function createWindow() {
-  const { discover, parseVersion } = await import('../lib.mjs');
+  const { discover, parse, parseVersion } = await import('../lib.mjs');
   const { loadConfig, saveConfig, saveTheme, saveLanguage, savePreferredTool, saveAgentDisplayName, applyAgentDisplayNames, savePilotRound, applyPilotRounds, saveTeamMeeting, saveAgentTool, agentTool, applyAgentTools } = await import('../config.mjs');
   const { meetingLaunch, readMeeting } = await import('../team-meeting.mjs');
   const { createToolDetector, runCli } = await import('../cli-tools.mjs');
@@ -22,6 +22,8 @@ async function createWindow() {
   const { TerminalSessions } = await import('../pty-sessions.mjs');
   const { UPDATE_PROMPT } = await import('../update.mjs');
   const { parseDelegations, delegationPrompt } = await import('../delegations.mjs');
+  const { competencyPrompt, competencyArguments } = await import('../competency-change.mjs');
+  const { folderNames } = await import('../folder-names.mjs');
   const { teamChannelPrompt, memberChannelPrompt } = await import('../team-channel.mjs');
   const { pilotRoundPrompt } = await import('../pilot-round.mjs');
   const { pendingMemberUpdates, memberUpdatePrompt, teamMembersOf } = await import('../member-updates.mjs');
@@ -264,13 +266,18 @@ async function createWindow() {
     let updateRecorded = false;
     try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission'].includes(mode)) throw Error('Action non reconnue.');
+      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       let delegationText = '';
       if (mode === 'delegation') {
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
         delegationText = delegationPrompt(parseDelegations(await readMemoryFile(agent.path, 'capabilities.md')), createdVersion);
+      }
+      if (mode === 'competency') {
+        // Une compétence ajoutée, changée ou retirée depuis la Carte : la liste est relue, puis la phrase part à l'agent.
+        delegationText = competencyPrompt(parse({ 'capabilities.md': await readMemoryFile(agent.path, 'capabilities.md') }).competencies, createdVersion);
+        const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, delegationText);
       }
       if (mode === 'pilot-round') {
         if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.');
@@ -316,8 +323,8 @@ async function createWindow() {
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
       const chosen = await transmissions.provider(agent);
-      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission'].includes(mode) ? delegationText : '';
-      const session = await terminals.start(agent, mode, prompt, chosen);
+      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency'].includes(mode) ? delegationText : '';
+      const session = await terminals.start(agent, mode, prompt, chosen, mode === 'competency' ? { args: competencyArguments(chosen, await folderNames(agent.path)) } : {});
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
       return { ok: true, session };
     }); } catch (e) { if (updateRecorded) await doctor.launchFailed(directory).catch(() => {}); return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }

@@ -12,7 +12,7 @@ function renderMap(force = true) {
   if (!force && window.aiosMap.typing(host)) return;
   // « Au travail » veut dire la même chose ici et sur le Plateau.
   const running = window.aiosTerminal?.runningSessions?.() || [], working = a => officeState(a, running).state === 'work';
-  window.aiosMap.render(host, snapshot, { working, theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, agentModel: !!window.aios?.saveAgentModel, createAgent: !!window.aios?.createCompanion, tasks: !!window.aios?.saveTask, agentNews: mapAgentNews, every: { round: Object.fromEntries(ROUND_CHOICES), meeting: Object.fromEntries(MEETING_CHOICES) }, canMeet: a => versionAtLeast(a.version, 53), control: mapControl, openFile: source });
+  window.aiosMap.render(host, snapshot, { working, theme: window.aiosTheme.current(), language: window.aiosI18n?.lang || 'fr', translate: window.aiosI18n?.t, agentTool: !!window.aios?.saveAgentTool, agentModel: !!window.aios?.saveAgentModel, createAgent: !!window.aios?.createCompanion, tasks: !!window.aios?.saveTask, skills: !!window.aios?.changeCompetency, agentNews: mapAgentNews, every: { round: Object.fromEntries(ROUND_CHOICES), meeting: Object.fromEntries(MEETING_CHOICES) }, canMeet: a => versionAtLeast(a.version, 53), control: mapControl, openFile: source });
 }
 window.addEventListener('aios-theme-changed', () => renderMap());
 window.addEventListener('aios-terminal-sessions-changed', () => renderMap(false));
@@ -180,6 +180,33 @@ function mapAgentNews(agent) {
   const box = el('div', undefined, 'map-news');
   if (waiting) { const start = mapButton('new-start', launchingAgent === agent.path ? 'Ouverture du terminal…' : 'Ouvrir sa première session', () => { launchSession(agent, 'create'); renderMap(); }, 'primary'); start.disabled = !!launchingAgent; box.append(start); }
   mapNote('', box, message); return box;
+}
+// ---------- Les compétences d'un agent (competency-change.mjs) : une phrase, transmise à l'agent, qui l'inscrit lui-même.
+// Les brouillons restent ici : une relecture ne les efface pas.
+const skillDrafts = new Map(), skillAsks = new Set();
+function mapSkill({ agent, name = '' }) {
+  const box = el('div', undefined, 'map-control map-new'), key = `skill:${name}|${agent.path}`, skill = (agent.competencies || []).find(s => s.name === name), sure = skillAsks.has(key);
+  const running = (window.aiosTerminal?.runningSessions?.() || []).some(s => samePath(s.directory, agent.path)), off = mapBusy || !activeTool(agent);
+  if (name) { box.append(el('p', skill?.grade || 'non renseigné', 'map-value')); if (skill?.description) { const p = el('p', skill.description.excerpt); p.setAttribute('data-no-i18n', ''); box.append(p); } }
+  const send = (action, text) => mapSave(key, async () => {
+    const result = mapChecked(await window.aios.changeCompetency(agent.path, { action, name, text })); skillDrafts.delete(key); skillAsks.delete(key);
+    await window.aiosTerminal.open(result.session, { background: !result.pasted });
+    return result.pasted ? 'Demande écrite dans son terminal, déjà ouvert : envoie-la avec Entrée.' : 'Demande transmise. La Carte se met à jour dès qu’il l’a inscrite. S’il a une question, il la pose dans son terminal.';
+  });
+  const input = el('textarea'), label = el('label', undefined, 'map-field'); input.rows = 3; input.maxLength = 1000; input.value = skillDrafts.get(key) || ''; input.disabled = mapBusy; input.dataset.key = 'skill-text';
+  input.placeholder = mapSay(name ? 'Elle couvre maintenant aussi les pages du site.' : 'Relancer les devis restés sans réponse.');
+  const ok = mapButton('skill-save', name ? 'Modifier' : 'Ajouter la compétence', () => send(name ? 'edit' : 'add', input.value), 'primary'), ready = () => { ok.disabled = off || !input.value.trim(); };
+  input.oninput = () => { skillDrafts.set(key, input.value); ready(); }; ready();
+  label.append(el('span', name ? 'Que faut-il changer ?' : 'Que doit-il savoir faire ?'), input, el('small', 'Écris-le comme tu le lui dirais.', 'muted')); box.append(label, ...dictationHint());
+  const line = el('div', undefined, 'map-line'); line.append(ok);
+  const last = (agent.competencies || []).length < 2;
+  if (name) { const drop = mapButton('skill-remove', sure ? 'Confirmer le retrait' : 'Retirer', () => { if (sure) { send('remove'); return; } skillAsks.add(key); mapMessages.delete(key); renderMap(); }); drop.disabled = off || last; line.append(drop); }
+  box.append(line);
+  if (sure) box.append(el('p', 'Il ne l’exercera plus. Son historique reste ; redonnée un jour, elle repartira stagiaire.', 'muted'));
+  else if (name && last) box.append(el('p', 'C’est sa seule compétence : pour la retirer, ajoute d’abord la nouvelle.', 'muted'));
+  // Juste après l'envoi, le terminal ouvert est celui de cette demande : le résultat suffit.
+  if (!mapMessages.has(key)) box.append(el('p', !activeTool(agent) ? 'Choisissez un CLI disponible dans Réglages.' : running ? 'Son terminal est déjà ouvert : la demande y sera écrite, et tu l’enverras avec Entrée.' : name ? 'Ce clic est ton accord : l’agent inscrit le changement dans sa mémoire. Son grade ne change pas.' : 'Ce clic est ton accord : l’agent inscrit la compétence dans sa mémoire.', running ? 'update-hint' : 'muted'));
+  mapNote(key, box); return box;
 }
 // ---------- Les tâches planifiées d'AIOS (agent-tasks.mjs) : une phrase et un horaire.
 // Le brouillon reste ici, par agent et par tâche : une relecture ne l'efface pas.
@@ -404,6 +431,8 @@ function mapControl(c) {
       return mapToolSelect(`tool:${agent.path}`, standard ? `Par défaut (${standard.name})` : 'Par défaut', agent.tool, async next => { agent.tool = mapChecked(await window.aios.saveAgentTool(agent.path, next)).tool; return 'Enregistré pour les prochaines ouvertures. Une session déjà ouverte garde son IA.'; });
     }
     case 'newAgent': return mapNewAgent(c);
+    case 'skill': return mapSkill(c);
+    case 'newSkill': return mapSkill(c);
     case 'newTask': return mapTaskForm(agent, 'task:new', freshTask, null);
     case 'takeTask': return mapTakeTask(c);
     case 'task': return mapTask(c);
