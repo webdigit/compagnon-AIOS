@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   retryPairRelay: (pilot, executor) => ipcRenderer.invoke('aios:pair-relay', 'retry', pilot, executor),
   startDueReview: () => ipcRenderer.invoke('aios:start-due-review'),
   openedMission: key => ipcRenderer.invoke('aios:opened-mission', key),
+  releaseAgent: (directory, id) => ipcRenderer.invoke('aios:release-agent', directory, id),
   startDuePair: () => ipcRenderer.invoke('aios:start-due-pair'),
   startDueTask: () => ipcRenderer.invoke('aios:start-due-task'),
   askMission: (directory, request) => ipcRenderer.invoke('aios:open-claude', directory, 'mission', request),

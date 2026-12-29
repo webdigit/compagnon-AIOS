@@ -453,6 +453,30 @@ function renderCompanionPilot() {
 // Accords présents chez les agents mais pas donnés sur cet ordinateur : une seule confirmation pour tous.
 const unrecordedBox = el('section', undefined, 'unrecorded-agreements'); unrecordedBox.id = 'unrecordedAgreements'; unrecordedBox.hidden = true;
 document.querySelector('.pagehead').before(unrecordedBox);
+// Un agent qu'un échange attend, mais que son terminal ouvert retient (pair-relay.mjs, freeOrHold).
+const heldBox = el('section', undefined, 'unrecorded-agreements'); heldBox.id = 'heldAgents'; heldBox.hidden = true;
+unrecordedBox.after(heldBox);
+let freeing = false, heldError = '', heldShown = '';
+function renderHeld() {
+  const list = window.aios?.releaseAgent ? snapshot?.heldAgents || [] : [], now = JSON.stringify([list, freeing, heldError]);
+  if (now === heldShown) return; heldShown = now;
+  heldBox.hidden = !list.length && !heldError; heldBox.replaceChildren();
+  for (const h of list) {
+    const actions = el('div', undefined, 'delegation-actions');
+    const free = button(`Libérer ${h.name}`, () => freeAgent(h)), see = button('Voir son terminal', () => window.aiosTerminal.open({ id: h.id }));
+    free.type = see.type = 'button'; free.disabled = freeing; free.dataset.free = h.path; actions.append(free, see);
+    heldBox.append(el('h2', `${h.name} est retenu par son terminal ouvert`),
+      el('p', h.count > 1 ? `${h.count} missions l’attendent.` : 'Une mission l’attend.'),
+      el('p', h.said ? 'Il a dit avoir fini, mais tu as écrit ou cliqué dans son terminal depuis : AIOS ne le ferme pas seul.' : 'Son terminal se tait depuis dix minutes, mais il n’a pas dit avoir fini : il attend peut-être ta réponse.'),
+      el('p', 'Libérer ferme ce terminal. Les fichiers déjà enregistrés restent, et la suite part dès qu’il est au repos.', 'muted'), actions);
+  }
+  if (heldError) { const note = el('p', heldError, 'warning'); note.setAttribute('role', 'alert'); heldBox.append(note); }
+}
+async function freeAgent(h) {
+  if (freeing) return; freeing = true; heldError = ''; renderHeld();
+  try { const r = await window.aios.releaseAgent(h.path, h.id); if (!r?.ok) throw Error(r?.error || 'Terminal non fermé.'); } catch (e) { heldError = e.message; }
+  finally { freeing = false; await reload(); renderHeld(); if (heldError) setTimeout(() => { heldError = ''; renderHeld(); }, 15000); }
+}
 let settlingAgreements = false, agreementsMessage = null;
 function renderUnrecorded() {
   const list = window.aios?.confirmAgreements ? snapshot?.unrecordedAgreements || [] : [];
@@ -1854,6 +1878,7 @@ async function load(forceRelease = false) {
     const progressChanged = reconcileUpdateProgress(next.agents);
     const pairs = g => JSON.stringify((g?.missions?.groups || []).map(x => x.members.map(m => m.relay))), pairsChanged = !!snapshot && pairs(snapshot) !== pairs(next);
     const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.missions, snapshot.planReview, snapshot.coordination, snapshot.departments, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.missions, next.planReview, next.coordination, next.departments, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
+    renderHeld();
     window.aiosTerminal?.setDecisions?.(snapshot.agents);
     if (window.aiosTerminal?.renameAgent) for (const agent of snapshot.agents) window.aiosTerminal.renameAgent(agent.path, agent.name);
     if (changed) {

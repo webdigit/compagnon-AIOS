@@ -438,6 +438,10 @@ async function createWindow() {
     } catch (e) { return { ok: false, error: e.message }; }
     finally { pending = null; }
   });
+  ipcMain.handle('aios:release-agent', async (event, directory, id) => {
+    checkSender(event);
+    try { await relay.release(decisionAgent(directory).path, id); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } finally { pending = null; }
+  });
   ipcMain.handle('aios:start-due-pair', async event => {
     checkSender(event);
     try { return { ok: true, started: await relay.tick() }; } catch (e) { return { ok: false, error: e.message }; }

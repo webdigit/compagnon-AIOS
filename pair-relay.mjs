@@ -26,6 +26,8 @@ const place = directory => path.resolve(directory).toLowerCase();
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && place(a) === place(b);
 const pairKey = (pilot, executor) => `${place(pilot)}|${place(executor)}`;
 const missionKey = (pair, x) => `${pair}|${x.id || x.file}`;
+// Depuis quand l'affichage ne bouge plus. Un écran redessiné à l'identique ne fait pas un agent au travail.
+const quietSince = (s, at) => s.stillSince || s.changedAt || at;
 const time = v => Number.isFinite(v) ? v : 0;
 
 // Ce qui fait avancer une mission, ou la raison de ne réveiller personne.
@@ -136,6 +138,7 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
   const runs = new Map();   // session -> { agent, at, code, doneAt, works, asks }
   const seen = new Map();   // mission|fichier -> première lecture
   const failed = new Map(); // agent -> { at, error }
+  let held = [];            // les agents qu'un échange attend et que leur terminal ouvert retient
   let writing = Promise.resolve(), ticking = false, agents = [], groups = [];
   async function load() {
     try { return readState(JSON.parse(await readFile(file, 'utf8'))); }
@@ -186,6 +189,7 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
       }
     }
     for (const sight of seen.keys()) if (!present.has(sight)) seen.delete(sight);
+    data.heldAgents = held.filter(h => silent(h.id)).map(h => ({ ...h, name: agentAt(h.path)?.name || h.name }));
     return data;
   }
 
@@ -213,13 +217,29 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
     for (const [id, run] of runs) {
       let s = null; try { s = terminals.state(id); } catch { /* session oubliée */ }
       if (!s?.running) { runs.delete(id); continue; }
-      const at = now(), quiet = at - (s.changedAt || at);
-      if (!run.doneAt && (announced(s.output, run.code) || (!s.typed && quiet >= QUIET_MS && run.works.every(advanced)))) run.doneAt = at;
+      const at = now(), quiet = at - quietSince(s, at);
+      if (!run.doneAt && (s.finished || announced(s.output, run.code) || (!s.typed && quiet >= QUIET_MS && run.works.every(advanced)))) run.doneAt = at;
       run.asks = !run.doneAt && quiet >= QUIET_MS;
       // Quelqu'un y a tapé : la session est à lui, elle ne se ferme plus seule.
       if (run.doneAt && s.typed) runs.delete(id);
       else if (run.doneAt && at - run.doneAt >= CLOSE_MS) { terminals.stop(id); runs.delete(id); }
     }
+  }
+
+  // Un terminal ouvert retient un agent qu'un échange attend. AIOS le ferme seulement si l'agent a dit avoir fini, que
+  // rien n'y a été tapé depuis et qu'il se tait depuis dix minutes. Sinon il le dit, et l'opérateur décide.
+  const silent = id => { try { const s = terminals.state(id); return s.running && now() - quietSince(s, now()) >= QUIET_MS ? s : null; } catch { return null; } };
+  function freeOrHold(agent, session, count) {
+    if (runs.get(session.id)?.doneAt) return; // une relève finie, qui se referme déjà
+    const s = silent(session.id); if (!s) return;
+    if (s.over) { terminals.stop(session.id); runs.delete(session.id); }
+    else held.push({ id: session.id, path: agent.path, name: agent.name, count, said: !!s.said });
+  }
+  // « Libérer » : le terminal montré, et lui seul, s'il n'a pas repris entre-temps.
+  async function release(directory, id) {
+    if (!held.some(h => h.id === id && same(h.path, directory))) throw Error('Ce terminal ne retient plus ce compagnon. Actualisez la vue.');
+    if (!silent(id)) throw Error('Ce terminal vient de reprendre : AIOS ne l’a pas fermé.');
+    terminals.stop(id); runs.delete(id); held = held.filter(h => h.id !== id); return {};
   }
 
   async function start(agent, works) {
@@ -252,7 +272,7 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
     if (ticking) return null; ticking = true;
     try {
       settle();
-      const state = await load(); if (!state.pairs.length || opening() || runs.size >= PARALLEL) return null;
+      held = []; const state = await load(); if (!state.pairs.length) return null;
       const at = now(), byAgent = new Map();
       for (const group of groups) for (const m of group.members) {
         if (m.status !== 'confirmed' || !enabled(state, group.coordinatorPath, m.targetPath) || !agentAt(group.coordinatorPath) || !agentAt(m.targetPath)) continue;
@@ -264,6 +284,8 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
           byAgent.set(id, [...(byAgent.get(id) || []), work]);
         }
       }
+      for (const works of byAgent.values()) { const agent = works[0].agent, open = terminals.findRunning(agent.path); if (open) freeOrHold(agent, open, works.length); }
+      if (opening() || runs.size >= PARALLEL) return null;
       const oldest = works => works.map(w => w.file).sort()[0];
       for (const works of [...byAgent.values()].sort((a, b) => oldest(a).localeCompare(oldest(b)))) {
         const agent = works[0].agent, failure = failed.get(place(agent.path));
@@ -273,5 +295,5 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
       return null;
     } finally { ticking = false; }
   }
-  return { attach, setEnabled, retry, removeAgent, tick };
+  return { attach, setEnabled, retry, removeAgent, release, tick };
 }

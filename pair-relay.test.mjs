@@ -26,6 +26,7 @@ async function bench(exchanges = [ask()], status = 'confirmed') {
   } });
   b.relay = make(); b.make = make;
   const data = { agents: [vincent, damien], missions: { groups: [{ coordinatorPath: vincent.path, members: [member] }] } };
+  b.held = () => data.heldAgents;
   b.read = async (after = 0) => { clock.now += after; await b.relay.attach(data); return b.relay.tick(); };
   b.finish = async () => { const s = sessions.get(`s${launches.length - 1}`); s.output += `\r\nAIOS-FINI-${launches.at(-1).endCode}\r\n`; await b.read(); return b.read(CLOSE_MS); };
   b.on = async () => { await b.read(); await b.relay.setEnabled(vincent.path, damien.path, true); };
@@ -145,4 +146,19 @@ test('une étape de plan : le pilote réveillé enchaîne et réunit le tout, sa
   assert.equal(turnOf(x({ review: { state: 'review' } })).state, 'review');
   const rules = async side => JSON.stringify(relayArguments('claude', await relayFolders({ path: path.join(root, 'Vincent') }, [work(side)])));
   assert.match(await rules('pilot'), /Edit\(handoff\/Alice\/\*\*\).*Edit\(livrables\/\*\*\)/); assert.doesNotMatch(await rules('executor'), /Alice|livrables/);
+});
+
+test('terminal resté ouvert : fermé seulement si l’agent a dit avoir fini et se tait, sinon signalé avec un bouton', async () => {
+  const b = await bench(), mine = { id: 'moi', directory: b.damien.path, running: true, typed: true, output: '', over: false, changedAt: b.clock.now }; b.sessions.set('moi', mine);
+  await b.on(); await b.read(SETTLE_MS); await b.read(); assert.deepEqual(b.held(), []); // il travaille encore
+  await b.read(QUIET_MS); await b.read(); assert.deepEqual(b.held().map(h => [h.name, h.count, h.said]), [['Damien', 1, false]]); assert.ok(mine.running);
+  await assert.rejects(b.relay.release(b.vincent.path, 'moi'), /ne retient plus/);
+  mine.changedAt = b.clock.now; await assert.rejects(b.relay.release(b.damien.path, 'moi'), /reprendre/); assert.ok(mine.running);
+  await b.read(QUIET_MS); await b.relay.release(b.damien.path, 'moi'); assert.equal(mine.running, false); assert.ok(await b.read()); await b.read(); assert.deepEqual(b.held(), []);
+  const c = await bench(), own = { id: 'moi', directory: c.damien.path, running: true, typed: true, output: '', over: true, changedAt: c.clock.now }; c.sessions.set('moi', own);
+  await c.on(); await c.read(SETTLE_MS); assert.ok(own.running); await c.read(QUIET_MS); assert.equal(own.running, false); assert.equal(c.launches.length, 1);
+});
+test('terminal ouvert et fini, mais personne n’attend l’agent : il reste', async () => {
+  const b = await bench(), own = { id: 'moi', directory: b.vincent.path, running: true, typed: true, output: '', over: true, changedAt: b.clock.now }; b.sessions.set('moi', own);
+  await b.on(); await b.read(SETTLE_MS); await b.read(QUIET_MS); await b.read(HOUR); assert.ok(own.running); assert.deepEqual(b.held(), []);
 });
