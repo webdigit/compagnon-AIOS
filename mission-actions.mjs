@@ -1,12 +1,14 @@
 // Agir sur une mission depuis la vue Missions. AIOS n'écrit rien dans les dossiers d'échange : il ouvre le terminal
 // de celui qui doit agir, avec la demande de l'opérateur. Les fichiers de la paire sont relus avant chaque demande.
+import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { handoffPath } from './team-channel.mjs';
-import { readPairExchanges, readExchangeFile } from './missions-exchange.mjs';
+import { readFinishedFile, readPairExchanges, readExchangeFile } from './missions-exchange.mjs';
+import { applyText, briefPrompt, gatherPrompt, PLAN_RULES, planFollowUp, REVIEW_LINE } from './plan-review.mjs';
 
 export const STALE_DAYS = 7;
 const key = p => path.resolve(p).toLowerCase();
-const STALE_VIEW = 'Cette mission ou cette paire a changé. Actualisez la vue.';
+const STALE_VIEW = 'Cette mission ou cette paire a changé. Actualisez la vue.', IN_REVIEW = 'Le Responsable qualité relit ce travail. AIOS le rend ensuite au pilote.';
 
 // Jours pleins depuis le dernier dépôt, d'après l'heure inscrite dans son nom.
 export function missionAge(stamp, now = Date.now()) {
@@ -32,11 +34,12 @@ export function missionTarget(action, exchange) {
 }
 
 export function missionPrompt(action, name, other, exchange, { text = '', now = Date.now() } = {}) {
-  const intro = head(now, name, other, exchange);
-  if (action === 'push') return `${intro} La main est à toi et je te relance. Relis les fichiers de cette mission, puis fais ce qui t'attend maintenant, selon ce module, et dépose ton fichier. Si elle est déjà close, range-la. Si quelque chose te bloque ou demande ma décision, dis-le-moi ici. Ne traite que cette mission. Termine en me disant en quelques lignes où elle en est.`;
+  const intro = head(now, name, other, exchange), plan = exchange.plan && missionTarget(action, exchange) === 'pilot' ? `\n${planFollowUp(exchange.plan)}` : '';
+  if (action === 'push' && plan && exchange.review?.state) return `${intro}\n${applyText({ ...exchange.review, id: exchange.id, colleague: other })}\nNe traite que ce plan. Termine en me disant en quelques lignes où il en est.`;
+  if (action === 'push') return `${intro} La main est à toi et je te relance. Relis les fichiers de cette mission, puis fais ce qui t'attend maintenant, selon ce module, et dépose ton fichier. Si elle est déjà close, range-la. Si quelque chose te bloque ou demande ma décision, dis-le-moi ici. ${plan ? `${plan}\nNe traite que ce plan.` : 'Ne traite que cette mission.'} Termine en me disant en quelques lignes où elle en est.`;
   if (action === 'stop' && !exchange.id) return `${intro} Ma décision : « J'arrête ce dépôt, il n'appelle plus de suite. » Déplace ce seul fichier dans _clos/, dans le même sous-dossier d'échange, sans changer son nom ni son contenu. N'efface rien. Confirme-moi en une ligne.`;
   if (action === 'stop') return `${intro} Ma décision, à citer mot pour mot : « J'arrête la mission ${exchange.id}. » Dépose le complement qui en cite l'abandon, avec la date d'aujourd'hui, l'en-tête et le marqueur de fin habituels. Son titre est exactement « # Mission ${exchange.id} abandonnée », rien d'autre sur cette ligne : c'est ce qu'AIOS lit pour la retirer. Puis range selon ce module, dans l'ordre prévu. N'efface aucun fichier et n'entreprends rien d'autre. Confirme-moi en une ligne.`;
-  if (action === 'answer') return `${intro} Tu as demandé ma décision. La voici, à citer mot pour mot :\n« ${text} »\nDépose le complement qui la cite avec la date d'aujourd'hui, sans la reformuler, et la mission reprend. Si j'arrête la mission, le titre du complement est exactement « # Mission ${exchange.id} abandonnée ». Si ma réponse ne suffit pas pour trancher, dis-le-moi ici et n'écris rien. Inscris-la aussi dans « Décisions de l'opérateur » du journal de la session.`;
+  if (action === 'answer') return `${intro} Tu as demandé ma décision. La voici, à citer mot pour mot :\n« ${text} »\nDépose le complement qui la cite avec la date d'aujourd'hui, sans la reformuler, et la mission reprend. Si j'arrête la mission, le titre du complement est exactement « # Mission ${exchange.id} abandonnée ». Si ma réponse ne suffit pas pour trancher, dis-le-moi ici et n'écris rien. Inscris-la aussi dans « Décisions de l'opérateur » du journal de la session.${plan}`;
   throw Error('Action non reconnue.');
 }
 
@@ -90,9 +93,11 @@ Si la demande est simple, ouvre la mission maintenant, selon noyau/en-paire.md, 
 Si elle est grande (plusieurs résultats à livrer l'un après l'autre, ou plusieurs agents), ne dépose rien encore. Montre-moi ici un plan court : deux à huit étapes, et pour chacune l'agent et le résultat attendu. N'y mets que des agents avec qui tu es en paire, et dis-moi s'il en manque un. J'approuve ce plan une seule fois. Ensuite, chaque étape est une mission à part, pour un seul exécutant : ouvre la première tout de suite, puis la suivante dès que tu as accepté celle dont elle dépend, en lui donnant le résultat obtenu. Garde le plan approuvé dans operational-state.md, pour qu'une étape acceptée appelle toujours la suivante. Dans la demande de chaque étape, sous l'en-tête, écris ces lignes telles quelles, AIOS les lit pour me montrer l'avancement :
 Plan : <titre court>
 Étape : <numéro> sur <total>
+${REVIEW_LINE}
 ## Le plan
 1. <agent> : <résultat attendu>
 2. <agent> : <résultat attendu>
+${PLAN_RULES()}
 Reviens vers moi seulement si une étape change le plan ou demande ma décision.
 Termine en me donnant le numéro et le sujet de la mission ouverte, et ce que tu attends de ${agent.name}.`;
 }
@@ -124,6 +129,13 @@ export async function prepareMission({ missions: graph, coordination }, agentAt,
     if (!waiting.length) throw Error('Aucune mission n’attend plus depuis une semaine. Actualisez la vue.');
     return { agent: pilot, prompt: sortPrompt(pilot, waiting, now) };
   }
+  if (action === 'gather') {
+    const { pilot, plan } = planOf(graph, agentAt, request);
+    if (plan.deliverable) throw Error(STALE_VIEW);
+    if (['review', 'applying'].includes(plan.review?.state)) throw Error(IN_REVIEW);
+    const again = plan.review && `[livrable · AIOS · ${stamp(now)}] ${pilot.name}, c'est moi, ton opérateur, par AIOS dans ton terminal. Le plan « ${plan.title} » attend encore son livrable.\n${applyText(plan.review)}`;
+    return { agent: pilot, prompt: again || gatherPrompt(pilot, plan, now) };
+  }
   if (action === 'open' || action === 'pair') {
     const agent = typeof executorPath === 'string' && agentAt(executorPath), lead = agent?.missionLead && agentAt(agent.missionLead);
     if (!agent) throw Error(STALE_VIEW);
@@ -137,16 +149,42 @@ export async function prepareMission({ missions: graph, coordination }, agentAt,
     }
     return { agent: lead, prompt: openPrompt(lead, agent, answerText(text, 'Écrivez votre demande avant de l’envoyer.'), pair.pilotSide ? '' : pairLine(agent, names.agent, names.lead, 'pilote', now), now) };
   }
-  if (!['push', 'stop', 'answer'].includes(action)) throw Error('Action non reconnue.');
+  if (!['push', 'stop', 'answer', 'brief'].includes(action)) throw Error('Action non reconnue.');
   const { member, pilot, executor } = pairOf(graph, agentAt, pilotPath, executorPath);
   const exchange = (await readPairExchanges(pilot, executor, member.name)).find(e => e.file === file);
-  if (!exchange || (action === 'answer') !== (exchange.waitingFor === 'operator') && action !== 'stop') throw Error(STALE_VIEW);
+  if (!exchange || (action === 'answer') !== (exchange.waitingFor === 'operator') && !['stop', 'brief'].includes(action)) throw Error(STALE_VIEW);
+  if (action === 'brief') { if (!exchange.plan) throw Error(STALE_VIEW); return { agent: pilot, prompt: briefPrompt(pilot, exchange.plan, now) }; }
+  exchange.review = member.exchanges?.find(e => e.file === file)?.review;
+  if (action === 'push' && exchange.waitingFor === 'pilot' && exchange.review?.state === 'review') throw Error(IN_REVIEW);
   const side = missionTarget(action, exchange), agent = side === 'pilot' ? pilot : executor, other = side === 'pilot' ? executor : pilot;
   return { agent, prompt: missionPrompt(action, agent.name, other.name, exchange, { text: action === 'answer' ? answerText(text) : '', now }) };
 }
 
+function planOf(graph, agentAt, request) {
+  const group = typeof request?.pilot === 'string' && (graph?.groups || []).find(g => key(g.coordinatorPath) === key(request.pilot)), pilot = group && agentAt(request.pilot);
+  const plan = pilot && (group.plans || []).find(p => p.title === request.plan);
+  if (!plan) throw Error(STALE_VIEW);
+  return { pilot, plan };
+}
+// Le livrable d'un plan : un texte rangé dans le dossier du pilote, jamais ailleurs. Le chemin vient d'un fichier d'agent.
+export async function readDeliverable(pilot, value) {
+  if (/^[a-z][a-z0-9+.-]+:\/\//i.test(value) || !/\.(md|txt)$/i.test(value)) throw Error('AIOS n’affiche que les livrables en texte (.md ou .txt). Ouvrez ce fichier dans son application.');
+  const outside = 'Ce livrable est hors du dossier du pilote : AIOS ne l’ouvre pas.', inside = (root, p) => { const r = path.relative(root, p); return !!r && !r.startsWith('..') && !path.isAbsolute(r); };
+  const file = path.resolve(pilot.path, value.replace(/\\/g, path.sep)); if (!inside(path.resolve(pilot.path), file)) throw Error(outside);
+  let info; try { info = await lstat(file); } catch { throw Error('Le livrable n’est pas à l’endroit indiqué. Demandez au pilote où il l’a rangé.'); }
+  if (!info.isFile() || !inside(await realpath(pilot.path), await realpath(file))) throw Error(outside);
+  if (info.size > 1000000) throw Error('Ce livrable est trop long pour être affiché ici.');
+  return { path: file, text: await readFile(file, 'utf8') };
+}
+
 export async function readMission(graph, agentAt, request) {
+  if (request?.plan) { const { pilot, plan } = planOf(graph, agentAt, request); return readDeliverable(pilot, plan.deliverable); }
   const { member, pilot, executor } = pairOf(graph, agentAt, request?.pilot, request?.executor);
+  if (request.done) {
+    const d = (member.done || []).find(d => d.id === request.done && d.stamp === request.stamp), side = request.side === 'executor' ? 'executor' : 'pilot', name = d && (side === 'executor' ? d.result : d.file);
+    if (!name) throw Error(STALE_VIEW);
+    return readFinishedFile(pilot, executor, member.name, side, name);
+  }
   return readExchangeFile(pilot, executor, member.name, request.side === 'executor' ? 'executor' : 'pilot', request.file);
 }
 

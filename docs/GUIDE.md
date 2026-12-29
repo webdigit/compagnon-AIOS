@@ -324,6 +324,27 @@ Plan : Refonte du site
 3. Damien : la mise en ligne
 ```
 
+À la fin du plan, le responsable réunit les résultats de toutes les étapes en un seul livrable, rangé dans `livrables/` de son dossier. Sa dernière revue porte alors deux lignes qu’AIOS lit :
+
+```
+Plan : Refonte du site
+Livrable : livrables/refonte-du-site.md
+```
+
+La vue Missions montre ce plan pendant 30 jours sous « Plans terminés », avec « Lire le livrable » pour un fichier `.md` ou `.txt` du dossier du responsable. Si toutes les étapes sont acceptées sans livrable, « Demander le livrable » le réclame.
+
+**La relecture du Responsable qualité.** Un plan est relu par un regard neuf à deux moments seulement : avant un choix important de ta part (un concept, un prix, une promesse), puis sur le livrable final. Une mission simple n’y passe pas, et le responsable vérifie seul les autres étapes.
+
+1. Le responsable prépare le document, dépose une demande dans `livrables/relecture/` et s’arrête.
+2. AIOS ouvre le Responsable qualité. Il vérifie que le document répond à ta demande de départ, que les chiffres et les sources tiennent d’une étape à l’autre, et qu’aucune promesse n’est intenable. Il ne vérifie rien sur internet.
+3. AIOS réveille le responsable avec cet avis. Il corrige une seule fois, puis te présente le choix ou le livrable, avec l’avis en deux lignes.
+
+AIOS doit être ouvert pour enchaîner ces temps, même si les échanges entre paires sont éteints. Si l’avis ne vient pas après deux essais, le responsable continue et te le dit. Si tu écris toi-même dans le terminal du responsable, l’avis y est posé sans être envoyé : tu appuies sur Entrée. Une demande née sans terminal ouvert sur cet ordinateur attend 30 minutes, car un autre ordinateur s’en charge peut-être.
+
+Un plan ouvert avant cette règle la reçoit à la relance ou au réveil suivant du responsable. Pour ne pas attendre, ouvre une de ses missions et clique sur « Transmettre la relecture finale ».
+
+**La pastille du menu Missions** compte ce que tu n’as pas encore ouvert : une mission simple terminée, le livrable d’un plan, une question qui t’attend. Les étapes intermédiaires d’un plan n’y comptent pas. Elle baisse dès que tu ouvres l’élément. Ce qui était terminé avant le premier démarrage de cette version ne compte pas.
+
 AIOS n’écrit dans aucun dossier d’agent : chaque action ouvre le terminal de celui qui doit agir, avec la demande. Si ce terminal est déjà ouvert, la demande y est écrite sans être envoyée, et tu l’envoies avec Entrée.
 
 ## Choisir le CLI

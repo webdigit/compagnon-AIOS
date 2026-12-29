@@ -585,6 +585,15 @@ async function autoPairs() {
   catch { /* un échec est noté sous la paire */ }
   finally { startingPair = false; }
 }
+// La relecture d'un plan par le Responsable qualité (plan-review.mjs).
+let startingReview = false;
+async function autoReviews() {
+  if (!window.aios?.startDueReview || startingReview) return;
+  startingReview = true;
+  try { const { started } = await window.aios.startDueReview(); if (started) { await window.aiosTerminal.open(started.session, { background: true }); load(); } }
+  catch { /* nouvel essai au passage suivant */ }
+  finally { startingReview = false; }
+}
 async function changePair(pilot, work) {
   if (settingPair) return; settingPair = true; pairMessages.delete(pilot.path); renderCompanionPilot();
   try { const r = await work(); if (!r?.ok) throw Error(r?.error || 'Réglage refusé.'); await reload(); }
@@ -1543,8 +1552,10 @@ function renderQualitySide(side) {
   side.replaceChildren();
   const host = meetingHost();
   const head = el('div', undefined, 'office-side-head');
-  head.append(el('h2', 'Responsable qualité'), el('span', host && meetingBusy(host) ? 'En réunion' : 'Disponible', 'office-side-state meet'));
-  side.append(head, el('p', 'Il challenge chaque leçon que le pilote propose à la réunion d’équipe : un cas réel, utile à plusieurs, vérifiable, sans doublon, et pas plus de vingt pratiques. Tu n’as rien à décider.', 'muted'));
+  head.append(el('h2', 'Responsable qualité'), el('span', snapshot.planReview ? 'En relecture' : host && meetingBusy(host) ? 'En réunion' : 'Disponible', 'office-side-state meet'));
+  side.append(head, el('p', 'Il challenge chaque leçon que le pilote propose à la réunion d’équipe : un cas réel, utile à plusieurs, vérifiable, sans doublon, et pas plus de vingt pratiques. Tu n’as rien à décider.', 'muted'), el('p', 'Il relit aussi les plans, avant un choix important de ta part puis sur le livrable final.', 'muted'));
+  const review = snapshot.planReview;
+  if (review) { side.append(el('p', `Il relit le plan « ${review.title} » de ${review.pilot}.`)); if (review.asks) side.append(el('p', 'Il attend sans doute une réponse de ta part dans son terminal.', 'warning')); const s = qualitySession(); if (s) side.append(button('Voir son terminal', () => window.aiosTerminal.open(s), 'office-side-open')); }
   if (!host) { side.append(el('p', 'Aucun pilote d’équipe au gabarit 0.53.0 pour l’instant.', 'muted')); return; }
   const m = host.meeting, box = el('section', undefined, 'office-side-meeting');
   box.append(el('h3', `Réunion de l’équipe de ${host.name}`), el('p', MEETING_STAGES[m.stage] || MEETING_STAGES.idle, 'muted'));
@@ -1553,7 +1564,7 @@ function renderQualitySide(side) {
   box.append(el('h3', practices.length ? `Bonnes pratiques en vigueur (${practices.length})` : 'Pas encore de bonne pratique'));
   if (practices.length) { const list = el('ul'); for (const x of practices) list.append(el('li', `${x.id} · ${x.text} · ${x.status}${x.where ? ` · ${x.where}` : ''}`)); box.append(list); }
   side.append(box);
-  const session = qualitySession() || (meetingBusy(host) ? pilotSession(host) : null);
+  const session = (!review && qualitySession()) || (meetingBusy(host) ? pilotSession(host) : null);
   if (session) side.append(button(m.stage === 'review' ? 'Voir le terminal du Responsable qualité' : `Voir le terminal de réunion de ${host.name}`, () => window.aiosTerminal.open(session), 'office-side-open'));
   side.append(button(`Ouvrir la fiche de ${host.name} (réglages de la réunion sous ⚙)`, () => go('desktop', host.path), 'office-side-open'));
 }
@@ -1685,6 +1696,8 @@ function render() {
     b.setAttribute('aria-current', view === m.id ? 'page' : 'false');
     b.append(el('span', m.icon, 'nav-icon'), el('span', m.name));
     if (m.id === 'interventions') b.append(el('small', agents.reduce((n, a) => n + a.items.length, 0), 'nav-count'));
+    const news = m.id === 'missions' ? missionNews() : 0;
+    if (news) { const dot = el('small', news, 'nav-count nav-news'), text = news > 1 ? `${news} résultats ou questions à ouvrir` : 'Un résultat ou une question à ouvrir'; dot.title = text; b.append(dot); b.setAttribute('aria-label', `${teamT(m.name)}. ${teamT(text)}`); }
     $('navigation').append(b);
   }
   $('agents').replaceChildren(); $('agentCount').textContent = agents.length;
@@ -1837,7 +1850,7 @@ async function load(forceRelease = false) {
     next = withoutDeparted(next);
     const progressChanged = reconcileUpdateProgress(next.agents);
     const pairs = g => JSON.stringify((g?.missions?.groups || []).map(x => x.members.map(m => m.relay))), pairsChanged = !!snapshot && pairs(snapshot) !== pairs(next);
-    const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.missions, snapshot.coordination, snapshot.departments, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.missions, next.coordination, next.departments, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
+    const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.missions, snapshot.planReview, snapshot.coordination, snapshot.departments, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.missions, next.planReview, next.coordination, next.departments, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
     window.aiosTerminal?.setDecisions?.(snapshot.agents);
     if (window.aiosTerminal?.renameAgent) for (const agent of snapshot.agents) window.aiosTerminal.renameAgent(agent.path, agent.name);
     if (changed) {
@@ -1855,6 +1868,7 @@ async function load(forceRelease = false) {
     setTimeout(autoPilotRecos, 12000);
     setTimeout(closeFinishedCare, 1000);
     setTimeout(autoTasks, 4500);
+    setTimeout(autoReviews, 1500);
     setTimeout(autoPairs, 7500);
     setTimeout(closeFinishedRecos, 1000);
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }

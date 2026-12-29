@@ -19,6 +19,8 @@ import { createAgentTasks, readSourceText, whenFromRule } from '../../agent-task
 import { createDoctorCare } from '../../doctor-care.mjs';
 import { attachPilotCare, settleFalseAlarms } from '../../pilot-care.mjs';
 import { attachPilotRecos } from '../../pilot-recos.mjs';
+import { createPlanReview } from '../../plan-review.mjs';
+import { createMissionNews } from '../../mission-news.mjs';
 import { createPairRelay, relayArguments, relayFolders } from '../../pair-relay.mjs';
 import { previewDecision, acceptDecision } from '../../decision-receipts.mjs';
 import { createAgreementJournal, confirmPilotAgreements } from '../../agreement-journal.mjs';
@@ -122,6 +124,12 @@ export async function createBackend({ copyText }) {
       });
     } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
   }
+  // La relecture d'un plan (plan-review.mjs) et la pastille du menu Missions (mission-news.mjs).
+  const news = createMissionNews({ file: path.join(base, 'missions-vues.json') });
+  const reviews = createPlanReview({ file: path.join(base, 'relectures-aios.json'), qualityDir, terminals, opening: () => transmissions.opening, launch: (agent, mode, prompt, { works, endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+    const chosen = await transmissions.provider(agent);
+    return terminals.start(agent, mode, prompt, chosen, { args: works.length ? relayArguments(chosen, await relayFolders(agent, works)) : [], endCode });
+  }) });
   const health = proposal('health', prepareHealthRepair, 'id', 'Prévisualisez le constat avant de continuer.');
 
   async function openClaude(directory, mode = 'session', createdVersion = '') {
@@ -205,7 +213,7 @@ export async function createBackend({ copyText }) {
         await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
-        await withSchedules(data, schedules); await tasks.attach(data); await relay.attach(data);
+        await withSchedules(data, schedules); await tasks.attach(data); await reviews.attach(data).catch(() => {}); await relay.attach(data); await news.attach(data);
         applyDepartments(data, namedDepartments); attachMissionLeads(data);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; knownMissions = data.missions; }
         return data;
@@ -288,6 +296,8 @@ export async function createBackend({ copyText }) {
     setPairRelay: (pilot, executor, on) => taskChange(() => relay.setEnabled(agentFor(pilot).path, agentFor(executor).path, on === true)),
     retryPairRelay: (pilot, executor) => taskChange(() => relay.retry(agentFor(pilot).path, agentFor(executor).path)),
     startDuePair: () => result(async () => ({ started: await relay.tick() })),
+    startDueReview: () => result(async () => ({ started: await reviews.tick() })),
+    openedMission: key => taskChange(() => news.open(key)),
     readTaskSource: (directory, source) => result(async () => {
       const found = (agentFor(directory).schedules || []).find(s => s.host === source?.host && s.id === source?.id); if (!found) throw Error('La tâche à reprendre n’est plus lisible. Actualisez la vue.');
       return { name: found.name, when: whenFromRule(found.rule), text: await readSourceText(found, scheduleLocations(host.env, host.homedir)) };

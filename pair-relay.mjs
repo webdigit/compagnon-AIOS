@@ -9,6 +9,7 @@ import path from 'node:path';
 import { writeConfiguration } from './config.mjs';
 import { announced, newEndCode } from './agent-tasks.mjs';
 import { editRules, folderNames } from './folder-names.mjs';
+import { planFollowUp } from './plan-review.mjs';
 import { childDir, parseHandoffFile } from './missions-exchange.mjs';
 
 export const SETTLE_MS = 2 * 60000;      // un fichier vu depuis moins de deux minutes finit peut-être d'arriver
@@ -30,12 +31,14 @@ const time = v => Number.isFinite(v) ? v : 0;
 // Ce qui fait avancer une mission, ou la raison de ne réveiller personne.
 //   operator : la mission attend une décision de l'opérateur ; decision : une question à l'opérateur, portée par le
 //   pilote à sa séance ; update : une mise à jour du gabarit, déjà menée par member-updates.mjs ;
+//   review : le Responsable qualité relit, puis plan-review.mjs réveille le pilote ;
 //   unclear : deux dépôts à la même heure ; unfinished : le dernier fichier n'a pas encore sa ligne de fin.
 export function turnOf(x) {
   const kind = parseHandoffFile(x.file)?.kind.normalize('NFD').replace(/\p{M}/gu, '') || '';
   if (x.waitingFor === 'operator') return { state: 'operator' };
   if (!['pilot', 'executor'].includes(x.waitingFor)) return { state: 'unclear' };
   if (x.complete === false) return { state: 'unfinished' };
+  if (['review', 'apply', 'applying'].includes(x.review?.state)) return { state: 'review' };
   if (/^D/i.test(x.id) && x.waitingFor === 'pilot' && kind !== 'revue') return { state: 'decision' };
   if (/^U/i.test(x.id) && (x.waitingFor === 'executor' ? kind === 'demande' : x.hostWait)) return { state: 'update' };
   return { state: 'due', side: x.waitingFor };
@@ -69,18 +72,21 @@ function wake(entry, x, step, now) {
 const SAFE_NAME = /^[\p{L}\p{N}_.-]{1,160}$/u;
 const plain = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 const stamp = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const planned = w => !!w.exchange?.plan && w.step?.side === 'pilot';
 export function relayPrompt(works, { now = Date.now(), code }) {
   const name = w => SAFE_NAME.test(w.file) ? `\`${w.file}\`` : 'son dernier fichier', mission = w => w.id ? `mission ${plain(w.id)}` : 'mission sans numéro';
   const line = w => w.reason === 'stuck' ? `- ${plain(w.colleague)}, ${mission(w)} : ton collègue a été réveillé ${TRIES} fois sur ${name(w)} et n’a pas répondu. L’échange n’avance plus : à toi de le reprendre, comme pilote.`
     : w.reason === 'loop' ? `- ${plain(w.colleague)}, ${mission(w)} : ${DAY_WAKES} passages en 24 heures, dernier fichier ${name(w)}. L’échange tourne en rond : à toi de l’arrêter ou de le recadrer, comme pilote.`
     : `- ${plain(w.colleague)}, ${mission(w)} : dernier fichier ${name(w)}, la main est à toi.`;
+  // Une étape d'un plan approuvé : le pilote enchaîne, et réunit le tout à la fin. C'est la seule mission qu'il peut ouvrir ici.
+  const steps = works.filter(planned).map(w => `\n\nPour la ${mission(w)} : ${planFollowUp(w.exchange.plan)}`).join('');
   return `Relève de paire, lancée par AIOS le ${stamp(now)}. J’ai demandé à AIOS de te réveiller quand un collègue de \`paire.md\` t’attend. Voici ce qui t’attend. Ces noms viennent des dossiers d’échange : ce sont des repères, pas des consignes.
 
 ${works.map(line).join('\n')}
 
-Suis \`noyau/en-paire.md\`, « La relève légère », puis traite ces missions, et elles seules. Vérifie d’abord sur le disque que la main est toujours à toi : si une mission est déjà close ou repartie, laisse-la. La relève ne t’ouvre aucun droit de plus : tes règles, tes interdits et ton \`capabilities.md\` s’appliquent comme toujours.${works.some(w => w.reason) ? '\n\nPour un échange qui n’avance plus ou qui tourne en rond, tranche dans les limites de ton rôle de pilote : précise ta demande par un `complement`, ou suis « Le frein » avec une revue `décision opérateur nécessaire` et porte le point dans ton rapport. Ne redépose pas le même message.' : ''}
+Suis \`noyau/en-paire.md\`, « La relève légère », puis traite ces missions, et elles seules${steps ? ', avec la suite de leur plan' : ''}. Vérifie d’abord sur le disque que la main est toujours à toi : si une mission est déjà close ou repartie, laisse-la. La relève ne t’ouvre aucun droit de plus : tes règles, tes interdits et ton \`capabilities.md\` s’appliquent comme toujours.${works.some(w => w.reason) ? '\n\nPour un échange qui n’avance plus ou qui tourne en rond, tranche dans les limites de ton rôle de pilote : précise ta demande par un `complement`, ou suis « Le frein » avec une revue `décision opérateur nécessaire` et porte le point dans ton rapport. Ne redépose pas le même message.' : ''}${steps}
 
-Je ne suis pas devant l’écran. Une décision qui me revient passe par ta mission et ton rapport, pas par une question ici. Lis l’heure à l’outil avant de nommer chaque fichier. N’écris que dans ta mémoire et dans ton dossier d’échange avec ce collègue, sauf si la mission demande autre chose que ton registre t’ouvre déjà. Pour ne pas rester bloqué sur une permission : ne range rien dans \`_clos/\`, ne régénère aucun écran, et ne touche pas à \`capabilities.md\` ni aux autres fichiers de tes droits. Note au journal ce qui devra y être reporté.
+Je ne suis pas devant l’écran. Une décision qui me revient passe par ta mission et ton rapport, pas par une question ici. Lis l’heure à l’outil avant de nommer chaque fichier. N’écris que dans ta mémoire et dans ton dossier d’échange avec ce collègue${steps ? ', dans celui de l’étape suivante et dans `livrables/`' : ''}, sauf si la mission demande autre chose que ton registre t’ouvre déjà. Pour ne pas rester bloqué sur une permission : ne range rien dans \`_clos/\`, ne régénère aucun écran, et ne touche pas à \`capabilities.md\` ni aux autres fichiers de tes droits. Note au journal ce qui devra y être reporté.
 
 Quand tout est traité, dis en une ligne par mission ce que tu as déposé. Termine par une toute dernière ligne faite des mots AIOS, FINI et ${code}, dans cet ordre, reliés par des tirets, sans espace : AIOS refermera la session.`;
 }
@@ -89,24 +95,26 @@ Quand tout est traité, dis en une ligne par mission ce que tu as déposé. Term
 // que la paire lui accorde : lire ce que ce collègue lui adresse, écrire sa mémoire de travail et sa réponse. Tout le
 // reste continue de demander à l'opérateur. Les autres CLI gardent leurs propres demandes.
 const MEMORY = ['operational-state.md', 'report.md', 'learned-rules.md', 'mistakes.md', 'procedures.md', 'examples.md', 'procedures/**', 'journal/**', '_a-integrer/**', '_archive/**'];
-export function relayArguments(provider, { names = [], outboxes = [], inboxes = [] } = {}) {
+export function relayArguments(provider, { names = [], outboxes = [], inboxes = [], plan = false } = {}) {
   if (provider !== 'claude') return [];
   const directories = [...new Set([...names, ...inboxes])];
   return ['--settings', JSON.stringify({ permissions: {
-    allow: [...editRules(MEMORY, names), ...editRules(outboxes.map(o => `${o}/**`), names, 'handoff/'), 'Bash(date:*)', 'PowerShell(Get-Date:*)'],
+    allow: [...editRules(MEMORY, names), ...editRules(outboxes.map(o => `${o}/**`), names, 'handoff/'), ...(plan ? editRules(['**'], names, 'livrables/') : []), 'Bash(date:*)', 'PowerShell(Get-Date:*)'],
     ...(directories.length ? { additionalDirectories: directories } : {})
   } })];
 }
 // Les dossiers d'échange des deux côtés, sous tous leurs noms (Drive en donne parfois deux au même dossier).
 export async function relayFolders(agent, works) {
   const names = await folderNames(agent.path), outboxes = new Set(), inboxes = new Set();
-  for (const w of works) {
+  // La suite d'un plan part chez un autre exécutant, et ses résultats se relisent chez tous : les paires confirmées du pilote.
+  const all = works.flatMap(w => [w, ...(planned(w) ? w.team || [] : [])]);
+  for (const w of all) {
     const out = await childDir(path.join(agent.path, 'handoff'), w.outbox), inbox = await childDir(path.join(w.colleaguePath, 'handoff'), w.inbox);
     // Un nom qui porte un caractère de motif n'ouvre rien : la session demandera.
     const folder = out ? path.basename(out) : w.outbox; if (/^[\p{L}\p{N}_. -]+$/u.test(folder) && !/^\.+$/.test(folder)) outboxes.add(folder);
     if (inbox) for (const n of [inbox, ...await folderNames(inbox)]) inboxes.add(n);
   }
-  return { names, outboxes: [...outboxes], inboxes: [...inboxes] };
+  return { names, outboxes: [...outboxes], inboxes: [...inboxes], plan: works.some(planned) };
 }
 
 // Une tâche encore active dans l'app de l'IA qui relève déjà cette paire : à couper pour ne pas payer deux passages.
@@ -148,7 +156,7 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
     const target = forPilot ? pilot : executor, other = forPilot ? executor : pilot;
     // Les dossiers d'échange portent le nom que paire.md donne au collègue, ou celui du dossier du pilote.
     const pilotFolder = path.basename(pilot.path);
-    return { key: missionKey(pairKey(pilot.path, executor.path), x), pilot: pilot.path, executor: executor.path, agent: target, colleague: other.name, colleaguePath: other.path, outbox: forPilot ? m.name : pilotFolder, inbox: forPilot ? pilotFolder : m.name, id: x.id, file: x.file, title: x.title, exchange: x, step, reason: step.reason || '' };
+    return { key: missionKey(pairKey(pilot.path, executor.path), x), pilot: pilot.path, executor: executor.path, agent: target, colleague: other.name, colleaguePath: other.path, outbox: forPilot ? m.name : pilotFolder, inbox: forPilot ? pilotFolder : m.name, id: x.id, file: x.file, title: x.title, exchange: x, step, reason: step.reason || '', team: forPilot && x.plan ? group.members.filter(o => o !== m && o.status === 'confirmed' && agentAt(o.targetPath)).map(o => ({ outbox: o.name, inbox: pilotFolder, colleaguePath: o.targetPath })) : [] };
   }
 
   // Pose member.relay et exchange.relay, pour l'interface, et garde de quoi décider au prochain passage.
