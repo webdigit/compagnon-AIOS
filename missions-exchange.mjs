@@ -65,6 +65,9 @@ export function missionPlan(head) {
   const steps = [...list.matchAll(/^\s*(\d{1,2})[.)]\s+(.+)$/gm)].filter((m, i) => +m[1] === i + 1).map(m => clean(m[2]));
   return { title: clean(title[1]), step: +at[1], total: +at[2], steps: steps.length === +at[2] ? steps : [] };
 }
+// La réponse d'un membre qui n'a pas pu écrire sur son hôte (gabarit 0.55.0, et la forme d'avant).
+export const WAITS_FOR_HOST = /attend un h[ôo]te qui [ée]crit|attend une session o[ùu] (?:je peux|il peut|on peut) [ée]crire/i;
+const endedText = text => /^\[fin de [^\]]+\]$/i.test(text.trimEnd().split(/\r?\n/).at(-1).replace(/[*_`\\]/g, '').trim());
 
 export function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
   const grouped = new Map();
@@ -96,14 +99,17 @@ export function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
       openedBy: opening ? opening.side : latest.missionId.startsWith('D') ? 'executor' : 'pilot',
       waitingFor: both ? '' : asksOperator(latest) ? 'operator' : latest.side === 'pilot' ? 'executor' : 'pilot',
       waitingNote: both ? 'Deux dépôts à la même heure. Le sens de l’attente n’est pas tranché.' : '',
-      file: latest.name
+      file: latest.name,
+      // Un dépôt sans sa ligne de fin n'est pas encore arrivé (noyau/en-paire.md, « Le dossier d'échange », point 5).
+      complete: latest.ended !== false,
+      hostWait: WAITS_FOR_HOST.test(String(latest.head || ''))
     });
   }
   exchanges.sort((a, b) => b.stamp.localeCompare(a.stamp) || a.title.localeCompare(b.title, 'fr'));
   return exchanges.slice(0, 80);
 }
 
-async function childDir(parent, label) {
+export async function childDir(parent, label) {
   const wanted = handoffSlug(label);
   if (!wanted) return '';
   let entries;
@@ -126,7 +132,8 @@ async function listOpen(dir) {
     try {
       const info = await lstat(full);
       if (!info.isFile() || info.isSymbolicLink() || info.size > 200000) continue;
-      files.push({ name: entry.name, head: (await readFile(full, 'utf8')).slice(0, 4000) });
+      const text = await readFile(full, 'utf8');
+      files.push({ name: entry.name, head: text.slice(0, 4000), ended: endedText(text) });
     } catch { /* Un fichier illisible ne masque pas les autres dépôts. */ }
     if (files.length >= 200) break;
   }

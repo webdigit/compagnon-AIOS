@@ -41,6 +41,10 @@ les modifie pas. AIOS a aussi **ses propres tâches planifiées** : une phrase e
 terminal, quelle que soit son IA, tant que l'ordinateur est allumé et AIOS ouvert. Une tâche de Claude ou de Codex
 peut être copiée dans AIOS ; la copie attend que l'ancienne soit arrêtée.
 
+**Échanges entre paires** : quand deux agents travaillent en paire et que l'un a répondu, AIOS peut réveiller l'autre dans
+son terminal, puis refermer la session. C'est éteint au départ et ça se coche paire par paire, chez le pilote. Un échange
+qui n'avance plus revient au pilote, puis AIOS s'arrête et le dit. Même condition : ordinateur allumé et AIOS ouvert.
+
 Un clic sur « Toi » ouvre les **réglages pour tous** : une règle pour toute l'équipe ou tout un
 département (modèle, maintenance, mises à jour, bonnes pratiques, délégations), et les agents qui font
 exception. Une exception reste en place quand vous changez la règle.

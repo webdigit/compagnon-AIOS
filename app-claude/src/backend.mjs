@@ -19,6 +19,7 @@ import { createAgentTasks, readSourceText, whenFromRule } from '../../agent-task
 import { createDoctorCare } from '../../doctor-care.mjs';
 import { attachPilotCare, settleFalseAlarms } from '../../pilot-care.mjs';
 import { attachPilotRecos } from '../../pilot-recos.mjs';
+import { createPairRelay, relayArguments, relayFolders } from '../../pair-relay.mjs';
 import { previewDecision, acceptDecision } from '../../decision-receipts.mjs';
 import { createAgreementJournal, confirmPilotAgreements } from '../../agreement-journal.mjs';
 import { setPilotMaintenance } from '../../pilot-maintenance.mjs';
@@ -80,6 +81,11 @@ export async function createBackend({ copyText }) {
   const schedules = () => loadScheduleSources(scheduleLocations(host.env, host.homedir), { openThreads: codexThreadCwds });
 
   const tasks = createAgentTasks({ file: path.join(base, 'taches-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => terminals.start(agent, 'task', prompt, await transmissions.provider(agent))) });
+  // Les échanges entre paires (pair-relay.mjs) : l'agent attendu est réveillé dans son terminal.
+  const relay = createPairRelay({ file: path.join(base, 'paires-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt, { works, endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+    const chosen = await transmissions.provider(agent);
+    return terminals.start(agent, 'pair', prompt, chosen, { args: relayArguments(chosen, await relayFolders(agent, works)), endCode });
+  }) });
   const taskChange = work => result(work).finally(() => { pending = null; });
 
   const proposal = (kind, prepare, refName, previewFirst) => async (action, directory, reference, revision) => {
@@ -199,7 +205,7 @@ export async function createBackend({ copyText }) {
         await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
-        await withSchedules(data, schedules); await tasks.attach(data);
+        await withSchedules(data, schedules); await tasks.attach(data); await relay.attach(data);
         applyDepartments(data, namedDepartments); attachMissionLeads(data);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; knownMissions = data.missions; }
         return data;
@@ -251,7 +257,7 @@ export async function createBackend({ copyText }) {
     prepareAgentDeletion: directory => result(async () => deletion.prepare(agentFor(directory), [...roots], [...knownAgents.values()])),
     deleteAgent: (directory, token, folder, code) => serial(async () => {
       const agent = agentFor(directory), done = await deletion.confirm(agent, [...roots], token, folder, code);
-      knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); pending = null; return done;
+      knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); await relay.removeAgent(agent.path).catch(() => {}); pending = null; return done;
     }),
     openClaude: directory => openClaude(directory),
     startNewCompanion: (directory, creation) => openClaude(directory, 'create', creation),
@@ -278,6 +284,10 @@ export async function createBackend({ copyText }) {
     removeTask: (directory, id) => taskChange(() => tasks.remove(agentFor(directory), id)),
     runTask: (directory, id) => taskChange(() => tasks.runNow(agentFor(directory), id)),
     startDueTask: () => result(async () => ({ started: await tasks.tick(knownAgents.values()) })),
+    // Les échanges entre paires (pair-relay.mjs).
+    setPairRelay: (pilot, executor, on) => taskChange(() => relay.setEnabled(agentFor(pilot).path, agentFor(executor).path, on === true)),
+    retryPairRelay: (pilot, executor) => taskChange(() => relay.retry(agentFor(pilot).path, agentFor(executor).path)),
+    startDuePair: () => result(async () => ({ started: await relay.tick() })),
     readTaskSource: (directory, source) => result(async () => {
       const found = (agentFor(directory).schedules || []).find(s => s.host === source?.host && s.id === source?.id); if (!found) throw Error('La tâche à reprendre n’est plus lisible. Actualisez la vue.');
       return { name: found.name, when: whenFromRule(found.rule), text: await readSourceText(found, scheduleLocations(host.env, host.homedir)) };

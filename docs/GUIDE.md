@@ -231,6 +231,19 @@ Dans la Carte, ouvrir un agent, puis **Tâches planifiées**, puis **Nouvelle t�
 
 **Reprendre une tâche de Claude ou de Codex** : sur sa fiche, **Reprendre dans AIOS** copie la consigne et l’horaire. AIOS ne peut pas arrêter l’ancienne : c’est à faire dans l’app de l’IA. La nouvelle attend tant que l’ancienne est activée, puis part au passage suivant. Quand AIOS ne peut pas lire l’état de l’ancienne (partie dans le cloud, ou supprimée), un bouton permet de dire qu’elle est arrêtée.
 
+## Échanges entre paires
+
+Les agents qui travaillent en paire se répondent par fichiers, dans leur dossier `handoff/`. AIOS peut faire avancer ces échanges à la place des tâches de relance créées dans l’app de l’IA. C’est éteint au départ et ça se coche paire par paire : ouvrir le pilote, puis la roue dentée, puis **Échanges entre paires**.
+
+- **Qui est réveillé** : l’agent chez qui la main se trouve, dès que le fichier de l’autre est complet et qu’il est au repos. Tout ce qui l’attend part dans la même session. Rien à traiter, personne n’est réveillé. S’il a déjà un terminal ouvert, AIOS attend.
+- **Ses droits** : les siens, inchangés. Avec Claude, AIOS lui ouvre d’avance la lecture de ce que son collègue lui adresse, et l’écriture de sa mémoire de travail et de sa réponse. Tout le reste demande un accord, dans son terminal.
+- **À la fin** : la session se referme une minute après, sauf si quelqu’un y a tapé.
+- **Un échange qui n’avance plus** (deux réveils sans réponse, à une heure d’écart au moins) **ou qui tourne en rond** (huit réveils en 24 heures) va au pilote. S’il reste bloqué, AIOS s’arrête et l’affiche, avec un bouton **Relancer**.
+- **Ce qui attend l’opérateur** ne réveille personne : une mission marquée « décision opérateur nécessaire », une demande de décision (D) que le pilote porte à sa séance. Les mises à jour du gabarit (U) gardent leur propre chemin.
+- **Un seul ordinateur** s’en charge : celui où la case est cochée, allumé et AIOS ouvert. Le réglage reste dans sa configuration.
+
+AIOS ne touche pas aux tâches de Claude ou de Codex. Quand l’une d’elles semble déjà relever la paire, il la nomme : la couper évite de payer deux passages.
+
 ## Ouvrir Claude CLI depuis un compagnon
 
 Dans l’application de bureau Windows, sélectionner un compagnon puis cliquer sur **Ouvrir avec Claude CLI** en haut de sa vue. AIOS ouvre désormais un terminal intégré dans le répertoire du compagnon et lance Claude CLI. Saisir directement ses réponses dans ce panneau, y compris les accords demandés par Claude. Aucun mode de contournement des permissions Claude ou de la sécurité PowerShell n’est activé.

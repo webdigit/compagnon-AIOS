@@ -38,6 +38,7 @@ async function createWindow() {
   const { createDoctorCare } = await import('../doctor-care.mjs');
   const { attachPilotCare, settleFalseAlarms } = await import('../pilot-care.mjs');
   const { attachPilotRecos } = await import('../pilot-recos.mjs');
+  const { createPairRelay, relayArguments, relayFolders } = await import('../pair-relay.mjs');
   const doctor = createDoctorCare(smoke ? `${configFile}.doctor.json` : app.isPackaged ? path.join(app.getPath('userData'), 'doctor-state.json') : path.join(base, '.local', 'doctor-state.json'));
   // Les accords donnés ici, à côté de la configuration (voir agreement-journal.mjs).
   const { createAgreementJournal, confirmPilotAgreements } = await import('../agreement-journal.mjs');
@@ -183,7 +184,7 @@ async function createWindow() {
       if (action === 'prepare') return { ok: true, ...(await deletion.prepare(agent, [...roots], [...knownAgents.values()])) };
       if (action !== 'confirm') throw Error('Action inconnue.');
       saving = true;
-      try { const done = await deletion.confirm(agent, [...roots], token, folder, code); knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); pending = null; return { ok: true, ...done }; }
+      try { const done = await deletion.confirm(agent, [...roots], token, folder, code); knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); await relay.removeAgent(agent.path).catch(() => {}); pending = null; return { ok: true, ...done }; }
       finally { saving = false; }
     } catch (e) { return { ok: false, error: e.message }; }
   });
@@ -386,6 +387,11 @@ async function createWindow() {
   });
   // Les tâches planifiées d'AIOS (agent-tasks.mjs) : même logique que app-claude/src/backend.mjs.
   const tasks = createAgentTasks({ file: smoke ? `${configFile}.taches.json` : path.join(app.isPackaged ? app.getPath('userData') : path.join(base, '.local'), 'taches-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => terminals.start(agent, 'task', prompt, await transmissions.provider(agent))) });
+  // Les échanges entre paires (pair-relay.mjs) : l'agent attendu est réveillé dans son terminal.
+  const relay = createPairRelay({ file: smoke ? `${configFile}.paires.json` : path.join(app.isPackaged ? app.getPath('userData') : path.join(base, '.local'), 'paires-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt, { works, endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+    const chosen = await transmissions.provider(agent);
+    return terminals.start(agent, 'pair', prompt, chosen, { args: relayArguments(chosen, await relayFolders(agent, works)), endCode });
+  }) });
   const taskActions = {
     save: (agent, task) => tasks.save(agent, task), enable: (agent, id, enabled) => tasks.setEnabled(agent, id, enabled), confirm: (agent, id) => tasks.confirmSource(agent, id),
     remove: (agent, id) => tasks.remove(agent, id), run: (agent, id) => tasks.runNow(agent, id),
@@ -405,6 +411,19 @@ async function createWindow() {
   ipcMain.handle('aios:start-due-task', async event => {
     checkSender(event);
     try { return { ok: true, started: await tasks.tick(knownAgents.values()) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  const relayActions = { enable: (pilot, executor, on) => relay.setEnabled(pilot, executor, on === true), retry: (pilot, executor) => relay.retry(pilot, executor) };
+  ipcMain.handle('aios:pair-relay', async (event, action, pilot, executor, on) => {
+    checkSender(event);
+    try {
+      if (!Object.hasOwn(relayActions, action)) throw Error('Action non reconnue.');
+      await relayActions[action](decisionAgent(pilot).path, decisionAgent(executor).path, on); return { ok: true };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { pending = null; }
+  });
+  ipcMain.handle('aios:start-due-pair', async event => {
+    checkSender(event);
+    try { return { ok: true, started: await relay.tick() }; } catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('aios:team-meeting-settings', async (event, directory, patch) => {
     checkSender(event);
@@ -461,7 +480,7 @@ async function createWindow() {
         await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
-        await withSchedules(data); await tasks.attach(data);
+        await withSchedules(data); await tasks.attach(data); await relay.attach(data);
         applyDepartments(data, namedDepartments); attachMissionLeads(data);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; knownMissions = data.missions; }
         return data;

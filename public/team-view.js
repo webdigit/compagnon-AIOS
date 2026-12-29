@@ -142,7 +142,7 @@ function missionList(side, title, missions, empty = '') { if (!missions.length &
 function missionDetail(side, m) {
   const to = missionReceiver(m), owner = missionOwner(m), you = m.to === TEAM_YOU;
   side.append(el('h2', m.title || missionHead(m)), el('p', `${missionHead(m)}, entre ${m.pilot.name} et ${m.executor.name}`, 'muted'));
-  const ball = el('div', undefined, 'team-ball'); ball.append(el('p', you ? `C’est à toi de répondre : ${m.from.name} ne peut pas trancher à ta place.` : m.waitingFor ? `C’est à ${to.name} d’avancer.` : m.waitingNote)); if (missionStale(m)) ball.append(el('p', `Rien n’a bougé depuis ${m.days} jours.`)); side.append(ball);
+  const ball = el('div', undefined, 'team-ball'); ball.append(el('p', you ? `C’est à toi de répondre : ${m.from.name} ne peut pas trancher à ta place.` : m.waitingFor ? `C’est à ${to.name} d’avancer.` : m.waitingNote)); if (m.relay === 'due' || m.relay === 'again') ball.append(el('p', 'AIOS le réveille dès qu’il est au repos.')); if (m.relay === 'stopped') ball.append(el('p', 'AIOS s’est arrêté : cet échange n’avance plus.')); if (missionStale(m)) ball.append(el('p', `Rien n’a bougé depuis ${m.days} jours.`)); side.append(ball);
   const note = teamNote(m.key); if (note) side.append(note);
   if (m.plan) {
     side.append(el('h3', `Étape ${m.plan.step} sur ${m.plan.total} · ${m.plan.title}`)); const list = el('ol', undefined, 'team-plan');
