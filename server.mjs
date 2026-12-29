@@ -40,6 +40,7 @@ const server = http.createServer(async (req, res) => {
     assets['/i18n.js'] = ['i18n.js', 'text/javascript'];
     assets['/office-view.js'] = ['office-view.js', 'text/javascript'];
     assets['/map-view.js'] = ['map-view.js', 'text/javascript'];
+    assets['/team-view.js'] = ['team-view.js', 'text/javascript'];
     assets['/map-settings.js'] = ['map-settings.js', 'text/javascript'];
     const asset = assets[req.url];
     if (!asset) { res.writeHead(404).end(); return; }

@@ -1,4 +1,4 @@
-let snapshot, selected = '', query = '', kind = '', interventionAgent = '', missionSelection = '', busy = false, view = 'office';
+let snapshot, selected = '', query = '', kind = '', interventionAgent = '', busy = false, view = 'office';
 let draftRoots = null, settingsBusy = false, settingsMessage = '', settingsError = false;
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
@@ -1029,8 +1029,8 @@ const modules = [
   { id: 'interventions', icon: '◷', name: 'Interventions' },
   // Hors menu : ouverte depuis un compagnon, par « Voir les fichiers ».
   { id: 'files', name: 'Fichiers', hidden: true },
-  { id: 'coordination', icon: '⌘', name: 'Coordination', description: 'Les coordinateurs et leurs équipes, d’après les fichiers equipe.md.' },
-  { id: 'missions', icon: '⚑', name: 'Missions', description: 'Le pilote et les agents qu’il pilote, d’après les fichiers paire.md.' },
+  { id: 'coordination', icon: '⌘', name: 'Coordination', description: 'Qui travaille avec qui, et ce que chacun fait en ce moment. Clique sur un personnage pour voir ses compétences.' },
+  { id: 'missions', icon: '⚑', name: 'Missions', description: 'Un dossier posé devant un personnage, c’est une mission qui l’attend. Clique sur un dossier pour agir, sur un personnage pour voir les siens.' },
   { id: 'settings', icon: '⚙', name: 'Réglages' },
   { id: 'health', icon: '✚', name: 'Docteur', description: 'Bilan de santé : contrôles factuels des fichiers et déclarations, sans correction automatique.' }
 ];
@@ -1400,83 +1400,6 @@ function renderHealth() {
   }
   panel.append(el('p', 'Pour réparer un problème : cliquez sur « Proposer un correctif avec l’IA », acceptez ou refusez la proposition de l’agent dans le terminal, puis cliquez sur Actualiser pour vérifier.', 'notice'));
 }
-function renderCoordination(isMissions = false) {
-  const panel = $('planned'); panel.hidden = false; panel.replaceChildren();
-  const graph = snapshot[isMissions ? 'missions' : 'coordination'] || { groups: [], unlinked: snapshot.agents.map(a => a.path) };
-  const sourceFile = isMissions ? 'paire.md' : 'equipe.md';
-  const agentAt = path => snapshot.agents.find(a => a.path === path);
-  panel.append(el('p', 'Sous chaque agent : ses compétences par grade, lues dans capabilities.md. Le grade est propre à chaque compétence, pas à l’agent.', 'muted'));
-  panel.append(el('p', isMissions ? 'Les traits montrent les relations de pilotage déclarées dans paire.md. Cliquez sur le pilote ou un agent piloté pour voir les missions encore ouvertes dans leurs dossiers d’échange, et chez qui l’attente se trouve.' : 'Les traits représentent les membres déclarés dans equipe.md, pas une activité ou une délégation en temps réel. Cliquez sur un agent reconnu pour l’inspecter.', 'muted'));
-  for (const group of graph.groups) {
-    const coordinator = agentAt(group.coordinatorPath); if (!coordinator) continue;
-    const section = el('section', undefined, 'coord-group');
-    const title = el('div', undefined, 'sectiontitle'); title.append(el('h2', `${isMissions ? 'Pilotage par' : 'Équipe de'} ${coordinator.name}`), el('span', `${group.members.length} ${isMissions ? 'agents pilotés' : 'membres déclarés'}`, 'muted')); section.append(title);
-    const tree = el('div', undefined, 'coord-tree'); tree.setAttribute('aria-label', isMissions ? `${coordinator.name} pilote les agents suivants` : `${coordinator.name} coordonne les membres suivants`);
-    const parent = button('', () => { if (!isMissions) { go('desktop', coordinator.path); return; } missionSelection = missionSelection === coordinator.path ? '' : coordinator.path; render(); }, 'coord-node coordinator-node');
-    if (isMissions && missionSelection === coordinator.path) parent.classList.add('is-selected');
-    parent.append(el('span', isMissions ? 'PILOTE' : 'COORDINATEUR', 'label'), el('strong', coordinator.name), el('span', skillsSummary(coordinator), 'coord-grade'), el('small', isMissions ? 'Pilote →' : 'Coordonne →')); tree.append(parent);
-    const children = el('ul', undefined, 'coord-members');
-    for (const member of group.members) {
-      const row = el('li', undefined, 'coord-member'); const target = agentAt(member.targetPath);
-      const node = target ? button('', () => { if (!isMissions) { go('desktop', target.path); return; } missionSelection = missionSelection === target.path ? '' : target.path; render(); }, 'coord-node') : el('div', undefined, 'coord-node unresolved-node');
-      if (isMissions && target && missionSelection === target.path) node.classList.add('is-selected');
-      if (isMissions) node.append(el('span', 'AGENT PILOTÉ', 'label'));
-      node.append(el('strong', member.name), el('span', target ? target.name : member.project || 'Projet non renseigné', 'muted'));
-      if (target) node.append(el('span', skillsSummary(target), 'coord-grade'));
-      const labels = { unresolved: 'Dossier non identifié dans le périmètre', ambiguous: 'Association ambiguë · à vérifier', self: 'Auto-relation déclarée · à vérifier', 'coordinator-member': 'Membre également coordinateur · à vérifier', 'one-sided': 'Relation déclarée d’un seul côté · à vérifier', conflict: 'Rôles contradictoires entre les deux fichiers · à vérifier' };
-      if (labels[member.status]) node.append(el('small', labels[member.status], 'warning'));
-      else if (member.matchedBy === 'project-name') node.append(el('small', 'Associé par nom de projet', 'muted'));
-      row.append(node); children.append(row);
-    }
-    if (!group.members.length) children.append(el('li', isMissions ? 'Aucun agent piloté reconnu dans ce fichier.' : 'Aucun membre reconnu dans ce fichier.', 'muted'));
-    tree.append(children); section.append(tree);
-    const closed = isMissions ? [] : group.members.filter(m => m.status === 'resolved' && m.targetPath && channelClosed(m));
-    if (closed.length) {
-      section.append(el('p', `Canal de décision pas ouvert (equipe.md, « Décisions » ou « Ce qu’il m’adresse ») pour ${closed.map(m => m.name).join(', ')}. ${coordinator.name} ne peut ni trancher leur maintenance ni les mettre à jour.`, 'warning'), channelButton(coordinator, closed, closed.length > 1 ? `Ouvrir le canal pour ces ${closed.length} membres` : `Ouvrir le canal de ${closed[0].name}`, coordinator.path, render));
-      const message = pilotMessages.get(coordinator.path);
-      if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); section.append(note); }
-    }
-    if (isMissions && (missionSelection === coordinator.path || group.members.some(member => member.targetPath === missionSelection))) {
-      const shown = missionSelection === coordinator.path ? group.members : group.members.filter(member => member.targetPath === missionSelection);
-      const detail = el('div', undefined, 'mission-exchanges'); detail.id = 'missionExchanges';
-      const focus = shown.length === 1 ? agentAt(shown[0].targetPath) : null;
-      detail.append(el('h3', focus ? `Missions en cours · ${coordinator.name} et ${focus.name}` : `Missions en cours · ${coordinator.name}`));
-      for (const member of shown) {
-        const target = agentAt(member.targetPath);
-        if (shown.length > 1) detail.append(el('h3', member.name));
-        const exchanges = Array.isArray(member.exchanges) ? member.exchanges : [];
-        if (member.exchangeNote) detail.append(el('p', member.exchangeNote, 'warning'));
-        if (!exchanges.length) detail.append(el('p', 'Aucune mission en cours. Les fichiers rangés dans _clos ne comptent pas.', 'muted'));
-        for (const exchange of exchanges) {
-          const card = el('article', undefined, 'mission-exchange');
-          const who = name => name === 'pilot' ? coordinator.name : (target?.name || member.name);
-          const heading = exchange.id ? `Mission ${exchange.id}` : 'Dépôt sans numéro';
-          card.append(el('h4', exchange.title ? `${heading} · ${exchange.title}` : heading));
-          card.append(el('p', `Dernier dépôt : ${who(exchange.authorSide)}, le ${exchange.atLabel}, ${exchange.kindLabel}.`));
-          card.append(el('p', exchange.waitingFor ? `L’attente est chez ${who(exchange.waitingFor)}.` : exchange.waitingNote, 'mission-waiting'));
-          detail.append(card);
-        }
-      }
-      const fiche = button('Voir la fiche', () => go('desktop', focus ? focus.path : coordinator.path), 'skills-source');
-      detail.append(fiche);
-      section.append(detail);
-    }
-    for (const sourcePath of group.sourcePaths || [coordinator.path]) { const owner = agentAt(sourcePath); if (owner) section.append(button(`Consulter ${sourceFile} · ${owner.name} ↗`, () => source(owner, sourceFile), 'skills-source')); }
-    panel.append(section);
-  }
-  if (!graph.groups.length) panel.append(el('p', `Aucune relation reconnue dans ${sourceFile}. Aucun lien n’est déduit des noms ou des grades des agents.`, 'notice'));
-  if (isMissions && graph.unresolved?.length) {
-    panel.append(el('h2', 'Déclarations à vérifier'));
-    for (const row of graph.unresolved) { const owner = agentAt(row.ownerPath); if (owner) panel.append(button(`${owner.name} · ${row.role} avec ${row.name} · ${row.reason}`, () => source(owner, 'paire.md', row.line), 'wide')); }
-  }
-  if (graph.unlinked.length) {
-    panel.append(el('h2', 'Sans relation identifiée'));
-    panel.append(el('p', isMissions ? 'Ces agents ne figurent dans aucune paire lue. Cela ne prouve pas qu’ils ne sont pas pilotés.' : 'Ces agents ne sont pas reliés par les équipes lues. Cela ne prouve pas qu’ils ne sont pas coordonnés.', 'muted'));
-    const list = el('div', undefined, 'coord-unlinked');
-    graph.unlinked.forEach(path => { const a = agentAt(path); if (!a) return; const b = button('', () => go('desktop', a.path)); b.append(el('strong', a.name), el('span', skillsSummary(a), 'coord-grade')); list.append(b); }); panel.append(list);
-  }
-  panel.append(el('p', isMissions ? 'AIOS lit les dossiers handoff. Il n’ouvre, ne répond et ne range aucune mission.' : 'À venir : édition des équipes et suivi des délégations. Aucune relation n’est modifiée depuis cet écran.', 'notice'));
-}
 const healthProblems = agent => (snapshot.health?.agents || []).find(a => a.agentPath === agent.path)?.findings.filter(f => f.severity === 'confirmed') || [];
 function officeState(agent, running) {
   const key = value => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
@@ -1506,6 +1429,8 @@ const withoutDeparted = data => {
   const gone = path => departed.has(pathKey(path || ''));
   return { ...data, agents: data.agents.filter(a => !gone(a.path)), health: data.health && { ...data.health, agents: (data.health.agents || []).filter(a => !gone(a.agentPath)) } };
 };
+// Le pilote du Plateau est le compagnon qui pilote le plus d'agents d'après paire.md.
+const officePilotPath = () => (snapshot.missions?.groups || []).filter(g => snapshot.agents.some(a => a.path === g.coordinatorPath)).sort((x, y) => y.members.length - x.members.length)[0]?.coordinatorPath || '';
 function renderOffice() {
   if (!window.aiosOffice) return;
   const office = $('office');
@@ -1519,9 +1444,7 @@ function renderOffice() {
   }
   const running = window.aiosTerminal?.runningSessions?.() || [];
   const all = snapshot.agents.map(a => ({ key: a.path, name: a.name, quips: a.quips || [], ...officeState(a, running) }));
-  // Le pilote est le compagnon qui pilote le plus d'agents d'après paire.md.
-  const pilotGroup = (snapshot.missions?.groups || []).filter(g => all.some(a => a.key === g.coordinatorPath)).sort((x, y) => y.members.length - x.members.length)[0];
-  const pilot = pilotGroup ? all.find(a => a.key === pilotGroup.coordinatorPath) : null;
+  const pilotPath = officePilotPath(), pilot = pilotPath ? all.find(a => a.key === pilotPath) : null;
   // Réunion d'équipe en cours : les membres qui n'ont rien d'autre à faire (ni terminal, ni décision,
   // ni infirmerie) passent en salle de réunion, avec celui qui la mène.
   const meeting = officeMeeting(all, pilot);
@@ -1741,7 +1664,7 @@ function render() {
   companionCog.hidden = !selected || !visible[0] || !window.aios?.renameAgent; companionCog.disabled = renamingCompanion;
   $('subtitle').textContent = module.description || ({ desktop: 'Vos compagnons et les points à suivre, réunis dans un même espace.', interventions: 'Examiner les points déclarés, retrouver le contexte et les preuves.', files: 'Consulter les fichiers originaux, sans les modifier.', settings: 'Le périmètre et les limites de la lecture actuelle.' })[view];
   if (selected && visible[0]?.folderName) $('subtitle').textContent = `Dossier : ${visible[0].folderName}`;
-  $('pageBadge').textContent = ['desktop', 'interventions', 'office', 'map'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
+  $('pageBadge').textContent = ['desktop', 'interventions', 'office', 'map', 'missions', 'coordination'].includes(view) && window.aios?.acceptDecision ? 'Consultation · accords explicites' : 'Lecture seule';
   for (const id of ['stats', 'overview', 'listPanel', 'details', 'planned', 'settings', 'office', 'map']) $(id).hidden = true;
   renderInspector(selected ? visible[0] : null);
   renderAgentActions(selected ? visible[0] : null);
@@ -1750,10 +1673,11 @@ function render() {
   $('footerCount').textContent = `${agents.length} compagnons · ${agents.reduce((n, a) => n + a.items.length, 0)} points extraits`;
   document.body.classList.toggle('view-office', view === 'office' && !selected);
   document.body.classList.toggle('view-map', view === 'map');
+  document.body.classList.toggle('view-team', view === 'coordination' || view === 'missions');
   if (view === 'map') { renderMap(false); return; }
   if (view === 'office' && !selected) { renderOffice(); return; }
   if (view === 'coordination') { renderCoordination(); return; }
-  if (view === 'missions') { renderCoordination(true); return; }
+  if (view === 'missions') { renderMissions(); return; }
   if (view === 'health') { renderHealth(); return; }
   if (view === 'settings') {
     renderSettings(); return;
@@ -1859,7 +1783,7 @@ async function load(forceRelease = false) {
     else { const response = await fetch('/api/snapshot'); if (!response.ok) throw Error(response.status); next = await response.json(); }
     next = withoutDeparted(next);
     const progressChanged = reconcileUpdateProgress(next.agents);
-    const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.departments, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.departments, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
+    const changed = progressChanged || !snapshot || JSON.stringify([snapshot.agents, snapshot.missions, snapshot.coordination, snapshot.departments, snapshot.roots, snapshot.warnings, snapshot.release, snapshot.tools, snapshot.preferredTool, snapshot.health?.agents, snapshot.health?.recurring, snapshot.doctor, snapshot.doctorError]) !== JSON.stringify([next.agents, next.missions, next.coordination, next.departments, next.roots, next.warnings, next.release, next.tools, next.preferredTool, next.health?.agents, next.health?.recurring, next.doctor, next.doctorError]); snapshot = next;
     window.aiosTerminal?.setDecisions?.(snapshot.agents);
     if (window.aiosTerminal?.renameAgent) for (const agent of snapshot.agents) window.aiosTerminal.renameAgent(agent.path, agent.name);
     if (changed) {
@@ -1918,4 +1842,5 @@ if (window.aios?.acceptDecision) {
 window.addEventListener('aios-terminal-sessions-changed', updateTerminalIndicators);
 window.addEventListener('aios-terminal-sessions-changed', () => { if (snapshot && updateProgress.size && view !== 'office') render(); });
 window.addEventListener('aios-terminal-sessions-changed', () => { if (view === 'office' && !selected && snapshot) renderOffice(); });
+window.addEventListener('aios-terminal-sessions-changed', () => { if (['missions', 'coordination'].includes(view) && snapshot) render(); });
 load(); setInterval(load, 15000);

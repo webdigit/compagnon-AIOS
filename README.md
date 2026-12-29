@@ -79,7 +79,9 @@ respected.
 
 ### The pilot and the team
 
-- **Coordination** and **Missions** show the teams (`equipe.md`) and the pairs (`paire.md`).
+- **Coordination** draws the org chart of your teams (`equipe.md`), with the Floor's characters.
+- **Missions** puts each open mission in front of whoever must act: follow up, stop, answer, or start
+  a new one, always followed by the pilot.
 - **Maintenance by the pilot**: a checkbox, per agent or for the whole team, lets the pilot settle
   the routine maintenance of its members and update them to a new version of the template. Your
   first correction closes it again.
@@ -99,7 +101,7 @@ respected.
 - **Delete** an agent: you retype the folder name and a code, then the folder goes to your system's
   trash. Its colleagues say goodbye to it on the Floor.
 
-![Coordination: the coordinator and the members of its team](docs/images/coordination.png)
+![Coordination: the org chart of the team](docs/images/coordination.png)
 
 ## Install
 

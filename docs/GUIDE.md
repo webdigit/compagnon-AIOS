@@ -276,21 +276,42 @@ Dans la vue de consultation d’un compagnon, le tableau des compétences contie
 
 La correspondance repose sur le code de compétence ou un slug explicitement déclaré. Une mission générale n’est pas automatiquement utilisée comme description de chaque compétence. Les extraits longs sont coupés avec des points de suspension ; le texte complet reste dans la source. En cas d’absence, de format non reconnu ou de descriptions ambiguës au même niveau de priorité, la vue indique **Résumé non renseigné**. Aucun nouveau résumé n’est inscrit dans la mémoire de l’agent.
 
-## Schéma de coordination
+## Coordination : l’organigramme
 
-La rubrique **Coordination** représente chaque coordinateur disposant d’un `ai-memory/equipe.md` lisible et les membres déclarés dans sa section « Les membres ». Le coordinateur se trouve à gauche ; les branches mènent à ses membres. Les agents reconnus sont cliquables et ouvrent leur vue de consultation. **Consulter equipe.md** donne accès à la source de l’équipe.
+La rubrique **Coordination** dessine un organigramme avec les personnages du Plateau : toi en haut, puis chaque coordinateur qui dispose d’un `ai-memory/equipe.md` lisible, puis les membres déclarés dans sa section « Les membres ». Avec plusieurs départements, chacun a sa branche. Sous un personnage, un trait par compétence, plus clair quand le grade monte, et ce qu’il fait en ce moment (mêmes états que sur le Plateau). Un clic ouvre son volet : compétences et grades, dossiers à traiter, puis « Voir ses missions » et « Ouvrir la fiche ».
 
-Les correspondances utilisent un chemin du projet ou, à défaut, un nom de projet exact et unique. Les variantes d’espaces Unicode des chemins Drive sont normalisées pour la comparaison. Une association par nom est indiquée. Les chemins déclarés ne servent jamais à lire un dossier extérieur au périmètre choisi : un membre non reconnu reste représenté avec un avertissement.
+Les correspondances utilisent un chemin du projet ou, à défaut, un nom de projet exact et unique. Les variantes d’espaces Unicode des chemins Drive sont normalisées pour la comparaison. Les chemins déclarés ne servent jamais à lire un dossier extérieur au périmètre choisi : un membre non reconnu reste représenté, en gris, avec un avertissement.
 
-Les homonymes, auto-relations et membres eux-mêmes coordinateurs sont signalés comme points à vérifier. Le dessin reste sur un niveau par équipe, sans récursion. Les agents sans lien identifié sont listés séparément ; cela ne signifie pas qu’ils ne sont pas coordonnés. Aucun lien n’est déduit des grades ni des noms des membres seuls. L’absence d’un fichier equipe.md n’est pas une erreur pour un agent ordinaire.
+Les homonymes, auto-relations et membres eux-mêmes coordinateurs sont listés sous le dessin, dans « Déclarations à vérifier », avec les liens vers chaque `equipe.md`. Les agents sans équipe déclarée sont dessinés à part ; cela ne signifie pas qu’ils ne sont pas coordonnés. Aucun lien n’est déduit des grades ni des noms seuls. Aucun fichier d’agent n’est modifié.
 
-Le schéma décrit une déclaration, pas une activité en direct ni une vérification des droits de relance ou de délégation. L’édition des équipes et le suivi des missions restent à venir. Aucun fichier d’agent n’est modifié.
+## Missions : qui doit avancer
 
-## Pilotes et exécutants dans Missions
+La rubrique **Missions** lit les paires déclarées dans `ai-memory/paire.md` et les dossiers `handoff` des deux côtés. Chaque mission ouverte est un dossier posé devant celui qui doit avancer : le pilote, un compagnon, ou toi quand la dernière revue dit « décision opérateur nécessaire ». Le dépôt le plus récent donne le sens de l’attente. Une petite horloge signale une mission sans mouvement depuis plus de sept jours.
 
-La rubrique **Missions** lit les lignes de « Mes paires » dans `ai-memory/paire.md`. Le rôle « pilote » ou « exécutant » décrit chaque paire ; aucun rôle global n’est attribué à l’agent. Les relations réciproques concordantes sont regroupées en une branche. Une déclaration présente d’un seul côté, des rôles contradictoires, une auto-relation ou un dossier non identifié sont signalés. Les sources de chaque groupe restent consultables.
+Une mission close ne s’affiche plus, même si ses fichiers ne sont pas encore rangés : une revue « Verdict : accepté », un complément dont le titre dit la mission abandonnée ou un fichier de clôture suffit. Les fichiers rangés dans `_clos` ne comptent pas.
 
-Le schéma ne signifie pas à lui seul qu’une mission est en cours. Les chantiers « aucun » ne sont pas des missions actives. Cliquer le pilote, ou un agent piloté, liste les missions encore présentes dans les dossiers `handoff` des deux côtés. Une mission close ne s’affiche plus, même si ses fichiers ne sont pas encore rangés : une revue « Verdict : accepté », un complément dont le titre dit la mission abandonnée ou un fichier de clôture suffit. Les fichiers rangés dans `_clos` ne comptent pas. Pour chaque mission, le dépôt le plus récent indique le sens de l’attente : elle est chez celui qui n’a pas écrit ce dépôt. AIOS n’ouvre, ne répond et ne range aucune mission.
+Un clic sur un dossier ouvre ses actions dans le volet, sans défiler :
+
+- **Relancer** celui qui doit avancer.
+- **Arrêter la mission**, en deux clics : celui qui la conduit note ta décision et range les fichiers. Rien n’est effacé.
+- **Répondre** à une question posée à l’opérateur, avec la question sous les yeux. Ta réponse part mot pour mot.
+- **Lire le dernier fichier**.
+- **Demander au pilote de faire le tri**, quand des missions n’avancent plus. Il propose, tu décides.
+
+**Nouvelle mission** : choisis un compagnon et écris ce que tu attends. La demande part toujours au responsable de son département, qui ouvre la mission, la suit et la clôt. Le responsable est le pilote qui y mène le plus de compagnons, d’après `equipe.md` et `paire.md`. Un compagnon sans responsable ne reçoit rien : ajoute-le d’abord à une équipe. Si le responsable et le compagnon ne sont pas encore en paire, AIOS ouvre aussi le terminal du compagnon, car chacun écrit seulement dans son propre `paire.md`.
+
+Si la demande est grande, le responsable montre d’abord un plan de deux à huit étapes, que tu approuves une fois. Chaque étape devient une mission à part. Sa demande porte alors ces lignes, qu’AIOS lit pour afficher l’avancement :
+
+```
+Plan : Refonte du site
+Étape : 2 sur 3
+## Le plan
+1. Alice : les textes validés
+2. Damien : la maquette
+3. Damien : la mise en ligne
+```
+
+AIOS n’écrit dans aucun dossier d’agent : chaque action ouvre le terminal de celui qui doit agir, avec la demande. Si ce terminal est déjà ouvert, la demande y est écrite sans être envoyée, et tu l’envoies avec Entrée.
 
 ## Choisir le CLI
 

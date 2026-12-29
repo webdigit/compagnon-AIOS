@@ -50,6 +50,22 @@ export function closesMission(file) {
   return false;
 }
 
+// La revue « décision opérateur nécessaire » suspend la mission : ni le pilote ni l'exécutant n'avance sans l'opérateur.
+export function asksOperator(file) {
+  return plain(file.kind) === 'revue' && /^\s*verdict\s*:\s*decision operateur necessaire\b/m.test(plain(file.head).replace(/[*_`\\]/g, ''));
+}
+
+// L'étape d'un plan approuvé par l'opérateur, écrite par le pilote dans la demande (mission-actions.mjs) :
+// « Plan : … », « Étape : 2 sur 4 », puis « ## Le plan » et une ligne numérotée par étape.
+export function missionPlan(head) {
+  const text = String(head || '').replace(/\r/g, ''), clean = v => v.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  const title = /^[\s*_-]*Plan[*_]*\s*:\s*(.+)$/im.exec(text), at = /^[\s*_-]*[ÉE]tape[*_]*\s*:[\s*_]*(\d{1,2})\s+sur\s+(\d{1,2})\b/im.exec(text);
+  if (!title || !at || +at[1] < 1 || +at[1] > +at[2] || +at[2] > 20) return null;
+  const list = /^##\s+Le plan\s*$([\s\S]*?)(?=^#|$(?![\s\S]))/im.exec(text)?.[1] || '';
+  const steps = [...list.matchAll(/^\s*(\d{1,2})[.)]\s+(.+)$/gm)].filter((m, i) => +m[1] === i + 1).map(m => clean(m[2]));
+  return { title: clean(title[1]), step: +at[1], total: +at[2], steps: steps.length === +at[2] ? steps : [] };
+}
+
 export function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
   const grouped = new Map();
   for (const file of [...pilotFiles.map(item => ({ ...item, side: 'pilot' })), ...executorFiles.map(item => ({ ...item, side: 'executor' }))]) {
@@ -67,6 +83,8 @@ export function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
     const latest = files[0];
     const tied = files.filter(file => file.stamp === latest.stamp);
     const both = tied.some(file => file.side === 'pilot') && tied.some(file => file.side === 'executor');
+    // Qui a ouvert la mission la conduit : une mission D est ouverte par le membre, même si paire.md en fait l'exécutant.
+    const opening = [...files].reverse().find(file => file.kind === 'demande');
     exchanges.push({
       id: latest.missionId,
       title: titleFrom(latest.head, latest.slug),
@@ -74,13 +92,15 @@ export function missionExchanges({ pilotFiles = [], executorFiles = [] }) {
       authorSide: latest.side,
       atLabel: formatHandoffStamp(latest.stamp),
       stamp: latest.stamp,
-      waitingFor: both ? '' : latest.side === 'pilot' ? 'executor' : 'pilot',
+      plan: missionPlan(opening?.head),
+      openedBy: opening ? opening.side : latest.missionId.startsWith('D') ? 'executor' : 'pilot',
+      waitingFor: both ? '' : asksOperator(latest) ? 'operator' : latest.side === 'pilot' ? 'executor' : 'pilot',
       waitingNote: both ? 'Deux dépôts à la même heure. Le sens de l’attente n’est pas tranché.' : '',
       file: latest.name
     });
   }
   exchanges.sort((a, b) => b.stamp.localeCompare(a.stamp) || a.title.localeCompare(b.title, 'fr'));
-  return exchanges.slice(0, 80).map(({ stamp, ...exchange }) => exchange);
+  return exchanges.slice(0, 80);
 }
 
 async function childDir(parent, label) {
@@ -119,6 +139,17 @@ export async function readPairExchanges(pilot, executor, colleagueName) {
     listOpen(await childDir(path.join(executor.path, 'handoff'), path.basename(pilot.path)))
   ]);
   return missionExchanges({ pilotFiles, executorFiles });
+}
+
+// Le texte d'un dépôt encore ouvert de la paire, relu au moment du clic. Le nom doit figurer dans les dossiers listés :
+// aucun chemin venu de l'interface n'est ouvert.
+export async function readExchangeFile(pilot, executor, colleagueName, side, name) {
+  const dir = side === 'pilot'
+    ? await childDir(path.join(pilot.path, 'handoff'), colleagueName)
+    : await childDir(path.join(executor.path, 'handoff'), path.basename(pilot.path));
+  if (!(await listOpen(dir)).some(file => file.name === name)) throw Error('Ce fichier n’est plus dans le dossier d’échange. Actualisez la vue.');
+  const file = path.join(dir, name);
+  return { path: file, text: await readFile(file, 'utf8') };
 }
 
 export async function attachMissionExchanges(agents, graph) {
