@@ -288,7 +288,7 @@ Le schéma décrit une déclaration, pas une activité en direct ni une vérific
 
 La rubrique **Missions** lit les lignes de « Mes paires » dans `ai-memory/paire.md`. Le rôle « pilote » ou « exécutant » décrit chaque paire ; aucun rôle global n’est attribué à l’agent. Les relations réciproques concordantes sont regroupées en une branche. Une déclaration présente d’un seul côté, des rôles contradictoires, une auto-relation ou un dossier non identifié sont signalés. Les sources de chaque groupe restent consultables.
 
-Le schéma ne signifie pas à lui seul qu’une mission est en cours. Les chantiers « aucun » ne sont pas des missions actives. Cliquer le pilote, ou un agent piloté, liste les missions encore présentes dans les dossiers `handoff` des deux côtés. Les fichiers rangés dans `_clos` ne comptent pas. Pour chaque mission, le dépôt le plus récent indique le sens de l’attente : elle est chez celui qui n’a pas écrit ce dépôt. AIOS n’ouvre, ne répond et ne range aucune mission.
+Le schéma ne signifie pas à lui seul qu’une mission est en cours. Les chantiers « aucun » ne sont pas des missions actives. Cliquer le pilote, ou un agent piloté, liste les missions encore présentes dans les dossiers `handoff` des deux côtés. Une mission close ne s’affiche plus, même si ses fichiers ne sont pas encore rangés : une revue « Verdict : accepté », un complément dont le titre dit la mission abandonnée ou un fichier de clôture suffit. Les fichiers rangés dans `_clos` ne comptent pas. Pour chaque mission, le dépôt le plus récent indique le sens de l’attente : elle est chez celui qui n’a pas écrit ce dépôt. AIOS n’ouvre, ne répond et ne range aucune mission.
 
 ## Choisir le CLI
 
