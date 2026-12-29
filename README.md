@@ -90,8 +90,8 @@ respected.
 - **Missions** puts each open mission in front of whoever must act: follow up, stop, answer, or start
   a new one, always followed by the pilot.
 - **Voice**: AIOS says in one sentence when the lead has finished something or needs you, with a voice installed on
-  the computer (nothing goes online). The speaker icon at the top turns it off. To dictate a mission, use the
-  system's own dictation: Windows + H, or the Mac's.
+  the computer (nothing goes online). The speaker icon at the top turns it off. Pick and preview the voice in
+  Settings. To dictate a mission, use the system's own dictation: Windows + H, or the Mac's.
 - **Maintenance by the pilot**: a checkbox, per agent or for the whole team, lets the pilot settle
   the routine maintenance of its members and update them to a new version of the template. Your
   first correction closes it again.

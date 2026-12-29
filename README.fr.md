@@ -86,8 +86,9 @@ renommé, par exemple) sont respectés.
 - **Missions** pose chaque mission ouverte devant celui qui doit avancer : relancer, arrêter, répondre,
   ou en lancer une nouvelle, toujours suivie par le pilote.
 - **Voix** : AIOS dit en une phrase quand le responsable a terminé un travail ou a besoin de vous, avec une voix
-  installée sur l'ordinateur (rien ne part en ligne). Le haut-parleur, en haut, la coupe. Pour dicter une mission,
-  la dictée du système suffit : Windows + H, ou celle du Mac.
+  installée sur l'ordinateur (rien ne part en ligne). Le haut-parleur, en haut, la coupe. La voix se
+  choisit et s'écoute dans les Réglages. Pour dicter une mission, la dictée du système suffit : Windows + H, ou
+  celle du Mac.
 - **Maintenance par le pilote** : une case, par agent ou pour toute l'équipe, laisse le pilote
   trancher la maintenance courante de ses membres et les mettre à jour vers une nouvelle version du
   gabarit. La première correction de votre part la referme.
