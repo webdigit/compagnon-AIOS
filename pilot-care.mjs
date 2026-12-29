@@ -6,6 +6,8 @@
 // « maintenance par le pilote » donné sur cet ordinateur.
 import { editRules } from './folder-names.mjs';
 import path from 'node:path';
+import { lstat } from 'node:fs/promises';
+import { fingerprint } from './decision-format.mjs';
 
 export const CARE_WAIT_MS = 10 * 60000;        // le constat doit tenir 10 min : un fichier en cours d'écriture ou de synchro n'est pas une panne
 export const CARE_QUIET_MS = 7 * 86400000;     // un problème qui revient dans la semaine n'est pas redemandé
@@ -31,7 +33,7 @@ export function trackCare(previous, findings, now = Date.now()) {
     if (!entry || (entry.goneAt && !recent(entry))) next[key] = { seenAt: at };
     else { const { goneAt, ...kept } = entry; next[key] = kept; }
   }
-  for (const [key, entry] of Object.entries(before)) if (!keys.has(key) && recent(entry)) next[key] = { ...entry, goneAt: entry.goneAt || at };
+  for (const [key, entry] of Object.entries(before)) if (!keys.has(key) && recent(entry)) { const { falseAlarm, ...kept } = entry; next[key] = { ...kept, goneAt: entry.goneAt || at }; }
   return next;
 }
 export const careDue = (tracked, now = Date.now()) => Object.entries(tracked || {})
@@ -47,11 +49,40 @@ export function carePilot(agent, data, active = round => round?.care !== false) 
   return pilot?.team && !same(pilot.path, agent.path) && active(pilot.pilotRound) ? pilot : null;
 }
 
+// ---------- Les fausses alertes (29/12/2026, premier vrai soin chez JC : le fichier « absent » était là).
+// Dernière vérification avant d'ouvrir un soin, faite à part du Docteur : un fichier dit absent est cherché sur le disque.
+export async function stillMissing(directory, finding) {
+  if (finding.rule !== 'FILE_MISSING') return true;
+  try { return !(await lstat(path.join(directory, 'ai-memory', ...finding.file.split('/')))).isFile(); } catch (e) { return e.code === 'ENOENT'; }
+}
+// L'agent qui a tout vérifié et n'a rien trouvé termine par ce mot. La demande le décrit sans l'écrire : son écho ne compte pas.
+export const falseAlarmMark = code => `AIOS-FAUSSE-ALERTE-${code}`;
+export const falseAlarmRequest = code => `Si, après vérification, tous ces constats sont de fausses alertes et que tu n’attends rien de moi, ajoute une toute dernière ligne faite des mots AIOS, FAUSSE, ALERTE et ${code}, dans cet ordre, reliés par des tirets, sans espace : AIOS classera l’alerte et refermera la session. Au moindre doute, n’écris pas cette ligne.`;
+// Ce que l'agent a vérifié : ce constat-là, dans cette version. S'il change, il redevient « à régler ».
+export const alarmPrint = (version, f) => fingerprint(JSON.stringify([version || '', f.rule, f.file, f.detail || '', f.evidence || '']));
+const screen = output => String(output || '').slice(-60000).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/[\r\n]/g, '');
+// À chaque lecture, avant le Docteur : les soins où l'agent a écrit ce mot. L'alerte classée, l'interface clôture le soin.
+export async function settleFalseAlarms(terminals, doctor) {
+  for (const s of terminals.sessions.values()) {
+    if (!s.falseAlarm || s.falseAlarm.settled || !screen(s.output).includes(falseAlarmMark(s.falseAlarm.code))) continue;
+    await doctor.careFalseAlarm(s.directory, s.falseAlarm.prints); s.falseAlarm.settled = true;
+  }
+}
+// Un constat classé reste visible, « à regarder » : il ne retient plus l'agent à l'infirmerie.
+function dismissFalseAlarms(agent, data, tracked) {
+  for (const f of (data.health?.agents || []).find(a => a.agentPath === agent.path)?.findings || []) {
+    const entry = isCareable(f) && tracked?.[careKey(f)];
+    if (!entry?.falseAlarm || entry.falseAlarm !== alarmPrint(agent.version, f)) continue;
+    f.severity = 'review'; f.action = 'Rien à faire. L’agent a vérifié et n’a rien trouvé : fausse alerte. Si le constat change, le Docteur le signalera de nouveau.';
+  }
+}
+
 // Pose agent.pilotCare = { pilot, pilotPath, keys, repair } quand une demande est due, et agent.careAskedAt quand elle est déjà partie.
 export function attachPilotCare(data, now = Date.now()) {
   for (const agent of data.agents) {
     const tracked = (data.doctor || []).find(c => same(c.agentPath, agent.path))?.autoCare;
-    agent.careAskedAt = Object.values(tracked || {}).filter(e => e.askedAt && !e.goneAt).map(e => e.askedAt).sort().at(-1) || null;
+    dismissFalseAlarms(agent, data, tracked);
+    agent.careAskedAt = Object.values(tracked || {}).filter(e => e.askedAt && !e.goneAt && !e.falseAlarm).map(e => e.askedAt).sort().at(-1) || null;
     const keys = careDue(tracked, now), pilot = keys.length ? carePilot(agent, data) : null;
     agent.pilotCare = pilot ? { pilot: pilot.name, pilotPath: pilot.path, keys, repair: pilot.pilotRound?.repair !== false } : null;
   }

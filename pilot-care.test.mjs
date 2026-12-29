@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { simpleRepairs, careArguments, trackCare, careDue, careKey, carePilot, attachPilotCare, isCareable, CARE_WAIT_MS, CARE_QUIET_MS } from './pilot-care.mjs';
+import { settleFalseAlarms, falseAlarmMark, stillMissing, simpleRepairs, careArguments, trackCare, careDue, careKey, carePilot, attachPilotCare, isCareable, CARE_WAIT_MS, CARE_QUIET_MS } from './pilot-care.mjs';
 import { createDoctorCare } from './doctor-care.mjs';
 import { createTransmissions } from './transmissions.mjs';
 import { preparePilotCare } from './health-repair.mjs';
@@ -147,4 +147,26 @@ test('soin : « Soigner maintenant » part sans accord de maintenance, même dé
   const u = await sick(), failing = createTransmissions({ engines: { terminal: engine(true) }, checkTools: tools, getRoots: () => [u.root], doctor: u.doctor });
   await assert.rejects(failing.deliver({ ...now, agent: { ...u.agent, pilotCare: null } }), /CLI absent/);
   assert.ok(Object.values((await u.doctor.observe(await discover([u.root])))[0].autoCare).every(k => !k.askedAt));
+});
+
+test('soin : juste avant l’ouverture, un fichier dit absent est cherché sur le disque', async () => {
+  const t = await sick(), missing = f => stillMissing(t.directory, finding({ rule: 'FILE_MISSING', file: f }));
+  assert.equal(await missing('noyau/delegations.md'), true); assert.equal(await missing('report.md'), false);
+  assert.equal(await stillMissing(t.directory, finding()), true);
+});
+
+test('soin : l’agent conclut à une fausse alerte, le constat passe « à regarder » et l’agent est libéré, jusqu’au prochain changement', async () => {
+  const t = await sick(), e = engine(), transmissions = createTransmissions({ engines: { terminal: e }, checkTools: tools, getRoots: () => [t.root], doctor: t.doctor });
+  await transmissions.deliver({ agent: { ...t.agent, pilotCare: null }, kind: 'care', ref: { operator: true } });
+  const { message, options } = e.starts[0], session = { directory: t.directory, output: message, falseAlarm: options.falseAlarm }, terminals = { sessions: new Map([['s', session]]) };
+  const look = async () => { await settleFalseAlarms(terminals, t.doctor); const data = await discover([t.root]); data.doctor = await t.doctor.observe(data); attachPilotCare(data); return { data, confirmed: data.health.agents[0].findings.filter(f => f.severity === 'confirmed').map(careKey) }; };
+  // L'écho de la demande ne suffit pas.
+  const asked = Object.keys(options.falseAlarm.prints); assert.ok((await look()).confirmed.includes(asked[0]));
+  session.output += `\x1b[1mfausse alerte\x1b[0m\r\n${falseAlarmMark(options.falseAlarm.code)}\r\n`;
+  const after = await look(); assert.ok(asked.every(k => !after.confirmed.includes(k)));
+  assert.equal(after.data.doctor[0].events.filter(x => x.type === 'care-false-alarm').length, 1); await look();
+  assert.equal((await look()).data.doctor[0].events.filter(x => x.type === 'care-false-alarm').length, 1);
+  // Le même fichier, autrement abîmé : le Docteur le signale de nouveau.
+  await writeFile(path.join(t.memory, 'report.md'), '# Rapport\ncoupé ailleurs\n');
+  assert.deepEqual((await look()).confirmed, ['END_MARKER|report.md|']);
 });
