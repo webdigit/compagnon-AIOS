@@ -105,8 +105,8 @@ J’ai planifié cette tâche dans AIOS, qui vient de la lancer.${late ? ` Elle 
 Quand tout est fini et que tu n’attends rien de moi, termine par une ligne faite des mots AIOS, FINI et ${code}, dans cet ordre, reliés par des tirets, sans espace : AIOS refermera la session. Si tu attends mon accord ou une réponse, n’écris pas cette ligne : la session reste ouverte pour moi.`;
 }
 // Le texte du terminal sans ses codes d'affichage.
-const plain = output => String(output || '').slice(-60000).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/[\r\n]/g, '');
-export const announced = (output, code) => !!code && plain(output).includes(endMark(code));
+export const plainOutput = output => String(output || '').slice(-60000).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/[\r\n]/g, '');
+export const announced = (output, code) => !!code && plainOutput(output).includes(endMark(code));
 export const newEndCode = () => String(100000 + parseInt(randomUUID().slice(0, 6), 16) % 900000);
 
 // ---------- La reprise d'une tâche de Claude ou de Codex. AIOS ne peut pas la couper : la nouvelle attend de lire que
@@ -221,7 +221,7 @@ export function createAgentTasks({ file, terminals, launch, opening = () => fals
     for (const [id, run] of runs) {
       let s = null; try { s = terminals.state(id); } catch { /* session oubliée */ }
       const end = state => change(tasks => { const t = tasks.find(t => t.id === run.task); if (t?.last?.at === run.at) t.last.state = state; });
-      if (!run.doneAt && s && announced(s.output, run.code)) { run.doneAt = now(); await end('done'); }
+      if (!run.doneAt && s && (s.finished || announced(s.output, run.code))) { run.doneAt = now(); await end('done'); }
       if (!s?.running) { if (!run.doneAt) await end('stopped'); runs.delete(id); }
       else if (run.doneAt && s.typed) runs.delete(id);
       else if (run.doneAt && now() - run.doneAt >= CLOSE_MS) { terminals.stop(id); runs.delete(id); }

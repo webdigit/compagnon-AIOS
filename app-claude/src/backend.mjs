@@ -295,6 +295,7 @@ export async function createBackend({ copyText }) {
     // Les échanges entre paires (pair-relay.mjs).
     setPairRelay: (pilot, executor, on) => taskChange(() => relay.setEnabled(agentFor(pilot).path, agentFor(executor).path, on === true)),
     retryPairRelay: (pilot, executor) => taskChange(() => relay.retry(agentFor(pilot).path, agentFor(executor).path)),
+    releaseAgent: (directory, id) => taskChange(() => relay.release(agentFor(directory).path, id)),
     startDuePair: () => result(async () => ({ started: await relay.tick() })),
     startDueReview: () => result(async () => ({ started: await reviews.tick() })),
     openedMission: key => taskChange(() => news.open(key)),

@@ -11,6 +11,11 @@ const shots = process.argv[2], home = await mkdtemp(path.join(os.tmpdir(), 'aios
 await mkdir(bin, { recursive: true });
 await writeFile(path.join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi
+case "$*" in *"Relève de paire"*) ;; *)
+  code=$(printf '%s' "$*" | sed -n 's/.*AIOS, FINI, \\([0-9]*\\).*/\\1/p'); echo "manuel $code" >> "$PWD/../../manuel.txt"; echo "Bonjour."
+  while read line; do case "$line" in
+    fini) printf '\\033[2J\\033[5;1HAIOS-FI\\033[5;50H| panneau\\033[1;1Htitre\\033[5;8HNI-%s-1-OK\\033[20;1H' "$code";;
+    *) printf '\\033[2J\\033[1;1HQuel client ?\\033[3;1H';; esac; done; exit 0;; esac
 me=$(basename "$PWD"); printf '%s\\n' "$@" >> "$PWD/../../demandes-$me.txt"; echo passage >> "$PWD/../../passages.txt"
 now=$(date +%Y-%m-%d_%H%M%S)
 if [ "$me" = Damien ]; then f=$now"_16-reponse-liens.md"; printf '# 16 · Réponse : liens prêts\\n\\nMission : 16\\n\\n[fin de %s]\\n' "$f" > "handoff/Vincent/$f"
@@ -73,6 +78,21 @@ await step('Vincent est réveillé à son tour et clôt', async () => {
 await step('mission close : plus personne n’est réveillé', async () => {
   await later(150); await later(4000); await page.waitForTimeout(2000); if (await passages() !== 2) throw Error(`${await passages()} passages`);
   await page.keyboard.press('Escape'); await settings(); if (!(await page.textContent('#pairRelay')).includes('Rien à traiter.')) throw Error(await page.textContent('#pairRelay'));
+});
+const ask = async (id, stamp) => { const f = `${stamp}_${id}-demande-suite.md`; await writeFile(path.join(vincent, 'handoff', 'Damien', f), `# ${id} · Demande : suite\n\nMission : ${id}\n\n[fin de ${f}]\n`); };
+const manual = async text => { await page.evaluate(async d => { const r = await window.aios.openClaude(d, 'session'); if (!r.ok) throw Error(r.error); await window.aiosTerminal.open(r.session); window.manual = r.session.id; }, damien); await page.waitForTimeout(1500); await page.evaluate(t => window.aios.terminalInput(window.manual, t + '\r'), text); await page.waitForTimeout(1500); };
+const opened = () => page.evaluate(() => window.aiosTerminal.runningSessions().some(s => s.id === window.manual));
+await step('terminal ouvert à la main et fini, une mission arrive : AIOS le ferme et réveille Damien', async () => {
+  await age(root); await manual('fini'); if (!/manuel \d{6}/.test(await readFile(path.join(home, 'manuel.txt'), 'utf8'))) throw Error('consigne de fin absente');
+  await later(700); if (!await opened()) throw Error('fermé alors que rien n’attend');
+  await ask(17, '2026-12-29_090000'); await age(root); await later(130); await until(async () => !await opened(), 10, 'encore ouvert'); await later(1); await until(async () => await passages() === 3, 20, 'Damien pas réveillé');
+  await page.waitForTimeout(2000); await later(1); await later(70); await later(130); await page.waitForTimeout(2000); await later(1); await later(70);
+});
+await step('terminal qui pose une question : il reste, un message le dit, et le bouton le libère', async () => {
+  await age(root); const before = await passages(); await manual('bonjour'); await ask(18, '2026-12-29_100000'); await age(root); await later(130); await later(700); await page.evaluate(() => reload());
+  if (!await opened()) throw Error('fermé pendant la question'); const text = await page.textContent('#heldAgents'); if (!/Damien est retenu/.test(text) || !/n’a pas dit avoir fini/.test(text)) throw Error(text);
+  await page.keyboard.press('Escape'); if (shots) await page.locator('#heldAgents').screenshot({ path: path.join(shots, 'terminal-retenu.png') });
+  await page.click('[data-free]'); await until(async () => !await opened(), 10, 'encore ouvert'); await later(1); await until(async () => await passages() > before, 20, 'Damien pas réveillé'); await page.waitForFunction(() => document.querySelector('#heldAgents').hidden, null, { timeout: 5000 });
 });
 if (errors.length) { console.log('Erreurs de page :', errors); process.exitCode = 1; }
 await browser.close(); server.close(); process.exit();

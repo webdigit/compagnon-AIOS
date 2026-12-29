@@ -107,8 +107,10 @@ export function modelRefused(provider, model, output) {
   return has(`invalid--model${m}`) || at >= 0 && text.slice(at, at + 300).includes('isnotrecognizedasaknownmodel') ? 'arret' : '';
 }
 const REPLY = /^(?:\x1b\[[?>=]?[\d;]*[cRnuty]|\x1b\[[IO]|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\))+$/;
+// La souris qui passe ou la molette (codes 32 à 127) : regarder n'est pas écrire. Un clic, lui, peut lancer quelque chose.
+const LOOK = /^(?:\x1b\[<(?:3[2-9]|[4-9]\d|1[01]\d|12[0-7]);\d+;\d+[Mm])+$/;
 // Une réponse automatique du terminal (position du curseur, couleurs) n'est pas une saisie.
-export const typedByUser = data => !REPLY.test(data);
+export const typedByUser = data => !REPLY.test(data) && !LOOK.test(data);
 
 // runCli(provider, args) → la sortie du CLI. Le même objet sert aux réglages et à l'ouverture des sessions.
 export function createAgentModels({ runCli, ttl = 600_000 }) {

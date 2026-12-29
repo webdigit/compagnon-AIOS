@@ -181,7 +181,7 @@ export function createPlanReview({ file, qualityDir, terminals, launch, opening 
   function settle() {
     for (const [id, r] of runs) {
       const s = state(id); if (!s?.running) { runs.delete(id); continue; }
-      const at = now(), w = list.find(w => w.key === r.key), done = r.step === 'quality' ? !w || !!w.verdict : announced(s.output, r.code) || !w;
+      const at = now(), w = list.find(w => w.key === r.key), done = r.step === 'quality' ? !w || !!w.verdict : s.finished || announced(s.output, r.code) || !w;
       if (!done) continue; r.doneAt ||= at;
       if (s.typed && r.step === 'apply') runs.delete(id); else if (at - r.doneAt >= CLOSE_MS && !(r.step === 'quality' && meeting)) { terminals.stop(id); runs.delete(id); }
     }
