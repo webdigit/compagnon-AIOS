@@ -548,6 +548,22 @@ async function autoPilotCare() {
   } catch (e) { pilotMessages.set(pilotPath, { error: true, text: `${agent.name} : ${e.message}` }); }
   finally { startingCare = false; if (companionSettings.open) renderCompanionPilot(); }
 }
+// « Soigner maintenant », dans le volet du Plateau : un clic, et le vrai soin démarre pour tous les problèmes que l'agent
+// peut corriger. Le terminal s'ouvre en arrière-plan : on reste sur le Plateau, où le Docteur opère.
+const careNowMessages = new Map();
+let careNow = '';
+async function treatNow(agent) {
+  if (careNow || startingCare) return;
+  careNow = agent.path; startingCare = true; careNowMessages.delete(agent.path); renderOffice();
+  try {
+    const result = await window.aios.startCareNow(agent.path);
+    if (!result.ok) throw Error(result.error);
+    agent.pilotCare = null; agent.careAskedAt = new Date().toISOString();
+    if (result.careWarning) careNowMessages.set(agent.path, result.careWarning);
+    await window.aiosTerminal.open(result.session, { background: true });
+  } catch (e) { careNowMessages.set(agent.path, e.message); }
+  finally { careNow = ''; startingCare = false; if (view === 'office' && !selected) renderOffice(); }
+}
 // Les tâches planifiées d'AIOS (agent-tasks.mjs) : l'horaire, le rattrapage et l'attente se décident là-bas, ici on montre.
 let startingTask = false;
 async function autoTasks() {
@@ -1606,7 +1622,15 @@ function renderOfficeSide(side, agents, pilot) {
     if (problems.length > 4) box.append(el('p', `et ${problems.length - 4} autre${problems.length - 4 > 1 ? 's' : ''}.`, 'muted'));
     if (state?.care?.unattended) box.append(el('p', 'L’agent fait une réparation simple dans son terminal, après une copie de ses fichiers. En cas de doute, il t’y pose la question.'), button('Voir la réparation', () => window.aiosTerminal.open(state.care), 'office-side-open'));
     else if (state?.care) box.append(el('p', 'L’agent prépare un correctif dans son terminal. Rien n’est écrit sans ton accord.'), button('Voir la proposition et répondre', () => window.aiosTerminal.open(state.care), 'office-side-open'));
-    else if (agent.careAskedAt) box.append(el('p', `Correctif déjà demandé le ${new Date(agent.careAskedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}. AIOS ne le redemande pas seul : passe par le bilan de santé pour relancer.`, 'muted'));
+    else {
+      if (agent.careAskedAt) box.append(el('p', `Correctif déjà demandé le ${new Date(agent.careAskedAt).toLocaleString(window.aiosI18n?.locale || 'fr-FR')}. AIOS ne le redemande pas seul.`, 'muted'));
+      // Un conflit de rôle dans une paire se tranche par l'opérateur : rien à demander à l'agent.
+      if (window.aios?.startCareNow && state?.state === 'sick' && problems.some(f => f.rule !== 'PAIR_CONFLICT')) {
+        const treat = button(careNow === agent.path ? 'Ouverture du soin…' : 'Soigner maintenant', () => treatNow(agent), 'office-treat'); treat.disabled = !!careNow || !activeTool(agent);
+        box.append(treat, el('p', activeTool(agent) ? 'L’agent répare tout de suite ce qui est simple, après une copie de ses fichiers. Pour le reste, il te propose un correctif et attend ton accord.' : toolMissing(agent), 'muted'));
+      }
+    }
+    if (careNowMessages.has(agent.path)) { const note = el('p', careNowMessages.get(agent.path), 'warning'); note.setAttribute('role', 'alert'); box.append(note); }
     box.append(button('Voir le bilan de santé', () => go('health', agent.path), 'office-side-open'));
     side.append(box);
   }

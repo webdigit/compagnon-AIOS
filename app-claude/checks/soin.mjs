@@ -23,7 +23,7 @@ const make = async (name, broken) => {
   await broken?.(memory); return path.join(root, name);
 };
 const { rm } = await import('node:fs/promises');
-const alice = await make('Alice', m => writeFile(path.join(m, 'report.md'), '# Rapport\n')), bruno = await make('Bruno', m => rm(path.join(m, 'learned-rules.md')));
+const alice = await make('Alice', m => writeFile(path.join(m, 'report.md'), '# Rapport\n')), bruno = await make('Bruno', m => rm(path.join(m, 'learned-rules.md'))), carla = await make('Carla', m => writeFile(path.join(m, 'report.md'), '# Rapport\n'));
 const vincent = await make('Vincent', m => writeFile(path.join(m, 'equipe.md'), `# Équipe\n\n## Les membres\n| Membre | Projet | Rapport | Décisions |\n|---|---|---|---|\n| Alice | Alice, ${alice} | report.md | non |\n| Bruno | Bruno, ${bruno} | report.md | non |\n\n[fin de equipe.md]\n`));
 const age = async dir => { for (const e of await readdir(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) await age(p); await utimes(p, new Date(Date.now() - 7_200_000), new Date(Date.now() - 7_200_000)); } };
 await age(root);
@@ -44,6 +44,18 @@ await page.evaluate(() => { CARE_CLOSE.quiet = 12000; CARE_CLOSE.typed = 15000; 
 const tab = name => page.evaluate(n => [...document.querySelectorAll('#terminalDock button, .terminal-tabs button')].some(b => b.textContent.startsWith(`${n} ·`)), name);
 const place = d => page.evaluate(d => officeState(snapshot.agents.find(a => a.path === d), window.aiosTerminal.runningSessions()).state, d);
 await step('sans accord de maintenance, rien ne part', async () => { await page.waitForTimeout(11000); if (await exists(asked('Alice')) || await exists(asked('Bruno'))) throw Error('demande partie'); });
+await step('Carla, sans pilote : le clic l’ausculte, « Soigner maintenant » lance le vrai soin et le Docteur opère', async () => {
+  const pose = () => page.evaluate(() => [...document.querySelectorAll('.office-op [data-pose]')].filter(g => g.style.display !== 'none' && g.closest('svg').style.display !== 'none').map(g => g.dataset.pose).join());
+  const until = async p => { for (let i = 0; i < 60 && await pose() !== p; i++) await page.waitForTimeout(250); if (await pose() !== p) throw Error(`pose « ${await pose()} » au lieu de « ${p} »`); };
+  await page.evaluate(d => { officeFocus = d; renderOffice(); }, carla); await until('listen');
+  if (await exists(asked('Carla'))) throw Error('le clic a lancé un soin');
+  if (shots) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(shots, 'auscultation.png') }); }
+  await page.click('.office-treat'); await until('operate');
+  if (shots) await page.screenshot({ path: path.join(shots, 'operation.png') });
+  const text = await readFile(asked('Carla'), 'utf8'); if (!text.includes('soin demandé par l’opérateur') || !text.includes('"Edit(ai-memory/report.md)"')) throw Error('demande inattendue : ' + text.slice(0, 200));
+  await page.waitForFunction(d => !window.aiosTerminal.runningSessions().some(s => s.directory === d), carla, { timeout: 60000 });
+  await until(''); if (await place(carla) !== 'rest') throw Error('pas libérée : ' + await place(carla));
+});
 await page.evaluate(async ([p, m]) => { const r = await window.aios.setPilotMaintenance(p, m, 'granted'); if (!r.ok) throw Error(r.error); await window.aios.savePilotRound(p, { enabled: false }); }, [vincent, [alice, bruno]]);
 // Les reçus viennent d'être posés : ils ne doivent pas faire passer les membres pour des agents au travail.
 await age(root);

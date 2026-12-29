@@ -101,6 +101,13 @@ export function createDoctorCare(file, fetcher = globalThis.fetch) {
       for (const key of proposal.keys) tracked[key].askedAt = new Date().toISOString();
       append(care, 'pilot-care', proposal.repairs?.length ? `Réparation simple demandée au nom de ${pilot}, copie des fichiers gardée` : `Correctif demandé au nom de ${pilot}, rien n’est écrit sans votre accord`, { pilot, ...(proposal.backup ? { backup: proposal.backup } : {}), asked: proposal.findings, message: proposal.message, revision: proposal.revision });
     }),
+    // Le soin demandé par l'opérateur (« Soigner maintenant ») : noté une fois le terminal ouvert, autant de fois qu'il
+    // le demande. Le pilote ne redemandera pas ces problèmes.
+    careByOperator: (directory, proposal) => transact(data => {
+      const care = entry(data, directory), at = new Date().toISOString(); care.autoCare ||= {};
+      for (const key of proposal.keys) care.autoCare[key] = { seenAt: at, ...care.autoCare[key], askedAt: at };
+      append(care, 'operator-care', proposal.repairs?.length ? 'Soin demandé par l’opérateur, copie des fichiers gardée' : 'Soin demandé par l’opérateur, rien n’est écrit sans votre accord', { ...(proposal.backup ? { backup: proposal.backup } : {}), asked: proposal.findings, message: proposal.message, revision: proposal.revision });
+    }),
     careFailed: (directory, keys) => transact(data => {
       const care = entry(data, directory);
       for (const key of keys) {

@@ -494,7 +494,10 @@
     const [ax, ay] = [tx - 12, ty - 5], [bx, by] = [tx + 9, ty - 12];
     s += arm(dx - 9, dy - 32, ax, ay, 'office-op-left', `<path d="M${ax} ${ay}L${tx - 4} ${ty + 4}M${ax + 3} ${ay - 2}L${tx - 3} ${ty + 3}" stroke="#97a2ae" stroke-width="1.6" stroke-linecap="round"/>`);
     s += arm(dx + 11, dy - 33, bx, by, 'office-op-right', `<path d="M${bx} ${by}L${tx + 5} ${ty - 3}" stroke="#97a2ae" stroke-width="2.4" stroke-linecap="round"/><path d="M${tx + 5.5} ${ty - 4}L${tx + 3} ${ty + 1}" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>`);
-    return s;
+    // Sans soin en cours, il ausculte seulement : le pavillon du stéthoscope sur le torse, rien d'autre.
+    const [cx, cy] = [tx + 1, ty - 1], ear = [dx + 1, dy - 34];
+    const listen = arm(dx + 11, dy - 33, cx + 1, cy - 5, 'office-op-listen', `<path d="M${ear[0]} ${ear[1]}C${ear[0] + 2} ${ear[1] + 20} ${cx - 16} ${cy + 6} ${cx - 2} ${cy}" stroke="#30363e" stroke-width="2" fill="none" stroke-linecap="round"/><ellipse cx="${cx}" cy="${cy + 1}" rx="5" ry="3.4" fill="#97a2ae" stroke="#5c6470"/>`).replace('#6fb3ad', '#e9d4c0');
+    return `<g data-pose="operate">${s}</g><g data-pose="listen">${listen}</g>`;
   }
   // Le Docteur, quand l'infirmerie est vide : il fait quelques pas dans la salle de soins et lâche une
   // réplique. Écrites ici : le Docteur n'est pas un agent, il n'a pas de mémoire où les tenir.
@@ -595,6 +598,8 @@
   const DOCTOR_SVG = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#f1f3f5"/><path d="M30 50v36" stroke="#C9D1D9" stroke-width="1.5"/><rect x="34" y="60" width="7" height="2.4" fill="#e07a6f"/><rect x="36.3" y="57.7" width="2.4" height="7" fill="#e07a6f"/><circle cx="30" cy="37" r="13" fill="#e9d4c0"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M20 52q-2 14 6 16" stroke="#30363e" stroke-width="2" fill="none"/><circle cx="26" cy="68" r="2.5" fill="#97a2ae"/>';
   // En opération : calot, masque et lampe frontale, les yeux baissés sur le patient. Les bras sont dans operation().
   const DOCTOR_OPERATING = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#f1f3f5"/><path d="M30 50v36" stroke="#C9D1D9" stroke-width="1.5"/><g transform="rotate(7 30 50)"><circle cx="30" cy="37" r="13" fill="#e9d4c0"/><path d="M16.6 34a13.4 13.4 0 0 1 26.8 0q-13.4-5-26.8 0z" fill="#6fb3ad"/><circle cx="33" cy="28" r="3.6" fill="#97a2ae"/><circle cx="33" cy="28" r="2.2" fill="#fff3cf"/><path d="M25.5 36.6q2.2 1.8 4.4 0M34 36.6q2.2 1.8 4.4 0" stroke="#0D1117" stroke-width="1.9" fill="none" stroke-linecap="round"/><path d="M18.6 40.5q12-2.5 24 0q-1 9-11.6 9.6q-10.6-.6-12.4-9.6z" fill="#8fc9c4"/><path d="M22 43.5q9-1.5 18 0M23.5 46.3q7.5-1 15 0" stroke="#6fb3ad" stroke-width="1" fill="none"/></g>';
+  // En auscultation : tête nue, le regard baissé sur le patient, le stéthoscope aux oreilles.
+  const DOCTOR_LISTENING = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#f1f3f5"/><path d="M30 50v36" stroke="#C9D1D9" stroke-width="1.5"/><g transform="rotate(7 30 50)"><path d="M16.6 38q0 14 14 17.5q13-3.5 12.8-17.5" stroke="#30363e" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="30" cy="37" r="13" fill="#e9d4c0"/><path d="M25.5 37q2.2 1.8 4.4 0M34 37q2.2 1.8 4.4 0" stroke="#0D1117" stroke-width="1.9" fill="none" stroke-linecap="round"/><path d="M28 43.5q4 2 7.5 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/></g>';
   const PILOT = '<rect x="16" y="50" width="28" height="36" rx="12" fill="#e4e8eb"/><path d="M25 50L30 60L35 50z" fill="#c1d990"/><circle cx="30" cy="37" r="13" fill="#e4e8eb"/><circle cx="25" cy="36" r="2" fill="#0D1117"/><circle cx="35" cy="36" r="2" fill="#0D1117"/><path d="M25 42q5 3 10 0" stroke="#0D1117" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M16 36a14 14 0 0 1 28 0" stroke="#c1d990" stroke-width="3" fill="none"/><rect x="13" y="33" width="5" height="9" rx="2" fill="#c1d990"/>';
 
   // Le Responsable qualité : assis au bout de la table de réunion, lunettes et bloc-notes ; debout, avec
@@ -644,10 +649,10 @@
     quality.append(qualityTags, qualitySvg); people.append(quality);
     cam.append(bg, people, pilot, foos, tv); stage.append(cam);
     const legend = node('div', 'office-legend');
-    for (const [cls, text] of [['work', 'Au travail : terminal ouvert, tâche qui vient de partir ou mémoire en cours d’écriture'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour le soigner'], ['meet', 'En réunion d’équipe : clique sur le Responsable qualité pour le résumé'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
+    for (const [cls, text] of [['work', 'Au travail : terminal ouvert, tâche qui vient de partir ou mémoire en cours d’écriture'], ['dec', 'Attend ta décision : en salle d’attente, clique pour le faire entrer'], ['sick', 'Signalé par le Docteur : à l’infirmerie, clique pour l’ausculter'], ['meet', 'En réunion d’équipe : clique sur le Responsable qualité pour le résumé'], ['rest', 'Au repos : au salon']]) { const item = node('span', `office-key office-key-${cls}`); item.append(node('i'), node('span', '', text)); legend.append(item); }
     root.append(stage, legend);
     container.replaceChildren(root);
-    Object.assign(scene, { root, stage, cam, bg, foos, tv, people, pilot, doctor, doctorTalk, op, operating: false, quality, qualityTalk, qualityPose: '', props: [], count: -1, figures: new Map() });
+    Object.assign(scene, { root, stage, cam, bg, foos, tv, people, pilot, doctor, doctorTalk, op, docPose: '', quality, qualityTalk, qualityPose: '', props: [], count: -1, figures: new Map() });
     new ResizeObserver(() => frame()).observe(stage);
     return root;
   }
@@ -830,18 +835,21 @@
     const says = model.meeting?.talking ? QUALITY_SAYS[model.meeting.stage] || '' : scene.qualityQuip || '';
     scene.qualityTalk.textContent = says; scene.qualityTalk.hidden = !says || !!mourning;
     if (says && !mourning && !walks) scene.quality.style.zIndex = 900;
-    // Le Docteur : contre le lit dès qu'un compagnon s'y couche, et il l'opère une fois tous deux en place ;
+    // Le Docteur : contre le lit dès qu'un compagnon s'y couche. Une fois tous deux en place, il l'opère
+    // si un vrai soin est en cours (a.care), sinon il l'ausculte ;
     // à son poste si les malades attendent sur les bancs ; sinon il se promène, fait parfois sa tournée des
     // bureaux et blague.
     const busy = model.agents.some(a => a.state === 'sick');
     if (busy) { scene.docSpot = null; scene.docTalk = ''; scene.docTour = null; }
     const treats = !!patient && !mourning;
     go(scene.doctor, '', ...(treats ? OPERATE : scene.docSpot || DOCTOR));
-    const operating = treats && !scene.walking.has(patient) && !scene.moving.has(scene.doctor);
-    if (scene.operating !== operating) {
-      scene.operating = operating;
-      scene.doctor.querySelector('.office-doctor-body').innerHTML = operating ? DOCTOR_OPERATING : DOCTOR_SVG;
-      scene.op.style.display = operating ? '' : 'none';
+    const there = treats && !scene.walking.has(patient) && !scene.moving.has(scene.doctor), operating = there && caring.includes(patient);
+    const docPose = !there ? '' : operating ? 'operate' : 'listen';
+    if (scene.docPose !== docPose) {
+      scene.docPose = docPose;
+      scene.doctor.querySelector('.office-doctor-body').innerHTML = { operate: DOCTOR_OPERATING, listen: DOCTOR_LISTENING }[docPose] || DOCTOR_SVG;
+      scene.op.style.display = docPose ? '' : 'none';
+      for (const g of scene.op.querySelectorAll('[data-pose]')) g.style.display = g.dataset.pose === docPose ? '' : 'none';
     }
     for (const n of scene.people.querySelectorAll('.office-op-on')) n.setAttribute('display', operating ? 'inline' : 'none');
     scene.doctor.querySelector('.office-doctor-body')?.classList.toggle('office-hop', scene.moving.has(scene.doctor));

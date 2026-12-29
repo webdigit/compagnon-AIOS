@@ -252,6 +252,7 @@ export async function createBackend({ copyText }) {
     startPilotRound: directory => openClaude(directory, 'pilot-round'),
     startMemberUpdate: (directory, pilot) => openClaude(directory, 'pilot-update', { pilot }),
     startPilotCare: directory => result(() => transmissions.deliver({ agent: agentFor(directory), kind: 'care' })),
+    startCareNow: directory => result(() => transmissions.deliver({ agent: agentFor(directory), kind: 'care', ref: { operator: true } })),
     startPilotRecos: directory => result(() => transmissions.deliver({ agent: agentFor(directory), kind: 'recos' })),
     savePilotRound: (directory, patch) => result(async () => {
       const agent = typeof directory === 'string' && knownAgents.get(path.resolve(directory).toLowerCase());

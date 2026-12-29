@@ -402,9 +402,9 @@ async function createWindow() {
       return { ok: true };
     } catch (e) { return { ok: false, error: e.message }; }
   });
-  ipcMain.handle('aios:pilot-care', async (event, directory) => {
+  ipcMain.handle('aios:pilot-care', async (event, directory, operator) => {
     checkSender(event);
-    try { return { ok: true, ...(await transmissions.deliver({ agent: decisionAgent(directory), kind: 'care' })) }; }
+    try { return { ok: true, ...(await transmissions.deliver({ agent: decisionAgent(directory), kind: 'care', ref: { operator: operator === true } })) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('aios:pilot-recos', async (event, directory) => {
