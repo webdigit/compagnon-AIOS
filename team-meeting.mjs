@@ -47,7 +47,7 @@ export const meetingPaths = (pilot, qualityDir, date) => ({
 });
 
 // Un fichier de la réunion : absent, en cours (sans son marqueur de fin) ou prêt.
-async function fileState(location, marker) {
+export async function fileState(location, marker) {
   try {
     const info = await lstat(location);
     if (!info.isFile() || info.isSymbolicLink() || info.size > 500000) return { state: 'unreadable' };

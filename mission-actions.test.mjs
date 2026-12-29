@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, symlink, writeFile, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { missionAge, missionTarget, answerText, attachMissionLeads, pasteMission, prepareMission, readMission } from './mission-actions.mjs';
-import { closesMission, missionPlan, readPairExchanges } from './missions-exchange.mjs';
+import { missionAge, missionTarget, answerText, attachMissionLeads, pasteMission, prepareMission, readDeliverable, readMission } from './mission-actions.mjs';
+import { attachMissionExchanges, closesMission, missionPlan, readPairExchanges } from './missions-exchange.mjs';
 
 const now = new Date(2026, 11, 29, 16, 0).getTime();
 async function team() {
@@ -99,7 +99,8 @@ test('missions : une nouvelle mission est toujours suivie par le responsable du 
 
 test('missions : l’étape d’un plan se lit dans la demande', () => {
   const head = '# 20 · Demande : maquette\nMission : 20\n\n**Plan** : Refonte du site\nÉtape : 2 sur 3\n## Le plan\n1. Damien : textes validés\n2. Alice : maquette\n3. Damien : mise en ligne\n\n## But\n1. autre\n';
-  assert.deepEqual(missionPlan(head), { title: 'Refonte du site', step: 2, total: 3, steps: ['Damien : textes validés', 'Alice : maquette', 'Damien : mise en ligne'] });
+  assert.deepEqual(missionPlan(head), { title: 'Refonte du site', step: 2, total: 3, steps: ['Damien : textes validés', 'Alice : maquette', 'Damien : mise en ligne'], reviewed: false });
+  assert.equal(missionPlan(`${head}Relecture : Responsable qualité\n`).reviewed, true);
   assert.deepEqual(missionPlan('Plan : Court\nÉtape : 1 sur 2\n').steps, []);
   for (const bad of ['', 'Plan : Sans étape\n', 'Plan : X\nÉtape : 4 sur 3\n', 'Plan : <titre court>\nÉtape : <numéro> sur <total>\n']) assert.equal(missionPlan(bad), null);
 });
@@ -109,4 +110,30 @@ test('missions : dans un terminal déjà ouvert, la demande est collée sans êt
   assert.deepEqual(pasteMission(terminals, { id: 's1' }, 'Ligne 1\nLigne 2\x1b[201~\r'), { ok: true, session: { id: 's1' }, pasted: true });
   assert.deepEqual(written, [['s1', '\x1b[200~Ligne 1\nLigne 2[201~\x1b[201~']]);
   assert.throws(() => pasteMission(terminals, { id: 's2', unattended: true }, 'x'), /travail seul/); assert.equal(written.length, 1);
+});
+
+test('missions : à la fin d’un plan, un seul livrable, lu seulement chez le pilote', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'aios-plan-')), pilot = { name: 'Vincent', path: path.join(root, 'Vincent') }, damien = { name: 'Damien', path: path.join(root, 'Damien') }, alice = { name: 'Alice', path: path.join(root, 'Alice') };
+  const agents = [pilot, damien, alice], at = p => agents.find(a => a.path === p), d = new Date(Date.now() - 86400000).toISOString().slice(0, 10), put = async (who, name, body, clos = '_clos') => { const dir = path.join(pilot.path, 'handoff', who, clos); await mkdir(dir, { recursive: true }); await writeFile(path.join(dir, name), `${body}\n[fin de ${name}]\n`); };
+  const plan = n => `Plan : Offre sécurité\nÉtape : ${n} sur 2\n## Le plan\n1. Alice : étude\n2. Damien : prix\n`;
+  await mkdir(damien.path); await mkdir(alice.path);
+  await put('Alice', `${d}_090000_21-demande-etude.md`, `# 21 · Demande : étude\n${plan(1)}`); await put('Alice', `${d}_100000_21-revue-etude.md`, '# 21 · Revue\nVerdict : accepté\n');
+  await put('Damien', `${d}_110000_22-demande-prix.md`, `# 22 · Demande : prix\n${plan(2)}`, '');
+  const graph = { groups: [{ coordinatorPath: pilot.path, members: [damien, alice].map(a => ({ name: a.name, targetPath: a.path })) }] }, read = async () => { await attachMissionExchanges(agents, graph); return graph.groups[0].plans; };
+  assert.deepEqual(await read(), []); // la seconde étape est encore ouverte
+  const ask = (action, more) => prepareMission({ missions: graph }, at, { action, pilot: pilot.path, ...more });
+  const pushed = await ask('push', { executor: damien.path, file: `${d}_110000_22-demande-prix.md` }); assert.equal(pushed.agent, damien); assert.doesNotMatch(pushed.prompt, /Livrable/); // rien pour l'exécutant
+  const inbox = path.join(damien.path, 'handoff', 'Vincent'); await mkdir(inbox, { recursive: true }); await writeFile(path.join(inbox, `${d}_120000_22-reponse-prix.md`), '# 22 · Réponse\n');
+  await read(); const review = await ask('push', { executor: damien.path, file: `${d}_120000_22-reponse-prix.md` }); assert.equal(review.agent, pilot); assert.match(review.prompt, /étape 2 sur 2[\s\S]*seul livrable[\s\S]*livrables\/relecture\/[\s\S]*\nMoment : /); assert.match((await ask('brief', { executor: damien.path, file: `${d}_120000_22-reponse-prix.md` })).prompt, /Offre sécurité[\s\S]*Responsable qualité/);
+  // Un plan mené sans la règle : terminé, sans livrable, il se réclame.
+  await put('Damien', `${d}_130000_22-revue-prix.md`, '# 22 · Revue\nVerdict : accepté\n', '');
+  let [done] = await read(); assert.equal(done.deliverable, ''); assert.equal(done.total, 2); assert.equal(done.id, '22'); assert.deepEqual(done.steps, ['Alice : étude', 'Damien : prix']);
+  const gather = await ask('gather', { plan: done.title }); assert.equal(gather.agent, pilot); assert.match(gather.prompt, /Étape : 2 sur 2\nMoment : livrable/);
+  await put('Damien', `${d}_140000_22-complement-livrable.md`, '# 22 · Complément : livrable\nPlan : Offre sécurité\n**Livrable** : `livrables/offre.md`\n');
+  [done] = await read(); assert.equal(done.deliverable, 'livrables/offre.md'); assert.equal(graph.groups[0].members[0].exchanges.length, 0); await assert.rejects(ask('gather', { plan: done.title }), /a changé/);
+  const show = () => readMission(graph, at, { pilot: pilot.path, plan: done.title }); await assert.rejects(show(), /pas à l’endroit/);
+  await mkdir(path.join(pilot.path, 'livrables')); await writeFile(path.join(pilot.path, 'livrables', 'offre.md'), '# Offre'); assert.equal((await show()).text, '# Offre');
+  await writeFile(path.join(damien.path, 'secret.md'), 'x'); await symlink(path.join(damien.path, 'secret.md'), path.join(pilot.path, 'livrables', 'lien.md')).catch(() => {});
+  for (const bad of ['../Damien/secret.md', path.join(damien.path, 'secret.md'), 'livrables/lien.md']) await assert.rejects(readDeliverable(pilot, bad), /hors du dossier/);
+  for (const bad of ['livrables/offre.docx', 'https://exemple.be/offre.md']) await assert.rejects(readDeliverable(pilot, bad), /en texte/);
 });

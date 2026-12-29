@@ -111,4 +111,5 @@
 @media(max-width:850px){.team-missions{grid-template-columns:minmax(0,1fr)}.team-zone.is-boss{border-right:0;border-bottom:1px dashed #4d5965;padding:0 0 22px}.team-islands .team-who{flex-basis:130px}.team-members .team-who{width:110px}.team-members{gap:44px 4px;padding:0 0 0 14px}.team-stage{padding:16px 10px}}
 @media(prefers-reduced-motion:reduce){.team-folder{transition:none}}
 
+.team-plan .is-end{list-style-type:'→ ';color:var(--muted)}.team-where{overflow-wrap:anywhere;font-family:ui-monospace,Consolas,monospace;font-size:12px}.team-ready{color:var(--accent)}.team-new{margin-left:auto;align-self:center;padding:2px 7px;border-radius:9px;background:var(--accent);color:#15181d;font-weight:600}[data-theme="light"] .team-new{color:#fff}.team-opinion{white-space:pre-line;border-left:3px solid var(--accent);padding-left:10px}#navigation .nav-news,[data-theme="light"] .module .nav-news{min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:10px;background:var(--accent);border-color:var(--accent);color:#15181d;font-weight:700;text-align:center}[data-theme="light"] .module .nav-news{color:#fff}
 .team-org .team-art{margin-top:-16px}

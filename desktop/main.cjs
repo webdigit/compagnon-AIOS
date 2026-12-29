@@ -38,6 +38,8 @@ async function createWindow() {
   const { createDoctorCare } = await import('../doctor-care.mjs');
   const { attachPilotCare, settleFalseAlarms } = await import('../pilot-care.mjs');
   const { attachPilotRecos } = await import('../pilot-recos.mjs');
+  const { createPlanReview } = await import('../plan-review.mjs');
+  const { createMissionNews } = await import('../mission-news.mjs');
   const { createPairRelay, relayArguments, relayFolders } = await import('../pair-relay.mjs');
   const doctor = createDoctorCare(smoke ? `${configFile}.doctor.json` : app.isPackaged ? path.join(app.getPath('userData'), 'doctor-state.json') : path.join(base, '.local', 'doctor-state.json'));
   // Les accords donnés ici, à côté de la configuration (voir agreement-journal.mjs).
@@ -392,6 +394,21 @@ async function createWindow() {
     const chosen = await transmissions.provider(agent);
     return terminals.start(agent, 'pair', prompt, chosen, { args: relayArguments(chosen, await relayFolders(agent, works)), endCode });
   }) });
+  // La relecture d'un plan (plan-review.mjs) et la pastille du menu Missions (mission-news.mjs).
+  const stateFile = (name, test) => smoke ? `${configFile}.${test}.json` : path.join(app.isPackaged ? app.getPath('userData') : path.join(base, '.local'), name);
+  const news = createMissionNews({ file: stateFile('missions-vues.json', 'vues') });
+  const reviews = createPlanReview({ file: stateFile('relectures-aios.json', 'relectures'), qualityDir, terminals, opening: () => transmissions.opening, launch: (agent, mode, prompt, { works, endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+    const chosen = await transmissions.provider(agent);
+    return terminals.start(agent, mode, prompt, chosen, { args: works.length ? relayArguments(chosen, await relayFolders(agent, works)) : [], endCode });
+  }) });
+  ipcMain.handle('aios:start-due-review', async event => {
+    checkSender(event);
+    try { return { ok: true, started: await reviews.tick() }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('aios:opened-mission', async (event, key) => {
+    checkSender(event);
+    try { await news.open(key); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } finally { pending = null; }
+  });
   const taskActions = {
     save: (agent, task) => tasks.save(agent, task), enable: (agent, id, enabled) => tasks.setEnabled(agent, id, enabled), confirm: (agent, id) => tasks.confirmSource(agent, id),
     remove: (agent, id) => tasks.remove(agent, id), run: (agent, id) => tasks.runNow(agent, id),
@@ -480,7 +497,7 @@ async function createWindow() {
         await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
-        await withSchedules(data); await tasks.attach(data); await relay.attach(data);
+        await withSchedules(data); await tasks.attach(data); await reviews.attach(data).catch(() => {}); await relay.attach(data); await news.attach(data);
         applyDepartments(data, namedDepartments); attachMissionLeads(data);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; knownMissions = data.missions; }
         return data;
