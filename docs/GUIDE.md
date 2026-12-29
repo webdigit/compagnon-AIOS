@@ -56,9 +56,13 @@ de rôle dans une paire ne sont pas concernés.
 
 - **Cas simples** (module `noyau/` absent, dernière ligne, champ à forme fixe) : l'agent répare sans attendre.
   AIOS copie d'abord les fichiers dans `soins-archives/`, à côté de sa configuration, et avec Claude la session
-  n'a le droit d'écrire sans demander que ces fichiers-là. Elle se ferme quand le Docteur ne signale plus rien.
+  n'a le droit d'écrire sans demander que ces fichiers-là.
 - **Tout le reste** (fichier de mémoire absent, numéro en double, contenu qui paraît coupé) : l'agent propose,
   et le compagnon reste à l'infirmerie avec le bouton **Voir la proposition et répondre**.
+
+Dans les deux cas, AIOS clôture le terminal du soin et libère le compagnon une à deux minutes après la guérison :
+le Docteur ne signale plus rien et l'agent se tait. Tant que le problème est là, le terminal reste ouvert. Un correctif
+demandé à la main depuis le bilan de santé garde son terminal, à fermer par l'opérateur.
 
 Deux cases, dans les réglages du pilote, sous sa tournée, coupent la demande ou les réparations sans accord.
 
