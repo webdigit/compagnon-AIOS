@@ -5047,8 +5047,8 @@ function declaredRenames(text2 = "") {
   return renames;
 }
 function healthProfile(version) {
-  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58)\.\d+$/.exec(version || "");
-  if (!match) return null;
+  const match = /^0\.(\d+)\.\d+$/.exec(version || "");
+  if (!match || !MINORS.includes(Number(match[1]))) return null;
   const minor = Number(match[1]), files2 = [...required];
   if (minor >= 43) files2.push("noyau/recollage.md");
   if (minor >= 46) files2.push("noyau/delegations.md");
@@ -5103,9 +5103,9 @@ function auditAgent(agent, records, parseTables) {
     checks++;
     if (!record || record.error) {
       const renamed = shown(file) !== file ? ` Écart assumé dans VERSION.md : ${file} s’appelle ${shown(file)} ici.` : "";
-      if (record?.error === "ENOENT" || !record) {
+      if (record?.error === "ENOENT") {
         if (profile?.required.includes(file)) add("FILE_MISSING", "confirmed", shown(file), 1, `Absent lors du contrôle ; attendu par le profil de format ${agent.version}.${renamed}`);
-      } else add("FILE_UNREADABLE", "review", shown(file), 1, `Contrôle non réalisé : ${record.error}.${renamed}`);
+      } else if (record || profile?.required.includes(file)) add("FILE_UNREADABLE", "review", shown(file), 1, `Contrôle non réalisé : ${record?.error || "fichier non lu"}.${renamed}`);
       continue;
     }
     if (record.outside) add("FILE_OUTSIDE", "review", shown(file), 1, `Présent à la racine du compagnon. Le profil ${agent.version} l’attend dans ai-memory. Le fichier n’est pas absent et ne doit pas être recréé.`);
@@ -5194,7 +5194,7 @@ async function buildHealthReport(data, parseTables) {
   }
   return { checkedAt: data.scannedAt, agents, recurring: [...grouped.values()].filter((g) => g.agents.size >= 2).map((g) => ({ ...g, agents: [...g.agents] })), scope: "Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.58, forme fixe des champs lus à partir de la 0.54, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication." };
 }
-var required, optional, titles, DELEGATIONS_046, DELEGATIONS_047, actions, activeDelegation, kb, repairableRules, isRepairable, watched;
+var required, optional, titles, MINORS, DELEGATIONS_046, DELEGATIONS_047, actions, activeDelegation, kb, repairableRules, isRepairable, watched;
 var init_health = __esm({
   "../health.mjs"() {
     init_globals();
@@ -5204,6 +5204,7 @@ var init_health = __esm({
     required = ["README.md", "NOYAU-instructions-projet.md", "noyau-local.md", "principles.md", "learned-rules.md", "examples.md", "mistakes.md", "operational-state.md", "objectives.md", "capabilities.md", "VERSION.md"];
     optional = ["report.md", "equipe.md", "paire.md", "repliques.md", "bonnes-pratiques.md", "modele.md"];
     titles = { FILE_MISSING: "Fichier attendu absent", FILE_OUTSIDE: "Fichier trouvé hors du dossier mémoire", FILE_UNREADABLE: "Lecture impossible à vérifier", END_MARKER: "Marqueur final absent ou différent", VERSION_PROFILE: "Version hors des profils contrôlés", DUPLICATE_ID: "Identifiant de point répété", RECOMMENDATION_MISSING: "Décision sans recommandation écrite", RELATION_REVIEW: "Relation à examiner", PAIR_CONFLICT: "Rôles de paire contradictoires", VOLUME_OVER: "Fichier au-dessus de son plafond", QUEUE_PENDING: "Dépôts en attente d’intégration", SYNC_DUPLICATE: "Doublon de synchronisation", DELEGATIONS_INCOMPLETE: "Délégations de la version absentes", FIELD_FORM: "Champ lu par AIOS hors de sa forme fixe" };
+    MINORS = Array.from({ length: 58 - 41 + 1 }, (_, i) => 41 + i);
     DELEGATIONS_046 = ["Intégration", "Tri de volume"];
     DELEGATIONS_047 = ["Doublons de synchro", "Intégration de la file", "Règles dormantes", "Tri de volume", "Découpe préparée", "Intégration"];
     actions = {
@@ -5226,7 +5227,7 @@ var init_health = __esm({
     kb = (bytes) => `${(bytes / 1e3).toLocaleString("fr-BE", { maximumFractionDigits: 1 })} Ko`;
     repairableRules = /* @__PURE__ */ new Set(["RECOMMENDATION_MISSING"]);
     isRepairable = (finding) => finding.severity === "confirmed" || repairableRules.has(finding.rule);
-    watched = [.../* @__PURE__ */ new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48, 49, 52, 53, 54].flatMap((minor) => healthProfile(`0.${minor}.0`).required), ...optional])];
+    watched = [.../* @__PURE__ */ new Set([...required, ...MINORS.flatMap((minor) => healthProfile(`0.${minor}.0`).required), ...optional])];
   }
 });
 
@@ -6809,6 +6810,7 @@ var TerminalSessions = class {
   }
   // options.args : arguments fixes de plus, écrits par AIOS (pilot-care.mjs). options.unattended : réparation simple,
   // sans rien à répondre. options.care : soin lancé au nom du pilote, que l'interface clôture une fois l'agent guéri.
+  // options.falseAlarm : le mot attendu si l'agent conclut à une fausse alerte (settleFalseAlarms, pilot-care.mjs).
   async start(agent, mode, prompt, provider = "claude", options = {}) {
     if (!isSupportedCli(provider)) throw Error("CLI non pris en charge.");
     const existing = [...this.sessions.values()].find((s) => s.directory === agent.path && s.running);
@@ -6830,11 +6832,11 @@ var TerminalSessions = class {
       this.opening.delete(agent.path);
     }
   }
-  async open(agent, mode, prompt, provider, { args: fixed = [], unattended = false, care = false } = {}) {
+  async open(agent, mode, prompt, provider, { args: fixed = [], unattended = false, care = false, falseAlarm = null } = {}) {
     const args = await folderArguments(provider, agent.path, fixed);
     const { model = "", notice = "" } = this.models ? await this.models.forLaunch(agent.path, provider) : {};
     const command = await this.agentCommand({ agent, mode, prompt, provider, model, args });
-    return this.launch({ directory: agent.path, name: agent.name, mode, provider, model, notice, unattended, care, request: { agent, mode, prompt, provider, args } }, command);
+    return this.launch({ directory: agent.path, name: agent.name, mode, provider, model, notice, unattended, care, falseAlarm, request: { agent, mode, prompt, provider, args } }, command);
   }
   async agentCommand(request) {
     const command = this.buildCommand ? await this.buildCommand(request) : await this.windowsCommand(request);
@@ -6861,8 +6863,8 @@ var TerminalSessions = class {
     }
     return this.launch({ directory, name: "Installation", mode: "install", provider }, command);
   }
-  launch({ directory, name, mode, provider, model = "", notice = "", unattended = false, care = false, request = null }, command) {
-    const s = { id: randomUUID(), directory, name, mode, provider, model, notice, unattended, care, request, toolName: cliDefinitions.find((t) => t.id === provider).name, process: null, running: true, output: "", seq: 0, exitCode: null, cols: 100, rows: 28, startedAt: Date.now(), changedAt: Date.now(), typed: false, recent: "" };
+  launch({ directory, name, mode, provider, model = "", notice = "", unattended = false, care = false, falseAlarm = null, request = null }, command) {
+    const s = { id: randomUUID(), directory, name, mode, provider, model, notice, unattended, care, falseAlarm, request, toolName: cliDefinitions.find((t) => t.id === provider).name, process: null, running: true, output: "", seq: 0, exitCode: null, cols: 100, rows: 28, startedAt: Date.now(), changedAt: Date.now(), typed: false, recent: "" };
     this.attach(s, command);
     this.sessions.set(s.id, s);
     return this.info(s);
@@ -7929,6 +7931,8 @@ init_decision_format();
 init_globals();
 init_folder_names();
 init_path();
+init_fs_promises();
+init_decision_format();
 var CARE_WAIT_MS = 10 * 6e4;
 var CARE_QUIET_MS = 7 * 864e5;
 var CARE_RETRY_MS = 60 * 6e4;
@@ -7951,7 +7955,10 @@ function trackCare(previous, findings, now = Date.now()) {
       next[key3] = kept;
     }
   }
-  for (const [key3, entry] of Object.entries(before)) if (!keys.has(key3) && recent(entry)) next[key3] = { ...entry, goneAt: entry.goneAt || at };
+  for (const [key3, entry] of Object.entries(before)) if (!keys.has(key3) && recent(entry)) {
+    const { falseAlarm, ...kept } = entry;
+    next[key3] = { ...kept, goneAt: entry.goneAt || at };
+  }
   return next;
 }
 var careDue = (tracked, now = Date.now()) => Object.entries(tracked || {}).filter(([, e]) => !e.goneAt && !e.askedAt && now - Date.parse(e.seenAt) >= CARE_WAIT_MS && !(e.retryAt && now < Date.parse(e.retryAt))).map(([key3]) => key3);
@@ -7962,10 +7969,38 @@ function carePilot(agent, data, active = (round) => round?.care !== false) {
   const pilot = group && data.agents.find((a) => same4(a.path, group.coordinatorPath));
   return pilot?.team && !same4(pilot.path, agent.path) && active(pilot.pilotRound) ? pilot : null;
 }
+async function stillMissing(directory, finding) {
+  if (finding.rule !== "FILE_MISSING") return true;
+  try {
+    return !(await lstat(path_default.join(directory, "ai-memory", ...finding.file.split("/")))).isFile();
+  } catch (e) {
+    return e.code === "ENOENT";
+  }
+}
+var falseAlarmMark = (code) => `AIOS-FAUSSE-ALERTE-${code}`;
+var falseAlarmRequest = (code) => `Si, après vérification, tous ces constats sont de fausses alertes et que tu n’attends rien de moi, ajoute une toute dernière ligne faite des mots AIOS, FAUSSE, ALERTE et ${code}, dans cet ordre, reliés par des tirets, sans espace : AIOS classera l’alerte et refermera la session. Au moindre doute, n’écris pas cette ligne.`;
+var alarmPrint = (version, f) => fingerprint(JSON.stringify([version || "", f.rule, f.file, f.detail || "", f.evidence || ""]));
+var screen = (output) => String(output || "").slice(-6e4).replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\r\n]/g, "");
+async function settleFalseAlarms(terminals, doctor) {
+  for (const s of terminals.sessions.values()) {
+    if (!s.falseAlarm || s.falseAlarm.settled || !screen(s.output).includes(falseAlarmMark(s.falseAlarm.code))) continue;
+    await doctor.careFalseAlarm(s.directory, s.falseAlarm.prints);
+    s.falseAlarm.settled = true;
+  }
+}
+function dismissFalseAlarms(agent, data, tracked) {
+  for (const f of (data.health?.agents || []).find((a) => a.agentPath === agent.path)?.findings || []) {
+    const entry = isCareable(f) && tracked?.[careKey(f)];
+    if (!entry?.falseAlarm || entry.falseAlarm !== alarmPrint(agent.version, f)) continue;
+    f.severity = "review";
+    f.action = "Rien à faire. L’agent a vérifié et n’a rien trouvé : fausse alerte. Si le constat change, le Docteur le signalera de nouveau.";
+  }
+}
 function attachPilotCare(data, now = Date.now()) {
   for (const agent of data.agents) {
     const tracked = (data.doctor || []).find((c) => same4(c.agentPath, agent.path))?.autoCare;
-    agent.careAskedAt = Object.values(tracked || {}).filter((e) => e.askedAt && !e.goneAt).map((e) => e.askedAt).sort().at(-1) || null;
+    dismissFalseAlarms(agent, data, tracked);
+    agent.careAskedAt = Object.values(tracked || {}).filter((e) => e.askedAt && !e.goneAt && !e.falseAlarm).map((e) => e.askedAt).sort().at(-1) || null;
     const keys = careDue(tracked, now), pilot = keys.length ? carePilot(agent, data) : null;
     agent.pilotCare = pilot ? { pilot: pilot.name, pilotPath: pilot.path, keys, repair: pilot.pilotRound?.repair !== false } : null;
   }
@@ -8241,6 +8276,12 @@ function createDoctorCare(file, fetcher = globalThis.fetch) {
       for (const key3 of proposal.keys) care.autoCare[key3] = { seenAt: at, ...care.autoCare[key3], askedAt: at };
       append(care, "operator-care", proposal.repairs?.length ? "Soin demandé par l’opérateur, copie des fichiers gardée" : "Soin demandé par l’opérateur, rien n’est écrit sans votre accord", { ...proposal.backup ? { backup: proposal.backup } : {}, asked: proposal.findings, message: proposal.message, revision: proposal.revision });
     }),
+    // L'agent a vérifié et conclu à une fausse alerte : ces constats, tels quels, ne le retiennent plus à l'infirmerie.
+    careFalseAlarm: (directory, prints) => transact((data) => {
+      const care = entry(data, directory);
+      for (const [key3, print] of Object.entries(prints)) if (care.autoCare?.[key3]) care.autoCare[key3].falseAlarm = print;
+      append(care, "care-false-alarm", "Fausse alerte : l’agent a vérifié, rien n’a été changé");
+    }),
     careFailed: (directory, keys) => transact((data) => {
       const care = entry(data, directory);
       for (const key3 of keys) {
@@ -8432,6 +8473,7 @@ init_globals();
 init_lib();
 init_decision_format();
 init_health();
+init_crypto();
 var taskFor = (rule) => rule === "RECOMMENDATION_MISSING" ? `Ce point de décision n’a pas de recommandation écrite. Relis le point et ses sources, puis propose la recommandation que tu écrirais dans la colonne Recommandation (ou explique pourquoi tu n’en proposes aucune), sans rien écrire pendant cette première étape.` : rule === "FIELD_FORM" ? `Ce champ est lu par AIOS et n’a plus sa forme fixe (FORMAT.md du gabarit compagnon, contrat 8 : lignes « Clé : valeur » pour la version et les grades, intitulés figés des tableaux, vocabulaires figés). Propose de remettre la forme exacte sans changer la valeur ni le sens : un intitulé renommé reprend son nom figé, une précision sortie de la cellule va dans la colonne prévue ou au journal. Si la valeur elle-même est à trancher, ne la tranche pas : dis-le.` : "";
 var PREPARE = `Prépare un correctif minimal, sans aucune écriture pendant cette première étape. Présente la cause probable, les sources vérifiées, les fichiers concernés, les changements précis ou le diff proposé, les risques et les vérifications prévues. Pour un fichier absent, retrouve le contenu adapté à cette version ; ne crée pas de contenu de remplacement inventé. Préserve les personnalisations, les noyaux, la mémoire et les archives. Si le diagnostic est faux ou si le contenu correct ne peut pas être établi, explique-le sans modifier les fichiers.`;
 var AGREEMENT = `Attends mon accord explicite sur ce correctif avant toute modification. Après accord seulement, applique les changements validés selon les règles du compagnon, vérifie le résultat et rends compte des fichiers modifiés et des contrôles réalisés. La demande de proposition ne vaut pas accord d’application.`;
@@ -8458,10 +8500,11 @@ var MESSAGE_MAX2 = 7800;
 async function preparePilotCare(roots, directory, keys, pilot, { repair = false, secure = null } = {}) {
   const data = await discover(roots), wanted = keys && new Set(keys);
   const all = data.health.agents.find((a) => a.agentPath === directory)?.findings || [];
-  const found = all.filter((f) => isCareable(f) && (!wanted || wanted.has(careKey(f))));
+  const version = data.agents.find((a) => a.path === directory)?.version, code = String(randomInt(1e5, 1e6)), found = [];
+  for (const f of all) if (isCareable(f) && (!wanted || wanted.has(careKey(f))) && await stillMissing(directory, f)) found.push(f);
   if (!found.length) throw Error("Le Docteur ne confirme plus ce problème : rien à demander.");
   let simple = repair && secure ? simpleRepairs(all).filter((f) => found.includes(f)) : [];
-  const secured = simple.length ? await secure(simple, data.agents.find((a) => a.path === directory)?.version) : null;
+  const secured = simple.length ? await secure(simple, version) : null;
   simple = simple.filter((f) => f.rule !== "FILE_MISSING" || secured.references[f.file]);
   const facts = (list2) => JSON.stringify(list2.map(({ title, rule, file, line, detail, evidence }) => ({ title, rule, file, line, detail, evidence, ...simple.length && secured.references[file] ? { reference: secured.references[file] } : {} })), null, 2);
   const build = (findings2) => {
@@ -8476,7 +8519,8 @@ ${facts(now)}`,
       ] : [],
       ...later.length ? [`${now.length ? "EN ATTENTE DE MON ACCORD. Pour ces autres constats, propose seulement" : "Constats"} :
 ${facts(later)}`, ...field ? [field] : [], PREPARE, pilot ? `${AGREEMENT} Ton pilote ne peut pas donner cet accord à ma place.` : AGREEMENT] : [],
-      `Termine par trois lignes simples : ce qui n’allait pas (ou « fausse alerte »), ce que tu as changé ou changerais, et ce que je dois répondre, ou « rien ».`
+      `Termine par trois lignes simples : ce qui n’allait pas (ou « fausse alerte »), ce que tu as changé ou changerais, et ce que je dois répondre, ou « rien ».`,
+      falseAlarmRequest(code)
     ].join("\n\n");
   };
   const findings = [];
@@ -8485,7 +8529,7 @@ ${facts(later)}`, ...field ? [field] : [], PREPARE, pilot ? `${AGREEMENT} Ton pi
     findings.push(finding);
   }
   const message = build(findings), repairs = findings.filter((f) => simple.includes(f));
-  return { findings, repairs, files: [...new Set(repairs.map((f) => f.file))], waiting: findings.length > repairs.length, backup: secured?.backup || "", referenceDir: Object.keys(secured?.references || {}).length ? secured.referenceDir : "", keys: [...new Set(findings.map(careKey))], message, revision: fingerprint(JSON.stringify(findings)) };
+  return { findings, repairs, files: [...new Set(repairs.map((f) => f.file))], waiting: findings.length > repairs.length, backup: secured?.backup || "", referenceDir: Object.keys(secured?.references || {}).length ? secured.referenceDir : "", keys: [...new Set(findings.map(careKey))], falseAlarm: { code, prints: Object.fromEntries(findings.map((f) => [careKey(f), alarmPrint(version, f)])) }, message, revision: fingerprint(JSON.stringify(findings)) };
 }
 
 // ../mistake-proposal.mjs
@@ -8651,7 +8695,7 @@ function createTransmissions({
           if (engine.findActive(agent)) throw Error("Un terminal est déjà ouvert pour ce compagnon : le soin attendra.");
           if (agent.background) throw Error("Ce compagnon travaille : le soin attendra qu’il soit au repos.");
           const proposal = await care([...getRoots()], agent.path, ref.operator ? null : agent.pilotCare.keys, ref.operator ? "" : agent.pilotCare.pilot, { repair: !!ref.operator || !!agent.pilotCare.repair, secure: (findings, version) => doctor.secureRepair(agent.path, findings, version) }), chosen = await provider(agent);
-          const open2 = async () => ({ proposal, session: await engine.start(agent, "health", proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir, await folderNames(agent.path)), unattended: !proposal.waiting, care: true }), status: "started" });
+          const open2 = async () => ({ proposal, session: await engine.start(agent, "health", proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir, await folderNames(agent.path)), unattended: !proposal.waiting, care: true, falseAlarm: proposal.falseAlarm }), status: "started" });
           if (ref.operator) {
             const result = await open2();
             try {
@@ -9458,6 +9502,8 @@ async function createBackend({ copyText }) {
         data.preferredTool = preferredTool || tools.find((t) => t.available && t.supported)?.id || null;
         data.agents.forEach((agent) => {
           agent.updateStatus = updateStatus(agent.version, release);
+        });
+        await settleFalseAlarms(terminals, doctor).catch(() => {
         });
         try {
           data.doctor = await doctor.observe(data);

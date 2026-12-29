@@ -22,11 +22,13 @@ export function declaredRenames(text = '') {
   return renames;
 }
 
+// Les versions du gabarit contrôlées. Une seule liste : le profil et les fichiers à lire (watched) en sortent tous les deux.
+const MINORS = Array.from({ length: 58 - 41 + 1 }, (_, i) => 41 + i);
 export function healthProfile(version) {
   // 0.44 et 0.45 gardent les fichiers et marqueurs de la 0.43 (CHANGELOG du gabarit compagnon).
   // 0.46 ajoute le module noyau/delegations.md ; 0.47 garde les mêmes fichiers ; 0.48 ajoute noyau/maintenance-pilote.md ; 0.49, 0.50 et 0.51 gardent les mêmes fichiers ; 0.52 ajoute noyau/salon.md (repliques.md reste facultatif) ; 0.53 ajoute noyau/reunion.md (bonnes-pratiques.md, chez le pilote seul, reste facultatif) ; 0.54 garde les mêmes fichiers et fixe la forme des champs lus (version et grades en « Clé : valeur », en-têtes figés) ; 0.55 et 0.56 gardent les mêmes fichiers ; 0.57 ajoute modele.md, facultatif ; 0.58 ajoute noyau/capacites.md.
-  const match = /^0\.(41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58)\.\d+$/.exec(version || '');
-  if (!match) return null;
+  const match = /^0\.(\d+)\.\d+$/.exec(version || '');
+  if (!match || !MINORS.includes(Number(match[1]))) return null;
   const minor = Number(match[1]), files = [...required];
   if (minor >= 43) files.push('noyau/recollage.md');
   if (minor >= 46) files.push('noyau/delegations.md');
@@ -96,7 +98,7 @@ function maintenanceFindings(agent, profile, add) {
 const repairableRules = new Set(['RECOMMENDATION_MISSING']);
 export const isRepairable = finding => finding.severity === 'confirmed' || repairableRules.has(finding.rule);
 // Tout fichier qu'un profil exige est lu : la liste se déduit des profils, pour ne jamais en oublier un.
-const watched = [...new Set([...required, ...[41, 42, 43, 44, 45, 46, 47, 48, 49, 52, 53, 54].flatMap(minor => healthProfile(`0.${minor}.0`).required), ...optional])];
+const watched = [...new Set([...required, ...MINORS.flatMap(minor => healthProfile(`0.${minor}.0`).required), ...optional])];
 
 export function auditAgent(agent, records, parseTables) {
   const findings = []; let checks = 0;
@@ -109,8 +111,9 @@ export function auditAgent(agent, records, parseTables) {
     const record = records[file]; checks++;
     if (!record || record.error) {
       const renamed = shown(file) !== file ? ` Écart assumé dans VERSION.md : ${file} s’appelle ${shown(file)} ici.` : '';
-      if (record?.error === 'ENOENT' || !record) { if (profile?.required.includes(file)) add('FILE_MISSING', 'confirmed', shown(file), 1, `Absent lors du contrôle ; attendu par le profil de format ${agent.version}.${renamed}`); }
-      else add('FILE_UNREADABLE', 'review', shown(file), 1, `Contrôle non réalisé : ${record.error}.${renamed}`);
+      // Seul un fichier cherché et introuvable est absent. Un fichier que le contrôle n'a pas lu ne prouve rien.
+      if (record?.error === 'ENOENT') { if (profile?.required.includes(file)) add('FILE_MISSING', 'confirmed', shown(file), 1, `Absent lors du contrôle ; attendu par le profil de format ${agent.version}.${renamed}`); }
+      else if (record || profile?.required.includes(file)) add('FILE_UNREADABLE', 'review', shown(file), 1, `Contrôle non réalisé : ${record?.error || 'fichier non lu'}.${renamed}`);
       continue;
     }
     if (record.outside) add('FILE_OUTSIDE', 'review', shown(file), 1, `Présent à la racine du compagnon. Le profil ${agent.version} l’attend dans ai-memory. Le fichier n’est pas absent et ne doit pas être recréé.`);

@@ -1,7 +1,8 @@
 import { discover } from './lib.mjs';
 import { fingerprint } from './decision-format.mjs';
 import { isRepairable } from './health.mjs';
-import { careKey, isCareable, simpleRepairs } from './pilot-care.mjs';
+import { randomInt } from 'node:crypto';
+import { careKey, isCareable, simpleRepairs, stillMissing, alarmPrint, falseAlarmRequest } from './pilot-care.mjs';
 
 // Ce qu'un constat demande en plus, selon sa règle.
 const taskFor = rule => rule === 'RECOMMENDATION_MISSING' ? `Ce point de décision n’a pas de recommandation écrite. Relis le point et ses sources, puis propose la recommandation que tu écrirais dans la colonne Recommandation (ou explique pourquoi tu n’en proposes aucune), sans rien écrire pendant cette première étape.` : rule === 'FIELD_FORM' ? `Ce champ est lu par AIOS et n’a plus sa forme fixe (FORMAT.md du gabarit compagnon, contrat 8 : lignes « Clé : valeur » pour la version et les grades, intitulés figés des tableaux, vocabulaires figés). Propose de remettre la forme exacte sans changer la valeur ni le sens : un intitulé renommé reprend son nom figé, une précision sortie de la cellule va dans la colonne prévue ou au journal. Si la valeur elle-même est à trancher, ne la tranche pas : dis-le.` : '';
@@ -30,10 +31,11 @@ const MESSAGE_MAX = 7800; // terminalCommand refuse au-delà de 8 000 caractère
 export async function preparePilotCare(roots, directory, keys, pilot, { repair = false, secure = null } = {}) {
   const data = await discover(roots), wanted = keys && new Set(keys);
   const all = data.health.agents.find(a => a.agentPath === directory)?.findings || [];
-  const found = all.filter(f => isCareable(f) && (!wanted || wanted.has(careKey(f))));
+  const version = data.agents.find(a => a.path === directory)?.version, code = String(randomInt(100000, 1000000)), found = [];
+  for (const f of all) if (isCareable(f) && (!wanted || wanted.has(careKey(f))) && await stillMissing(directory, f)) found.push(f);
   if (!found.length) throw Error('Le Docteur ne confirme plus ce problème : rien à demander.');
   let simple = repair && secure ? simpleRepairs(all).filter(f => found.includes(f)) : [];
-  const secured = simple.length ? await secure(simple, data.agents.find(a => a.path === directory)?.version) : null;
+  const secured = simple.length ? await secure(simple, version) : null;
   simple = simple.filter(f => f.rule !== 'FILE_MISSING' || secured.references[f.file]);
   const facts = list => JSON.stringify(list.map(({ title, rule, file, line, detail, evidence }) => ({ title, rule, file, line, detail, evidence, ...(simple.length && secured.references[file] ? { reference: secured.references[file] } : {}) })), null, 2);
   const build = findings => {
@@ -44,11 +46,12 @@ export async function preparePilotCare(roots, directory, keys, pilot, { repair =
       ...(now.length ? [`À RÉPARER MAINTENANT. J’ai donné mon accord d’avance pour ces réparations simples, et pour elles seules :\n${facts(now)}`,
         `Limites : ne touche qu’aux fichiers de cette liste, par une modification ciblée, avec tes outils de lecture et d’édition, sans commande de terminal. Marqueur de fin : ajoute ou corrige la seule dernière ligne, après avoir vérifié que le contenu n’est pas coupé. Champ : remets la forme fixe (FORMAT.md du gabarit, contrat 8) sans changer la valeur ni le sens. Module absent : recopie tel quel le fichier indiqué par « reference ». AIOS a déjà mis de côté une copie des fichiers et tient la trace de ce soin : n’archive rien et n’écris rien d’autre, journal compris. Si le contenu paraît coupé, si une valeur est à trancher ou au moindre doute, n’écris rien : présente ta proposition et attends mon accord. Fausse alerte : dis-le et ne change rien. Relis ensuite chaque fichier.`] : []),
       ...(later.length ? [`${now.length ? 'EN ATTENTE DE MON ACCORD. Pour ces autres constats, propose seulement' : 'Constats'} :\n${facts(later)}`, ...(field ? [field] : []), PREPARE, pilot ? `${AGREEMENT} Ton pilote ne peut pas donner cet accord à ma place.` : AGREEMENT] : []),
-      `Termine par trois lignes simples : ce qui n’allait pas (ou « fausse alerte »), ce que tu as changé ou changerais, et ce que je dois répondre, ou « rien ».`
+      `Termine par trois lignes simples : ce qui n’allait pas (ou « fausse alerte »), ce que tu as changé ou changerais, et ce que je dois répondre, ou « rien ».`,
+      falseAlarmRequest(code)
     ].join('\n\n');
   };
   const findings = [];
   for (const finding of [...simple, ...found.filter(f => !simple.includes(f))]) { if (findings.length && build([...findings, finding]).length > MESSAGE_MAX) break; findings.push(finding); }
   const message = build(findings), repairs = findings.filter(f => simple.includes(f));
-  return { findings, repairs, files: [...new Set(repairs.map(f => f.file))], waiting: findings.length > repairs.length, backup: secured?.backup || '', referenceDir: Object.keys(secured?.references || {}).length ? secured.referenceDir : '', keys: [...new Set(findings.map(careKey))], message, revision: fingerprint(JSON.stringify(findings)) };
+  return { findings, repairs, files: [...new Set(repairs.map(f => f.file))], waiting: findings.length > repairs.length, backup: secured?.backup || '', referenceDir: Object.keys(secured?.references || {}).length ? secured.referenceDir : '', keys: [...new Set(findings.map(careKey))], falseAlarm: { code, prints: Object.fromEntries(findings.map(f => [careKey(f), alarmPrint(version, f)])) }, message, revision: fingerprint(JSON.stringify(findings)) };
 }

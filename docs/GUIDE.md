@@ -68,7 +68,10 @@ de rôle dans une paire ne sont pas concernés.
   et le compagnon reste à l'infirmerie avec le bouton **Voir la proposition et répondre**.
 
 Dans les deux cas, AIOS clôture le terminal du soin et libère le compagnon une à deux minutes après la guérison :
-le Docteur ne signale plus rien et l'agent se tait. Tant que le problème est là, le terminal reste ouvert. Un correctif
+le Docteur ne signale plus rien et l'agent se tait. Tant que le problème est là, le terminal reste ouvert.
+Juste avant d'ouvrir un soin, AIOS cherche encore sur le disque chaque fichier dit absent : s'il est là, rien ne part.
+Si l'agent vérifie et conclut à une **fausse alerte**, le constat passe « à regarder », le terminal se clôture et le
+compagnon est libéré. Si le constat change ensuite, le Docteur le signale de nouveau. Un correctif
 demandé à la main depuis le bilan de santé garde son terminal, à fermer par l'opérateur.
 
 Deux cases, dans les réglages du pilote, sous sa tournée, coupent la demande ou les réparations sans accord.

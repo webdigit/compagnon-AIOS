@@ -108,6 +108,12 @@ export function createDoctorCare(file, fetcher = globalThis.fetch) {
       for (const key of proposal.keys) care.autoCare[key] = { seenAt: at, ...care.autoCare[key], askedAt: at };
       append(care, 'operator-care', proposal.repairs?.length ? 'Soin demandé par l’opérateur, copie des fichiers gardée' : 'Soin demandé par l’opérateur, rien n’est écrit sans votre accord', { ...(proposal.backup ? { backup: proposal.backup } : {}), asked: proposal.findings, message: proposal.message, revision: proposal.revision });
     }),
+    // L'agent a vérifié et conclu à une fausse alerte : ces constats, tels quels, ne le retiennent plus à l'infirmerie.
+    careFalseAlarm: (directory, prints) => transact(data => {
+      const care = entry(data, directory);
+      for (const [key, print] of Object.entries(prints)) if (care.autoCare?.[key]) care.autoCare[key].falseAlarm = print;
+      append(care, 'care-false-alarm', 'Fausse alerte : l’agent a vérifié, rien n’a été changé');
+    }),
     careFailed: (directory, keys) => transact(data => {
       const care = entry(data, directory);
       for (const key of keys) {

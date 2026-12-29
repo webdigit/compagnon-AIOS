@@ -129,7 +129,7 @@ export function createTransmissions({
           if (engine.findActive(agent)) throw Error('Un terminal est déjà ouvert pour ce compagnon : le soin attendra.');
           if (agent.background) throw Error('Ce compagnon travaille : le soin attendra qu’il soit au repos.');
           const proposal = await care([...getRoots()], agent.path, ref.operator ? null : agent.pilotCare.keys, ref.operator ? '' : agent.pilotCare.pilot, { repair: !!ref.operator || !!agent.pilotCare.repair, secure: (findings, version) => doctor.secureRepair(agent.path, findings, version) }), chosen = await provider(agent);
-          const open = async () => ({ proposal, session: await engine.start(agent, 'health', proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir, await folderNames(agent.path)), unattended: !proposal.waiting, care: true }), status: 'started' });
+          const open = async () => ({ proposal, session: await engine.start(agent, 'health', proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir, await folderNames(agent.path)), unattended: !proposal.waiting, care: true, falseAlarm: proposal.falseAlarm }), status: 'started' });
           if (ref.operator) {
             const result = await open();
             try { await doctor.careByOperator(agent.path, proposal); } catch (e) { result.careWarning = `Journal indisponible : ${e.message}`; }

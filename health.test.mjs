@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { auditAgent, buildHealthReport } from './health.mjs';
@@ -34,7 +34,7 @@ test('santé : aucune et attentes ne sont pas des recommandations manquantes ; d
 });
 test('santé : la version déclarée 0.43 a son profil, dont le recollage', () => {
   const current = { ...agent, version: '0.43.0' };
-  const missing = auditAgent(current, records(), tables).findings;
+  const missing = auditAgent(current, { ...records(), 'noyau/recollage.md': { error: 'ENOENT' } }, tables).findings;
   assert.deepEqual(missing.map(f => [f.rule, f.file]), [['FILE_MISSING', 'noyau/recollage.md']]);
   const data = records();
   data['noyau/recollage.md'] = { text: '# Recollage\n[fin de recollage.md]\n' };
@@ -73,7 +73,7 @@ test('santé : récidences groupées par agent distinct et découverte sans écr
 });
 test('santé : 0.44 et 0.45 gardent le profil 0.43 ; chaque constat dit quoi faire', () => {
   for (const version of ['0.44.0', '0.45.0', '0.45.1']) {
-    const findings = auditAgent({ ...agent, version }, records(), tables).findings;
+    const findings = auditAgent({ ...agent, version }, { ...records(), 'noyau/recollage.md': { error: 'ENOENT' } }, tables).findings;
     assert.deepEqual(findings.map(f => [f.rule, f.file]), [['FILE_MISSING', 'noyau/recollage.md']]);
     assert.match(findings[0].action, /Proposer un correctif/);
   }
@@ -147,4 +147,22 @@ test('Docteur : les profils 0.50 et 0.51 gardent les fichiers de la 0.48', async
   assert.deepEqual(healthProfile('0.57.0').required, healthProfile('0.54.0').required); assert.ok(healthProfile('0.57.0').optional.includes('modele.md'));
   assert.deepEqual(healthProfile('0.58.0').required, [...healthProfile('0.57.0').required, 'noyau/capacites.md']);
   assert.equal(healthProfile('0.59.0'), null);
+});
+
+// 29/12/2026 : le profil 0.58 exigeait noyau/capacites.md, absent de la liste des fichiers lus. Tous les compagnons 0.58 étaient dits malades.
+test('santé : dans chaque version contrôlée, un compagnon complet n’a aucun fichier absent, et un module retiré se voit', async () => {
+  const { healthProfile } = await import('./health.mjs'); let versions = 0;
+  for (let minor = 0; minor < 100; minor++) {
+    const version = `0.${minor}.0`, profile = healthProfile(version); if (!profile) continue; versions++;
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'aios-profil-')), memory = path.join(directory, 'ai-memory'); await mkdir(path.join(memory, 'noyau'), { recursive: true });
+    for (const file of profile.required) await writeFile(path.join(memory, file), `# x\n[fin de ${file.split('/').at(-1)}]\n`);
+    const read = async () => (await buildHealthReport({ agents: [{ path: directory, version, texts: {} }] }, tables)).agents[0].findings.filter(f => f.rule.startsWith('FILE_')).map(f => [f.rule, f.file]);
+    assert.deepEqual(await read(), [], version);
+    const last = profile.required.at(-1); await rm(path.join(memory, last)); assert.deepEqual(await read(), [['FILE_MISSING', last]], version);
+  }
+  assert.ok(versions >= 18);
+});
+test('santé : un fichier que le contrôle n’a pas lu n’est pas dit absent', () => {
+  const { 'examples.md': _, ...partial } = records(), findings = auditAgent(agent, partial, tables).findings;
+  assert.deepEqual(findings.map(f => [f.rule, f.severity]), [['FILE_UNREADABLE', 'review']]);
 });

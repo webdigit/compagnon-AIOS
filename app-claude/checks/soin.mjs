@@ -12,6 +12,7 @@ await mkdir(bin, { recursive: true });
 await writeFile(path.join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi
 printf '%s\\n' "$@" >> "$PWD/../../demandes-$(basename "$PWD").txt"
+case "$PWD" in *David*) code=$(printf '%s' "$*" | sed -n 's/.*ALERTE et \\([0-9]*\\),.*/\\1/p'); sleep 2; echo "Fausse alerte."; echo "AIOS-FAUSSE-ALERTE-$code"; while read line; do :; done ;; esac
 case "$*" in *"RÉPARER MAINTENANT"*) sleep 2; printf '\\n[fin de report.md]\\n' >> ai-memory/report.md; touch -d '1 hour ago' ai-memory/report.md; echo "Réparé." ;; *) echo "Je propose un correctif. Réponds oui pour l'appliquer." ;; esac
 while read line; do case "$line" in *oui*) sleep 2; printf '# learned-rules.md\\n\\n[fin de learned-rules.md]\\n' > ai-memory/learned-rules.md; echo "Corrige." ;; esac; echo "recu: $line"; done
 `);
@@ -23,7 +24,7 @@ const make = async (name, broken) => {
   await broken?.(memory); return path.join(root, name);
 };
 const { rm } = await import('node:fs/promises');
-const alice = await make('Alice', m => writeFile(path.join(m, 'report.md'), '# Rapport\n')), bruno = await make('Bruno', m => rm(path.join(m, 'learned-rules.md'))), carla = await make('Carla', m => writeFile(path.join(m, 'report.md'), '# Rapport\n'));
+const alice = await make('Alice', m => writeFile(path.join(m, 'report.md'), '# Rapport\n')), bruno = await make('Bruno', m => rm(path.join(m, 'learned-rules.md'))), david = await make('David', m => writeFile(path.join(m, 'report.md'), '# Rapport\n')), carla = await make('Carla', m => writeFile(path.join(m, 'report.md'), '# Rapport\n'));
 const vincent = await make('Vincent', m => writeFile(path.join(m, 'equipe.md'), `# Équipe\n\n## Les membres\n| Membre | Projet | Rapport | Décisions |\n|---|---|---|---|\n| Alice | Alice, ${alice} | report.md | non |\n| Bruno | Bruno, ${bruno} | report.md | non |\n\n[fin de equipe.md]\n`));
 const age = async dir => { for (const e of await readdir(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) await age(p); await utimes(p, new Date(Date.now() - 7_200_000), new Date(Date.now() - 7_200_000)); } };
 await age(root);
@@ -55,6 +56,13 @@ await step('Carla, sans pilote : le clic l’ausculte, « Soigner maintenant » 
   const text = await readFile(asked('Carla'), 'utf8'); if (!text.includes('soin demandé par l’opérateur') || !text.includes('"Edit(ai-memory/report.md)"')) throw Error('demande inattendue : ' + text.slice(0, 200));
   await page.waitForFunction(d => !window.aiosTerminal.runningSessions().some(s => s.directory === d), carla, { timeout: 60000 });
   await until(''); if (await place(carla) !== 'rest') throw Error('pas libérée : ' + await place(carla));
+});
+await step('David : l’agent conclut à une fausse alerte, son terminal se clôture et il quitte l’infirmerie', async () => {
+  await page.evaluate(d => { officeFocus = d; renderOffice(); }, david); await page.click('.office-treat');
+  await page.waitForFunction(d => window.aiosTerminal.runningSessions().some(s => s.directory === d), david, { timeout: 20000 });
+  await page.waitForFunction(d => !window.aiosTerminal.runningSessions().some(s => s.directory === d), david, { timeout: 60000 });
+  if (await place(david) !== 'rest') throw Error('pas libéré : ' + await place(david));
+  if (await readFile(path.join(david, 'ai-memory', 'report.md'), 'utf8') !== '# Rapport\n') throw Error('fichier modifié');
 });
 await page.evaluate(async ([p, m]) => { const r = await window.aios.setPilotMaintenance(p, m, 'granted'); if (!r.ok) throw Error(r.error); await window.aios.savePilotRound(p, { enabled: false }); }, [vincent, [alice, bruno]]);
 // Les reçus viennent d'être posés : ils ne doivent pas faire passer les membres pour des agents au travail.

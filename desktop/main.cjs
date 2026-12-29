@@ -35,7 +35,7 @@ async function createWindow() {
   const configFile = smoke ? path.join(app.getPath('userData'), `config-test-${process.pid}-${Date.now()}.json`) : app.isPackaged ? path.join(app.getPath('userData'), 'config.local.json') : path.join(base, 'config.local.json');
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
   const { createDoctorCare } = await import('../doctor-care.mjs');
-  const { attachPilotCare } = await import('../pilot-care.mjs');
+  const { attachPilotCare, settleFalseAlarms } = await import('../pilot-care.mjs');
   const { attachPilotRecos } = await import('../pilot-recos.mjs');
   const doctor = createDoctorCare(smoke ? `${configFile}.doctor.json` : app.isPackaged ? path.join(app.getPath('userData'), 'doctor-state.json') : path.join(base, '.local', 'doctor-state.json'));
   // Les accords donnés ici, à côté de la configuration (voir agreement-journal.mjs).
@@ -444,6 +444,7 @@ async function createWindow() {
         data.release = release;
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
+        await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
         await withSchedules(data); await tasks.attach(data);

@@ -17,7 +17,7 @@ import { withSchedules, loadScheduleSources, scheduleLocations } from '../../sch
 import { createReleaseChecker, updateStatus } from '../../releases.mjs';
 import { createAgentTasks, readSourceText, whenFromRule } from '../../agent-tasks.mjs';
 import { createDoctorCare } from '../../doctor-care.mjs';
-import { attachPilotCare } from '../../pilot-care.mjs';
+import { attachPilotCare, settleFalseAlarms } from '../../pilot-care.mjs';
 import { attachPilotRecos } from '../../pilot-recos.mjs';
 import { previewDecision, acceptDecision } from '../../decision-receipts.mjs';
 import { createAgreementJournal, confirmPilotAgreements } from '../../agreement-journal.mjs';
@@ -188,6 +188,7 @@ export async function createBackend({ copyText }) {
         data.release = release;
         data.tools = tools; data.preferredTool = preferredTool || tools.find(t => t.available && t.supported)?.id || null;
         data.agents.forEach(agent => { agent.updateStatus = updateStatus(agent.version, release); });
+        await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
         await withSchedules(data, schedules); await tasks.attach(data);
