@@ -8,6 +8,7 @@
   const PALETTE = ['#c1d990', '#dfbd80', '#8fc1bd', '#e0a98a', '#9db4d8', '#d6a0b6', '#e2cf8a', '#9fcfc4', '#a9c1e0', '#d9b3c6', '#b5c98f', '#e3b994', '#c2b2dc', '#9ccfd9', '#e3a8a3'];
   const BOOKS = ['#c1d990', '#dfbd80', '#8fb3b0', '#c9a38a', '#8da2c0', '#c493a8', '#a9b98c', '#b8a6cf'];
   const LABELS = { work: 'Au travail', rest: 'Au repos', dec: 'Attend ta décision', sick: 'Signalé par le Docteur', meet: 'En réunion d’équipe' };
+  const labelOf = a => a.label || LABELS[a.state];
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   // Géométrie isométrique : gx vers la droite-bas, gy vers la gauche-bas, h vers le haut.
@@ -60,6 +61,8 @@
   const MEET_END = [21.8, 19.4], MEET_DOOR = [14.7, 15.9], TABLE = [17.3, 16.3, 20.3, 17.5];
   const MEET_SEATS = [[17.85, 15.7], [18.8, 15.7], [19.75, 15.7], [17.85, 18.15], [18.8, 18.15], [19.75, 18.15]];
   const MEET_HEAD = [16.75, 16.9], QUALITY = [20.95, 16.9];
+  // Un pilote qui fait relire son plan s'assoit derrière la table, là où le Responsable qualité ne le cache pas.
+  const headOf = meeting => meeting?.stage === 'plan' ? MEET_SEATS[0] : MEET_HEAD;
   // Au-delà de six, debout le long des murs de la salle.
   const MEET_MORE = [[17.1, 14.95], [20.55, 14.95], [21.4, 18.6], [18.3, 18.95], [19.3, 18.95], [21.4, 15.2], [17.3, 18.95], [20.3, 18.95]];
   const meetSpot = k => k < 6 ? MEET_SEATS[k] : MEET_MORE[(k - 6) % MEET_MORE.length].map((v, n) => n ? v - 0.45 * Math.floor((k - 6) / MEET_MORE.length) : v);
@@ -615,7 +618,7 @@
   const QUALITY_QUIPS = ['Une bonne pratique sans cas réel, c’est une opinion.', 'Vingt règles, pas une de plus. J’ai compté.', 'J’ai relu mes notes. Deux fois. Par principe.', 'Ce café n’a pas de cas d’origine. Je le tolère.', 'Ajouter une règle ? Laquelle on retire ?', 'Non conforme. Mais joli.', 'Je ne juge pas. J’évalue, nuance.', 'Le doublon est l’ennemi de la mémoire.', 'Vérifiable, sinon ce n’est qu’un vœu.', 'Rien à redire. Je vérifie quand même.'];
   // En tournée auprès des compagnons, entre deux réunions.
   const QUALITY_ROUNDS = ['Je ne contrôle pas. Je passe.', 'Tu as un cas réel pour ça ?', 'Continue, je prends juste des notes.', 'C’est écrit quelque part, ça ?', 'Bonne pratique repérée. Je la surveille.', 'Bien rangé. Suspect, mais bien rangé.', 'Ça marche ? Alors note pourquoi.', 'Une erreur notée est une erreur utile.', 'Ne change rien. Enfin, si, la virgule.', 'Vu, vérifié, revérifié.'];
-  const QUALITY_SAYS = { proposals: 'J’attends les propositions du pilote.', review: 'Un cas réel, sinon je refuse.', apply: 'Verdict rendu. Au pilote d’appliquer.', done: 'Résumé prêt, il est à lire.' };
+  const QUALITY_SAYS = { proposals: 'J’attends les propositions du pilote.', review: 'Un cas réel, sinon je refuse.', apply: 'Verdict rendu. Au pilote d’appliquer.', done: 'Résumé prêt, il est à lire.', plan: 'Je relis ton plan. En entier.' };
   const svg = (w, h, vb, cls) => { const n = document.createElementNS(NS, 'svg'); n.setAttribute('width', w); n.setAttribute('height', h); n.setAttribute('viewBox', vb); n.setAttribute('aria-hidden', 'true'); n.setAttribute('class', cls); return n; };
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
@@ -790,12 +793,12 @@
       f.el.onclick = () => model.onOpen?.(a.key);
       const color = PALETTE[i % PALETTE.length];
       f.tag.textContent = a.name; f.tag.style.borderColor = color;
-      f.el.title = a.detail ? `${a.name} · ${LABELS[a.state]} · ${a.detail}` : `${a.name} · ${LABELS[a.state]}`;
-      f.el.setAttribute('aria-label', `${a.name}, ${LABELS[a.state]}. Voir ce qu’il attend`);
+      f.el.title = a.detail ? `${a.name} · ${labelOf(a)} · ${a.detail}` : `${a.name} · ${labelOf(a)}`;
+      f.el.setAttribute('aria-label', `${a.name}, ${labelOf(a)}. Voir ce qu’il attend`);
       if (a.state === 'rest') { if (!scene.spots.has(a.key)) scene.spots.set(a.key, freeSpot(model, a.key)[0]); }
       else scene.spots.delete(a.key);
       const mourn = mourning && mourners[(i + 1) % mourners.length].map((v, k) => v + (k ? 0.3 : 0.4) * Math.floor((i + 1) / mourners.length));
-      const [gx, gy] = mourn ? mourn : a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : a.state === 'sick' ? (a.key === patient ? CARE : sickSpot(scene.sickSeats.get(a.key))) : a.state === 'meet' ? (a.key === host ? MEET_HEAD : meetSpot(scene.meetSeats.get(a.key))) : seatOf(i);
+      const [gx, gy] = mourn ? mourn : a.state === 'rest' ? spots[scene.spots.get(a.key)] : a.state === 'dec' ? (a.key === visitor ? VISIT : waitSpot(scene.seats.get(a.key))) : a.state === 'sick' ? (a.key === patient ? CARE : sickSpot(scene.sickSeats.get(a.key))) : a.state === 'meet' ? (a.key === host ? headOf(model.meeting) : meetSpot(scene.meetSeats.get(a.key))) : seatOf(i);
       go(f.el, a.key, gx, gy);
       // Le joueur du côté le plus proche nous tourne le dos : il regarde la table.
       const pose = scene.walking.has(a.key) ? 'walk' : mourn ? 'mourn' : gamers.includes(a.key) ? 'game' : players[0] === a.key ? 'play' : players[1] === a.key ? 'playback' : a.state === 'dec' ? (a.key === visitor ? 'visit' : 'wait') : a.state === 'sick' ? (a.key === patient ? 'lie' : 'sick') : a.state === 'meet' ? (a.key === host || scene.meetSeats.get(a.key) % 6 < 3 || scene.meetSeats.get(a.key) >= 6 ? 'wait' : 'desk') : a.state;
@@ -825,7 +828,7 @@
     });
     // Le pilote vient aussi, au premier rang, puis retourne à son bureau.
     if (mourning) { go(scene.pilot, '', ...mourners[0]); scene.pilot.classList.add('office-mourning'); }
-    else { go(scene.pilot, '', ...(model.meeting?.pilotIn ? MEET_HEAD : [13.6, 0.95])); scene.pilot.classList.remove('office-mourning'); }
+    else { go(scene.pilot, '', ...(model.meeting?.pilotIn ? headOf(model.meeting) : [13.6, 0.95])); scene.pilot.classList.remove('office-mourning'); }
     // Le Responsable qualité : à sa place dès qu'une réunion travaille ; sinon il en sort parfois pour sa
     // tournée des compagnons.
     if (model.meeting?.talking) { scene.qualitySpot = null; scene.qualityTour = null; }
@@ -1110,8 +1113,8 @@
     const badge = scene.pilot.querySelector('.office-badge');
     badge.textContent = String(model.decisions || 0); badge.hidden = !model.decisions;
     const waiting = model.decisions ? `${model.decisions} décision${model.decisions > 1 ? 's' : ''} en attente au total` : 'Aucune décision en attente';
-    scene.pilot.title = pilot ? `${pilot.name} · pilote · ${LABELS[pilot.state]}${pilot.detail ? ` · ${pilot.detail}` : ''}` : `Toi, pilote · ${waiting}`;
-    scene.pilot.setAttribute('aria-label', pilot ? `${pilot.name}, pilote, ${LABELS[pilot.state]}. ${waiting}. Voir ce qu’il attend` : `Toi, pilote. ${waiting}. Les afficher`);
+    scene.pilot.title = pilot ? `${pilot.name} · pilote · ${labelOf(pilot)}${pilot.detail ? ` · ${pilot.detail}` : ''}` : `Toi, pilote · ${waiting}`;
+    scene.pilot.setAttribute('aria-label', pilot ? `${pilot.name}, pilote, ${labelOf(pilot)}. ${waiting}. Voir ce qu’il attend` : `Toi, pilote. ${waiting}. Les afficher`);
     tick();
     if (!scene.clock) scene.clock = setInterval(tick, 1000);
     if (!scene.amb) scene.amb = setInterval(ambient, 2400);

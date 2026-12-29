@@ -39,10 +39,11 @@ test('relecture : le livrable passe par le Responsable qualité, puis le pilote 
   assert.ok(await s.tick()); assert.equal(last(s).mode, 'quality'); assert.ok(last(s).prompt.includes(path.join(s.vincent.path, 'livrables', 'offre.md'))); assert.match(last(s).prompt, /livrable final/);
   const settings = JSON.parse(await readFile(path.join(s.qualityDir, '.claude', 'settings.local.json'), 'utf8')); assert.ok(settings.permissions.deny.some(r => r.includes('Damien')));
   assert.match(await readFile(path.join(s.qualityDir, 'CLAUDE.md'), 'utf8'), /## La relecture d'un plan/);
-  assert.equal((await s.read()).members[0].exchanges[0].review.state, 'review'); assert.equal(s.data().planReview.title, 'Offre sécurité');
+  assert.equal((await s.read()).members[0].exchanges[0].review.state, 'review'); assert.equal(s.data().planReview.title, 'Offre sécurité'); assert.equal(s.data().planReview.pilotPath, s.vincent.path);
   await assert.rejects(prepareMission(s.data(), p => s.data().agents.find(a => a.path === p), { action: 'push', pilot: s.vincent.path, executor: s.damien.path, file: answer }), /relit ce travail/);
   assert.equal(await s.tick(), null); assert.equal(s.launched.length, 1);
   await s.put(verdictFile(s.qualityDir, s.vincent, name), '# Relecture\nVerdict : à corriger\nAvis : Le prix diffère entre deux étapes. Le reste tient.\n## Points\n1. x');
+  await s.read(); assert.equal(s.data().planReview, null); assert.equal(s.sessions[1].running, true); // avis rendu : Vincent rentre à son bureau
   // Le terminal de Vincent, ouvert par AIOS et muet, laisse la place ; il reçoit l'avis.
   s.clock.t += 3 * MIN; assert.ok(await s.tick()); assert.equal(s.sessions[0].running, false); assert.equal(last(s).agent.path, s.vincent.path); assert.equal(last(s).mode, 'pair'); assert.match(last(s).prompt, /Corrige une seule fois[\s\S]*mission 22, avec Damien[\s\S]*Livrable : livrables\//); assert.equal(last(s).works[0].outbox, 'Damien'); assert.equal(last(s).works.length, 2);
   s.clock.t += MIN / 2; assert.equal(await s.tick(), null); assert.equal(s.sessions[1].running, true); s.clock.t += 2 * MIN; await s.tick(); assert.equal(s.sessions[1].running, false); // la session du Responsable qualité se referme

@@ -172,8 +172,9 @@ export function createPlanReview({ file, qualityDir, terminals, launch, opening 
     }
     list = next;
     const run = [...runs.entries()].find(([id, r]) => r.step === 'quality' && state(id)?.running), work = run && list.find(w => w.key === run[1].key);
-    data.planReview = work ? { title: work.plan.title, pilot: work.pilot.name, moment: work.moment, asks: at - state(run[0]).changedAt >= ASKS_MS } : null;
-    if (work?.target?.review) work.target.review.asks = data.planReview.asks;
+    // L'avis rendu, la relecture est finie : le pilote quitte le Responsable qualité, même si sa session se ferme un peu après.
+    data.planReview = work && !work.verdict ? { title: work.plan.title, pilot: work.pilot.name, pilotPath: work.pilot.path, moment: work.moment, asks: at - state(run[0]).changedAt >= ASKS_MS } : null;
+    if (data.planReview && work.target?.review) work.target.review.asks = data.planReview.asks;
     return data;
   }
 
