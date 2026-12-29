@@ -1841,6 +1841,9 @@ function installOffer(tool) {
 window.addEventListener('aios-model-reset', () => { mapReload().catch(() => {}); });
 window.addEventListener('aios-cli-installed', () => { load(true).catch(() => {}); });
 
+// Redessiner remplace le champ où l'opérateur écrit ou dicte, et coupe la dictée du système : l'affichage attend.
+let lateRender = false;
+function lateDraw() { if (lateRender && !window.aiosVoice?.dictating()) { lateRender = false; render(); } }
 async function load(forceRelease = false) {
   if (busy) return; busy = true; $('refresh').disabled = true;
   try {
@@ -1858,8 +1861,10 @@ async function load(forceRelease = false) {
       const pendingGroup = el('optgroup'); pendingGroup.label = 'En attente';
       for (const [value, label] of pendingCategories) pendingGroup.append(new Option(label, value)); $('kind').append(pendingGroup);
       for (const k of [...new Set(snapshot.agents.flatMap(a => a.items.map(i => i.kind)))].sort()) $('kind').append(new Option(k, k));
-      $('kind').value = old; kind = $('kind').value; render();
+      $('kind').value = old; kind = $('kind').value; lateRender = true;
     }
+    lateDraw();
+    window.aiosVoice?.follow(snapshot, a => a.items.filter(i => matchesKind(i, 'pending:decisions')));
     $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString(window.aiosI18n?.locale || 'fr-FR')} · toutes les 15 s`;
     if (!roundsChecked) { roundsChecked = true; setTimeout(autoPilotRounds, 0); }
     setTimeout(autoMeetings, 3000);
@@ -1906,10 +1911,10 @@ if (window.aios?.acceptDecision) {
   theme.type = 'button'; theme.id = 'headerTheme';
   const show = () => { const light = window.aiosTheme.current() === 'light'; theme.textContent = light ? '☾' : '☀'; theme.title = light ? 'Passer en mode sombre' : 'Passer en mode clair'; theme.setAttribute('aria-label', theme.title); };
   show(); window.addEventListener('aios-theme-changed', show);
-  box.append(langs, theme); document.querySelector('.systemright').prepend(box);
+  box.append(langs, ...(window.aiosVoice ? [window.aiosVoice.button()] : []), theme); document.querySelector('.systemright').prepend(box);
 })();
 window.addEventListener('aios-terminal-sessions-changed', updateTerminalIndicators);
 window.addEventListener('aios-terminal-sessions-changed', () => { if (snapshot && updateProgress.size && view !== 'office') render(); });
 window.addEventListener('aios-terminal-sessions-changed', () => { if (view === 'office' && !selected && snapshot) renderOffice(); });
-window.addEventListener('aios-terminal-sessions-changed', () => { if (['missions', 'coordination'].includes(view) && snapshot) render(); });
+window.addEventListener('aios-terminal-sessions-changed', () => { if (['missions', 'coordination'].includes(view) && snapshot) { lateRender = true; lateDraw(); } });
 load(); setInterval(load, 15000);

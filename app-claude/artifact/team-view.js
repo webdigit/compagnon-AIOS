@@ -205,7 +205,7 @@ function missionDetail(side, m) {
     const id = `${m.key}|${m.file}`, text = teamUi.texts.get(id), pre = el('pre', text ?? 'Lecture de sa question…', 'team-question'); if (text !== undefined) pre.dataset.noI18n = ''; pre.tabIndex = 0; side.append(pre);
     if (text === undefined) missionText(m).then(r => r.ok ? r.text : r.error, e => e.message).then(t => { teamUi.texts.set(id, t); if (view === 'missions' && teamUi.mission === m.key) render(); });
     const area = el('textarea'); area.rows = 4; area.maxLength = 2000; area.value = teamUi.drafts.get(m.key) || ''; area.placeholder = teamT('Ta décision, avec tes mots'); area.setAttribute('aria-label', teamT('Ta réponse')); area.dataset.focus = 'answer'; area.oninput = () => teamUi.drafts.set(m.key, area.value);
-    side.append(area, ...missionAsk(owner, `Répondre à ${owner.name}`, async () => { if (await askMission(owner, missionRequest(m, 'answer', { text: area.value }), m.key, `Réponse envoyée dans le terminal de ${owner.name}. La mission reprend quand il l’a déposée.`)) { teamUi.drafts.delete(m.key); render(); } }, 'is-main', 'main'));
+    side.append(area, ...dictationHint(), ...missionAsk(owner, `Répondre à ${owner.name}`, async () => { if (await askMission(owner, missionRequest(m, 'answer', { text: area.value }), m.key, `Réponse envoyée dans le terminal de ${owner.name}. La mission reprend quand il l’a déposée.`)) { teamUi.drafts.delete(m.key); render(); } }, 'is-main', 'main'));
   } else {
     const facts = el('dl'); facts.append(el('dt', 'Dernier dépôt'), el('dd', `${m.kindLabel} · ${m.from.name}`), el('dt', 'Le'), el('dd', m.atLabel)); side.append(facts);
     if (!you && !(m.review && m.review.state !== 'stopped')) side.append(...missionAsk(to, `Relancer ${to.name}`, () => askMission(to, missionRequest(m, 'push'), m.key, `Demande envoyée dans le terminal de ${to.name}.`), 'is-main', 'main'));
@@ -243,7 +243,7 @@ function missionCompose(side) {
   for (const t of targets) select.append(new Option(t.agent.name, t.id));
   select.value = chosen ? chosen.id : ''; select.onchange = () => { c.target = select.value; render(); }; label.append(select);
   const what = el('label', 'Que doit-il faire ?', 'team-label'), area = el('textarea'); area.rows = 6; area.maxLength = 2000; area.value = c.text; area.placeholder = teamT('Avec tes mots : le résultat que tu attends, et pour quand'); area.dataset.focus = 'compose-what'; area.oninput = () => { c.text = area.value; }; what.append(area);
-  side.append(label, what);
+  side.append(label, what, ...dictationHint());
   if (chosen?.lead) {
     const { agent, lead, missing, mute } = chosen;
     side.append(el('p', `${lead.name} ouvre la mission, la suit et la clôt. Si ta demande est grande, il te propose d’abord un plan en étapes, que tu approuves une fois.`, 'muted'));
@@ -253,7 +253,8 @@ function missionCompose(side) {
   const note = teamNote('nouvelle'); if (note) side.append(note);
   side.append(teamAction('Annuler', () => teamSelect({}), 'is-back', 'back'));
 }
-const composeFor = path => { teamUi.notes.delete('nouvelle'); teamSelect({ compose: { target: path, text: '' } }); };
+const dictationHint = () => { const text = window.aiosVoice?.hint(); return text ? [el('p', text, 'muted team-dictate')] : []; };
+const composeFor = path => { teamUi.notes.delete('nouvelle'); teamSelect({ compose: { target: path, text: '' } }); if (path) document.querySelector('[data-focus="compose-what"]')?.focus(); };
 function missionOverview(side, board) {
   const all = board.flatMap(g => g.missions);
   side.append(el('h2', all.length ? `${all.length} mission${all.length > 1 ? 's' : ''} ouverte${all.length > 1 ? 's' : ''}` : 'Aucune mission ouverte'), el('p', 'Une mission acceptée passe dans « Missions terminées » toute seule.', 'muted'));
