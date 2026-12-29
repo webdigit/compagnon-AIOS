@@ -352,6 +352,8 @@ La vue Missions montre ce plan pendant 30 jours sous « Plans terminés », avec
 
 AIOS doit être ouvert pour enchaîner ces temps, même si les échanges entre paires sont éteints. Si l’avis ne vient pas après deux essais, le responsable continue et te le dit. Si tu écris toi-même dans le terminal du responsable, l’avis y est posé sans être envoyé : tu appuies sur Entrée. Une demande née sans terminal ouvert sur cet ordinateur attend 30 minutes, car un autre ordinateur s’en charge peut-être.
 
+Pendant la relecture, le responsable est assis à la table du Responsable qualité sur le Plateau, même si son terminal est ouvert. Il regagne son bureau dès que l'avis est rendu.
+
 Un plan ouvert avant cette règle la reçoit à la relance ou au réveil suivant du responsable. Pour ne pas attendre, ouvre une de ses missions et clique sur « Transmettre la relecture finale ».
 
 **La pastille du menu Missions** compte ce que tu n’as pas encore ouvert : une mission simple terminée, le livrable d’un plan, une question qui t’attend. Les étapes intermédiaires d’un plan n’y comptent pas. Elle baisse dès que tu ouvres l’élément. Ce qui était terminé avant le premier démarrage de cette version ne compte pas.

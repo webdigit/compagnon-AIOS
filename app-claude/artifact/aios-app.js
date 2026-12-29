@@ -13893,8 +13893,8 @@ function createPlanReview({ file, qualityDir, terminals, launch, opening = () =>
     }
     list2 = next;
     const run8 = [...runs.entries()].find(([id, r]) => r.step === "quality" && state(id)?.running), work = run8 && list2.find((w2) => w2.key === run8[1].key);
-    data.planReview = work ? { title: work.plan.title, pilot: work.pilot.name, moment: work.moment, asks: at - state(run8[0]).changedAt >= ASKS_MS } : null;
-    if (work?.target?.review) work.target.review.asks = data.planReview.asks;
+    data.planReview = work && !work.verdict ? { title: work.plan.title, pilot: work.pilot.name, pilotPath: work.pilot.path, moment: work.moment, asks: at - state(run8[0]).changedAt >= ASKS_MS } : null;
+    if (data.planReview && work.target?.review) work.target.review.asks = data.planReview.asks;
     return data;
   }
   function settle() {

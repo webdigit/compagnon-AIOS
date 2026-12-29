@@ -1550,7 +1550,8 @@ function renderOffice() {
   const pilotPath = officePilotPath(), pilot = pilotPath ? all.find(a => a.key === pilotPath) : null;
   // Réunion d'équipe en cours : les membres qui n'ont rien d'autre à faire (ni terminal, ni décision,
   // ni infirmerie) passent en salle de réunion, avec celui qui la mène.
-  const meeting = officeMeeting(all, pilot);
+  const decisions = all.filter(a => a.state === 'dec').length;
+  const team = officeMeeting(all, pilot), meeting = team?.active ? team : officeConsult(all, pilot, team);
   const agents = all.filter(a => a !== pilot);
   if (officeFocus && officeFocus !== QUALITY_FOCUS && !all.some(a => a.key === officeFocus)) officeFocus = '';
   if (!officeFocus) officeFocus = (all.find(a => a.state === 'sick') || all.find(a => a.state === 'dec'))?.key || '';
@@ -1558,7 +1559,7 @@ function renderOffice() {
     agents,
     pilot,
     selected: officeFocus,
-    decisions: all.filter(a => a.state === 'dec').length,
+    decisions,
     onOpen: path => { officeFocus = path; renderOffice(); },
     onPilot: () => openPending('pending:decisions'),
     onDoctor: () => go('health'),
@@ -1588,6 +1589,18 @@ function officeMeeting(all, pilot) {
     for (const a of all) if ((members.has(a.key) || a.key === host.path) && a.state === 'rest') { a.state = 'meet'; a.detail = 'En réunion d’équipe'; }
   }
   return { active, talking: meetingBusy(host), stage: m.stage, host: active && host.path !== pilot?.key ? host.path : '', pilotIn: active && host.path === pilot?.key, practices: m.practices || [] };
+}
+// Un pilote fait relire son plan : il va s'asseoir à la table du Responsable qualité, même si son terminal est
+// resté ouvert, et regagne son bureau dès que l'avis est rendu. Une réunion d'équipe en cours passe avant.
+function officeConsult(all, pilot, meeting) {
+  const review = snapshot.planReview, who = review && all.find(a => a.key === review.pilotPath);
+  if (!who || who.care) return meeting;
+  // Au bureau du pilote, ses décisions en attente gardent leur signe ; ailleurs, elles le suivent.
+  if (who !== pilot || who.state === 'rest' || who.state === 'work') {
+    if (who.state !== 'meet') who.pending ||= who.state === 'dec' ? 1 : 0;
+    who.state = 'meet'; who.label = 'Chez le Responsable qualité'; who.detail = `Il fait relire le plan « ${review.title} ».`;
+  }
+  return { active: true, talking: true, stage: 'plan', host: who === pilot ? '' : who.key, pilotIn: who === pilot, practices: meeting?.practices || [] };
 }
 function renderQualitySide(side) {
   side.replaceChildren();
@@ -1651,7 +1664,7 @@ function renderOfficeSide(side, agents, pilot) {
   // « Attend ta décision » devient un bouton quand des recommandations peuvent être suivies d'un coup.
   const followable = pending.filter(i => i.decisionKey && i.revision && i.recommendation && !i.acceptanceReason);
   if (state?.state === 'dec' && followable.length && window.aios?.acceptDecision && window.aios?.transmitDecisions) head.append(acceptAllButton(agent, followable));
-  else head.append(el('span', state?.state === 'sick' ? 'À l’infirmerie' : state?.state === 'dec' ? 'Attend ta décision' : state?.state === 'work' ? 'Au travail' : 'Au repos', `office-side-state ${state?.state || ''}`));
+  else head.append(el('span', state?.state === 'sick' ? 'À l’infirmerie' : state?.state === 'dec' ? 'Attend ta décision' : state?.state === 'work' ? 'Au travail' : state?.state === 'meet' ? state.label || 'En réunion' : 'Au repos', `office-side-state ${state?.state || ''}`));
   side.append(head);
   const problems = healthProblems(agent);
   if (problems.length) {
