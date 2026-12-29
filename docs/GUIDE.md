@@ -46,6 +46,13 @@ Si une session existe déjà, copiez la demande puis envoyez-la quand le CLI att
 Après application et vérification par l’agent, actualisez le Docteur pour contrôler le résultat.
 Une anomalie disparue ou modifiée depuis la prévisualisation doit être examinée à nouveau.
 
+### Soigner maintenant
+
+Sur le Plateau, cliquer sur un compagnon à l'infirmerie le couche sur le lit : le Docteur l'ausculte, rien n'est
+encore lancé. Le bouton **Soigner maintenant** du volet démarre le vrai soin pour tous ses problèmes à régler, sans
+délai et sans l'accord de maintenance du pilote : les cas simples ci-dessous sont réparés tout de suite après une copie,
+le reste attend votre accord. Le Docteur n'opère que pendant un soin. Une fois l'agent guéri, son terminal se clôture.
+
 ### Le soin demandé par le pilote
 
 Quand le Docteur signale un problème à régler chez un membre au repos, AIOS fait cette demande tout seul,

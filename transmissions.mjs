@@ -124,12 +124,19 @@ export function createTransmissions({
       case 'care':
         // Le soin demandé au nom du pilote : jamais par-dessus un travail en cours, et noté avant l'ouverture.
         return exclusive('Une ouverture de terminal est en cours.', async () => {
-          if (!agent.pilotCare?.keys?.length) throw Error('Aucun soin à demander pour ce compagnon. Actualisez la vue.');
+          // ref.operator : l'opérateur a cliqué sur « Soigner maintenant », sans délai ni accord de maintenance à attendre.
+          if (!ref.operator && !agent.pilotCare?.keys?.length) throw Error('Aucun soin à demander pour ce compagnon. Actualisez la vue.');
           if (engine.findActive(agent)) throw Error('Un terminal est déjà ouvert pour ce compagnon : le soin attendra.');
           if (agent.background) throw Error('Ce compagnon travaille : le soin attendra qu’il soit au repos.');
-          const proposal = await care([...getRoots()], agent.path, agent.pilotCare.keys, agent.pilotCare.pilot, { repair: !!agent.pilotCare.repair, secure: (findings, version) => doctor.secureRepair(agent.path, findings, version) }), chosen = await provider(agent);
+          const proposal = await care([...getRoots()], agent.path, ref.operator ? null : agent.pilotCare.keys, ref.operator ? '' : agent.pilotCare.pilot, { repair: !!ref.operator || !!agent.pilotCare.repair, secure: (findings, version) => doctor.secureRepair(agent.path, findings, version) }), chosen = await provider(agent);
+          const open = async () => ({ proposal, session: await engine.start(agent, 'health', proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir, await folderNames(agent.path)), unattended: !proposal.waiting, care: true }), status: 'started' });
+          if (ref.operator) {
+            const result = await open();
+            try { await doctor.careByOperator(agent.path, proposal); } catch (e) { result.careWarning = `Journal indisponible : ${e.message}`; }
+            return result;
+          }
           await doctor.careRequested(agent.path, agent.pilotCare.pilot, proposal);
-          try { return { proposal, session: await engine.start(agent, 'health', proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir, await folderNames(agent.path)), unattended: !proposal.waiting, care: true }), status: 'started' }; }
+          try { return await open(); }
           catch (e) { await doctor.careFailed(agent.path, proposal.keys).catch(() => {}); throw e; }
         });
       case 'recos':

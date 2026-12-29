@@ -130,3 +130,21 @@ test('soin : réparation simple, copie d’abord, droits limités aux fichiers e
   assert.equal(await readFile(path.join(t.memory, 'report.md'), 'utf8'), before);
   await rm(t.root, { recursive: true });
 });
+
+test('soin : « Soigner maintenant » part sans accord de maintenance, même déjà demandé, et le pilote ne redemande pas', async () => {
+  const t = await sick(), e = engine(), transmissions = createTransmissions({ engines: { terminal: e }, checkTools: tools, getRoots: () => [t.root], doctor: t.doctor });
+  const agent = { ...t.agent, pilotCare: null }, now = { agent, kind: 'care', ref: { operator: true } };
+  await assert.rejects(transmissions.deliver({ ...now, agent: { ...agent, background: { detail: 'écrit' } } }), /au repos/);
+  e.open = { id: 'z' }; await assert.rejects(transmissions.deliver(now), /déjà ouvert/); e.open = null;
+  const done = await transmissions.deliver(now);
+  assert.equal(done.careWarning, undefined); assert.equal(e.starts[0].options.care, true);
+  assert.match(e.starts[0].message, /^\[soin demandé par l’opérateur · AIOS\]/); assert.doesNotMatch(e.starts[0].message, /ton pilote/i);
+  assert.match(e.starts[0].message, /À RÉPARER MAINTENANT/); assert.ok(done.proposal.backup);
+  const [care] = await t.doctor.observe(await discover([t.root]));
+  assert.ok(done.proposal.keys.every(k => care.autoCare[k].askedAt)); assert.equal(care.events.filter(x => x.type === 'operator-care').length, 1);
+  await transmissions.deliver(now); assert.equal(e.starts.length, 2);
+  // Un terminal qui ne s'ouvre pas ne laisse aucune trace de demande.
+  const u = await sick(), failing = createTransmissions({ engines: { terminal: engine(true) }, checkTools: tools, getRoots: () => [u.root], doctor: u.doctor });
+  await assert.rejects(failing.deliver({ ...now, agent: { ...u.agent, pilotCare: null } }), /CLI absent/);
+  assert.ok(Object.values((await u.doctor.observe(await discover([u.root])))[0].autoCare).every(k => !k.askedAt));
+});

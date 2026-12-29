@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   readTaskSource: (directory, source) => ipcRenderer.invoke('aios:task', 'source', directory, source),
   startDueTask: () => ipcRenderer.invoke('aios:start-due-task'),
   startPilotCare: directory => ipcRenderer.invoke('aios:pilot-care', directory),
+  startCareNow: directory => ipcRenderer.invoke('aios:pilot-care', directory, true),
   startPilotRecos: directory => ipcRenderer.invoke('aios:pilot-recos', directory),
   savePilotRound: (directory, patch) => ipcRenderer.invoke('aios:pilot-round-settings', directory, patch),
   teamMeeting: (directory, step) => ipcRenderer.invoke('aios:team-meeting', directory, step),
