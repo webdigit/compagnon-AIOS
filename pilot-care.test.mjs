@@ -118,14 +118,14 @@ test('soin : réparation simple, copie d’abord, droits limités aux fichiers e
   const before = await readFile(path.join(t.memory, 'report.md'), 'utf8');
   const only = await transmissions.deliver({ agent: { ...t.agent, pilotCare: { pilot: 'Vincent', keys: keys.slice(0, 2), repair: true } }, kind: 'care' });
   assert.deepEqual([...only.proposal.files].sort(), ['noyau/delegations.md', 'report.md']);
-  assert.equal(e.starts[0].options.unattended, true);
+  assert.equal(e.starts[0].options.unattended, true); assert.equal(e.starts[0].options.care, true);
   assert.deepEqual(JSON.parse(e.starts[0].options.args[1]).permissions.allow.sort(), ['Edit(ai-memory/noyau/delegations.md)', 'Edit(ai-memory/report.md)']);
   assert.equal(await readFile(path.join(only.proposal.backup, 'avant', 'report.md'), 'utf8'), before);
   assert.match(asked[0], /refs\/tags\/v0\.48\.0\/template\/noyau\/delegations\.md$/);
   assert.match(e.starts[0].message, /À RÉPARER MAINTENANT/); assert.doesNotMatch(e.starts[0].message, /EN ATTENTE DE MON ACCORD/);
   // Un module introuvable en ligne attend l'accord : la session n'est pas laissée seule.
   const other = await transmissions.deliver({ agent: { ...t.agent, pilotCare: { pilot: 'Vincent', keys: keys.slice(2), repair: true } }, kind: 'care' });
-  assert.deepEqual(other.proposal.files, []); assert.equal(e.starts[1].options.unattended, false); assert.deepEqual(e.starts[1].options.args, []);
+  assert.deepEqual(other.proposal.files, []); assert.equal(e.starts[1].options.unattended, false); assert.equal(e.starts[1].options.care, true); assert.deepEqual(e.starts[1].options.args, []);
   assert.match(e.starts[1].message, /Attends mon accord explicite/);
   assert.equal(await readFile(path.join(t.memory, 'report.md'), 'utf8'), before);
   await rm(t.root, { recursive: true });

@@ -129,7 +129,7 @@ export function createTransmissions({
           if (agent.background) throw Error('Ce compagnon travaille : le soin attendra qu’il soit au repos.');
           const proposal = await care([...getRoots()], agent.path, agent.pilotCare.keys, agent.pilotCare.pilot, { repair: !!agent.pilotCare.repair, secure: (findings, version) => doctor.secureRepair(agent.path, findings, version) }), chosen = await provider(agent);
           await doctor.careRequested(agent.path, agent.pilotCare.pilot, proposal);
-          try { return { proposal, session: await engine.start(agent, 'health', proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir, await folderNames(agent.path)), unattended: !proposal.waiting }), status: 'started' }; }
+          try { return { proposal, session: await engine.start(agent, 'health', proposal.message, chosen, { args: careArguments(chosen, proposal.files, proposal.referenceDir, await folderNames(agent.path)), unattended: !proposal.waiting, care: true }), status: 'started' }; }
           catch (e) { await doctor.careFailed(agent.path, proposal.keys).catch(() => {}); throw e; }
         });
       case 'recos':

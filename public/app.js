@@ -557,15 +557,31 @@ async function autoTasks() {
   catch { /* un échec est noté sur la fiche de la tâche */ }
   finally { startingTask = false; }
 }
-// Une réparation simple n'attend rien de personne : sa session se ferme quand le Docteur ne signale plus rien et
-// que l'agent n'écrit plus. Dès que quelqu'un y a tapé, elle reste ouverte.
+// Le soin fini libère l'agent (demande de JC du 29/12/2026) : quand le Docteur ne signale plus rien depuis une minute et
+// que le terminal se tait, AIOS clôture la session du soin, réparation simple ou correctif accepté. Un peu plus tard si
+// quelqu'un y a tapé. Tant que le problème est là, elle reste ouverte. Une session ouverte à la main n'est pas touchée.
+const CARE_CLOSE = { quiet: 60000, typed: 120000 };
+const careHealed = new Map(), careReleased = new Map();
 async function closeFinishedCare() {
-  for (const s of (window.aiosTerminal?.runningSessions?.() || []).filter(s => s.mode === 'health' && s.unattended)) {
+  const open = (window.aiosTerminal?.runningSessions?.() || []).filter(s => s.mode === 'health' && s.care);
+  for (const id of careHealed.keys()) if (!open.some(s => s.id === id)) careHealed.delete(id);
+  for (const s of open) {
     const agent = snapshot?.agents.find(a => samePath(a.path, s.directory));
-    if (!agent || agent.background || healthProblems(agent).length) continue;
-    try { if (!(await window.aios.terminalState(s.id)).typed) await window.aios.terminalStop(s.id); } catch { /* déjà fermée */ }
+    // Un compagnon que le Docteur n'a pas pu lire n'est pas un compagnon guéri.
+    if (!agent || !(snapshot.health?.agents || []).some(a => a.agentPath === agent.path) || healthProblems(agent).length) { careHealed.delete(s.id); continue; }
+    if (!careHealed.has(s.id)) careHealed.set(s.id, Date.now());
+    if (Date.now() - careHealed.get(s.id) < CARE_CLOSE.quiet) continue;
+    try {
+      const { typed, changedAt } = await window.aios.terminalState(s.id), silent = Date.now() - changedAt;
+      // Un CLI qui rafraîchit son écran sans fin ne retient pas l'agent : sans rien écrire depuis dix minutes, il a fini.
+      if (silent < (typed ? CARE_CLOSE.typed : CARE_CLOSE.quiet) && (typed || agent.background)) continue;
+      careReleased.set(agent.path, Date.now());
+      await window.aios.terminalStop(s.id);
+    } catch { /* déjà fermée */ }
   }
 }
+// Les traces laissées par le soin (dernier échange, dernière écriture) ne font pas un agent au travail.
+const outsideWork = agent => agent.background && !(agent.background.since <= (careReleased.get(agent.path) || 0) + 5000) ? agent.background : null;
 // Les recommandations d'entretien, au nom du pilote (pilot-recos.mjs) : l'agent les mène au bout seul. Deux à la fois.
 const RECOS_MAX = 2, RECOS_CLOSE_MS = 12 * 60000;
 const recosSeen = new Map();
@@ -1444,7 +1460,8 @@ function officeState(agent, running) {
   if (sessions.length && sessions.every(s => s.mode === 'health') && healthProblems(agent).length) return { state: 'sick', pending: decisions.length, detail: 'Correctif en cours avec le Docteur', care: sessions[0] };
   if (sessions.length) return { state: 'work', pending: decisions.length, detail: `Terminal ouvert : ${[...new Set(sessions.map(s => s.toolName || 'CLI'))].join(', ')}` };
   // Sollicité hors d'AIOS : sa tâche vient de partir (relancée par son pilote, par exemple) ou il écrit dans sa mémoire.
-  if (agent.background?.detail) return { state: 'work', pending: decisions.length, detail: agent.background.detail };
+  const background = outsideWork(agent);
+  if (background?.detail) return { state: 'work', pending: decisions.length, detail: background.detail };
   // Un problème « à régler » du Docteur passe avant les décisions : l'agent va d'abord à l'infirmerie.
   const problems = healthProblems(agent);
   if (problems.length) return { state: 'sick', pending: decisions.length, detail: problems[0].title };

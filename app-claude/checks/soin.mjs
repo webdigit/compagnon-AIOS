@@ -13,7 +13,7 @@ await writeFile(path.join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi
 printf '%s\\n' "$@" >> "$PWD/../../demandes-$(basename "$PWD").txt"
 case "$*" in *"RÉPARER MAINTENANT"*) sleep 2; printf '\\n[fin de report.md]\\n' >> ai-memory/report.md; touch -d '1 hour ago' ai-memory/report.md; echo "Réparé." ;; *) echo "Je propose un correctif. Réponds oui pour l'appliquer." ;; esac
-while read line; do echo "recu: $line"; done
+while read line; do case "$line" in *oui*) sleep 2; printf '# learned-rules.md\\n\\n[fin de learned-rules.md]\\n' > ai-memory/learned-rules.md; echo "Corrige." ;; esac; echo "recu: $line"; done
 `);
 await chmod(path.join(bin, 'claude'), 0o755);
 const make = async (name, broken) => {
@@ -39,6 +39,10 @@ const { page, browser, server, errors } = await import('./emulate.mjs');
 const step = async (label, fn) => { try { await fn(); console.log('ok   ', label); } catch (e) { console.log('ÉCHEC', label, '-', e.message.split('\n')[0]); process.exitCode = 1; } };
 const exists = f => access(f).then(() => true, () => false), asked = name => path.join(home, `demandes-${name}.txt`);
 await page.waitForSelector('#office .office-root', { timeout: 20000 });
+// Délais raccourcis pour l'essai ; en vrai, une minute de calme, deux si quelqu'un a tapé.
+await page.evaluate(() => { CARE_CLOSE.quiet = 12000; CARE_CLOSE.typed = 15000; });
+const tab = name => page.evaluate(n => [...document.querySelectorAll('#terminalDock button, .terminal-tabs button')].some(b => b.textContent.startsWith(`${n} ·`)), name);
+const place = d => page.evaluate(d => officeState(snapshot.agents.find(a => a.path === d), window.aiosTerminal.runningSessions()).state, d);
 await step('sans accord de maintenance, rien ne part', async () => { await page.waitForTimeout(11000); if (await exists(asked('Alice')) || await exists(asked('Bruno'))) throw Error('demande partie'); });
 await page.evaluate(async ([p, m]) => { const r = await window.aios.setPilotMaintenance(p, m, 'granted'); if (!r.ok) throw Error(r.error); await window.aios.savePilotRound(p, { enabled: false }); }, [vincent, [alice, bruno]]);
 // Les reçus viennent d'être posés : ils ne doivent pas faire passer les membres pour des agents au travail.
@@ -47,6 +51,7 @@ await step('Alice : réparée seule, session refermée, copie gardée', async ()
   for (let i = 0; i < 70 && !(await readFile(path.join(alice, 'ai-memory', 'report.md'), 'utf8')).includes('[fin de report.md]'); i++) await page.waitForTimeout(1000);
   const text = await readFile(asked('Alice'), 'utf8'); if (!text.includes('"Edit(ai-memory/report.md)"')) throw Error('droits absents : ' + text.slice(0, 200));
   await page.waitForFunction(d => !window.aiosTerminal.runningSessions().some(s => s.directory === d), alice, { timeout: 60000 });
+  if (await tab('Alice')) throw Error('onglet encore ouvert'); if (await place(alice) !== 'rest') throw Error('pas libérée : ' + await place(alice));
   const [saved] = await readdir(path.join(config, 'soins-archives')); if (await readFile(path.join(config, 'soins-archives', saved, 'avant', 'report.md'), 'utf8') !== '# Rapport\n') throw Error('copie différente');
 });
 await step('Bruno : proposition seulement, à l’infirmerie avec son bouton', async () => {
@@ -57,9 +62,16 @@ await step('Bruno : proposition seulement, à l’infirmerie avec son bouton', a
   const side = await page.textContent('.office-side'); if (!side.includes('Voir la proposition et répondre')) throw Error(side);
   if (shots) { await page.waitForTimeout(5000); await page.screenshot({ path: path.join(shots, 'infirmerie.png') }); }
 });
+await step('Bruno : tant que l’accord manque, son terminal reste ouvert ; après « oui », il se clôture et l’agent est libéré', async () => {
+  await page.waitForTimeout(16000);
+  if (!await page.evaluate(d => window.aiosTerminal.runningSessions().some(s => s.directory === d), bruno)) throw Error('fermé avant l’accord');
+  await page.evaluate(async d => { await window.aios.terminalInput(window.aiosTerminal.runningSessions().find(s => s.directory === d).id, 'oui\r'); }, bruno);
+  await page.waitForFunction(d => !window.aiosTerminal.runningSessions().some(s => s.directory === d), bruno, { timeout: 60000 });
+  // Le fichier vient d'être écrit : sans la libération, AIOS le dirait « au travail » pendant dix minutes.
+  if (await tab('Bruno')) throw Error('onglet encore ouvert'); if (await place(bruno) !== 'rest') throw Error('pas libéré : ' + await place(bruno));
+});
 await step('une seule demande par problème', async () => {
-  await page.evaluate(async d => { await window.aios.terminalStop(window.aiosTerminal.runningSessions().find(s => s.directory === d).id); }, bruno);
-  await age(root); await page.waitForTimeout(32000);
+  await rm(path.join(bruno, 'ai-memory', 'learned-rules.md')); await age(root); await page.waitForTimeout(28000);
   const n = ((await readFile(asked('Bruno'), 'utf8')).match(/soin demandé par le pilote/g) || []).length; if (n !== 1) throw Error(`${n} demandes`);
   if (!(await page.textContent('.office-side')).includes('Correctif déjà demandé')) throw Error('rappel absent');
 });

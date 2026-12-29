@@ -14,7 +14,7 @@ export class TerminalSessions {
   // models (createAgentModels) : le modèle choisi chez l'agent. Sans lui, tout part en automatique.
   constructor(notify, buildCommand, models = null) { this.notify = notify; this.buildCommand = buildCommand; this.models = models; }
   // options.args : arguments fixes de plus, écrits par AIOS (pilot-care.mjs). options.unattended : réparation simple,
-  // sans rien à répondre ; l'interface ferme la session quand le Docteur ne signale plus rien.
+  // sans rien à répondre. options.care : soin lancé au nom du pilote, que l'interface clôture une fois l'agent guéri.
   async start(agent, mode, prompt, provider = 'claude', options = {}) {
     if (!isSupportedCli(provider)) throw Error('CLI non pris en charge.');
     const existing = [...this.sessions.values()].find(s => s.directory === agent.path && s.running);
@@ -31,11 +31,11 @@ export class TerminalSessions {
     this.opening.add(agent.path);
     try { return await this.open(agent, mode, prompt, provider, options); } finally { this.opening.delete(agent.path); }
   }
-  async open(agent, mode, prompt, provider, { args: fixed = [], unattended = false } = {}) {
+  async open(agent, mode, prompt, provider, { args: fixed = [], unattended = false, care = false } = {}) {
     const args = await folderArguments(provider, agent.path, fixed);
     const { model = '', notice = '' } = this.models ? await this.models.forLaunch(agent.path, provider) : {};
     const command = await this.agentCommand({ agent, mode, prompt, provider, model, args });
-    return this.launch({ directory: agent.path, name: agent.name, mode, provider, model, notice, unattended, request: { agent, mode, prompt, provider, args } }, command);
+    return this.launch({ directory: agent.path, name: agent.name, mode, provider, model, notice, unattended, care, request: { agent, mode, prompt, provider, args } }, command);
   }
   async agentCommand(request) {
     const command = this.buildCommand ? await this.buildCommand(request) : await this.windowsCommand(request);
@@ -61,8 +61,8 @@ export class TerminalSessions {
     }
     return this.launch({ directory, name: 'Installation', mode: 'install', provider }, command);
   }
-  launch({ directory, name, mode, provider, model = '', notice = '', unattended = false, request = null }, command) {
-    const s = { id: randomUUID(), directory, name, mode, provider, model, notice, unattended, request, toolName: cliDefinitions.find(t => t.id === provider).name, process: null, running: true, output: '', seq: 0, exitCode: null, cols: 100, rows: 28, startedAt: Date.now(), changedAt: Date.now(), typed: false, recent: '' };
+  launch({ directory, name, mode, provider, model = '', notice = '', unattended = false, care = false, request = null }, command) {
+    const s = { id: randomUUID(), directory, name, mode, provider, model, notice, unattended, care, request, toolName: cliDefinitions.find(t => t.id === provider).name, process: null, running: true, output: '', seq: 0, exitCode: null, cols: 100, rows: 28, startedAt: Date.now(), changedAt: Date.now(), typed: false, recent: '' };
     this.attach(s, command);
     this.sessions.set(s.id, s);
     return this.info(s);
@@ -104,7 +104,7 @@ export class TerminalSessions {
   }
   get(id) { const s = this.sessions.get(id); if (!s) throw Error('Session introuvable.'); return s; }
   findRunning(directory) { const s = [...this.sessions.values()].find(s => s.directory === directory && s.running); return s ? this.info(s) : null; }
-  info(s) { return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, notice: s.notice, unattended: s.unattended, typed: s.typed, running: s.running, exitCode: s.exitCode }; }
+  info(s) { return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, notice: s.notice, unattended: s.unattended, care: s.care, typed: s.typed, running: s.running, exitCode: s.exitCode }; }
   state(id) { const s = this.get(id); return { ...this.info(s), output: s.output, seq: s.seq, changedAt: s.changedAt }; }
   write(id, data) {
     const s = this.get(id); if (!s.running) throw Error('La session est arrêtée.');
