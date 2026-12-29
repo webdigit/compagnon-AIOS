@@ -514,5 +514,5 @@
 
   // Relecture des dossiers : ne pas effacer une valeur en cours de saisie dans la fiche ouverte.
   const typing = host => [...host.querySelectorAll('.map-card input,.map-card textarea')].some(i => ['text', 'number', 'textarea'].includes(i.type) && i.value !== i.defaultValue);
-  window.aiosMap = Object.freeze({ describeWhen, typing, render, buildModel, search, parseRules, parsePrinciples, parseProcedures, teamAccord, teamDelegations, teamModels, open: path => { state.path = path; state.query = ''; }, openAgent: path => { state.path = [`agent:${path}`]; state.query = ''; } });
+  window.aiosMap = Object.freeze({ describeWhen, typing, render, buildModel, search, parseRules, parsePrinciples, parseProcedures, teamAccord, teamDelegations, teamModels, at: () => state.path.join('\n'), open: path => { state.path = path; state.query = ''; }, openAgent: path => { state.path = [`agent:${path}`]; state.query = ''; } });
 })();

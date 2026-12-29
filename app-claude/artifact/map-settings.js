@@ -208,8 +208,8 @@ function mapTaskForm(agent, id, initial, task, source = null) {
   if (when.every !== 'week' || when.days.length) { const phrase = el('p', window.aiosMap.describeWhen(when), 'map-value is-on map-phrase'); box.append(phrase); }
   const name = el('input'); name.type = 'text'; name.maxLength = 80; name.value = draft.name; name.disabled = mapBusy; name.dataset.key = 'task-name'; name.placeholder = mapSay('Tri des e-mails'); name.oninput = () => { draft.name = name.value; }; field('Son nom, facultatif', name);
   const ok = mapButton('task-save', task ? 'Enregistrer' : source ? 'Copier dans AIOS' : 'Créer la tâche', () => mapSave(key, async () => {
-    const saved = mapChecked(await window.aios.saveTask(agent.path, { ...task && { id: task.id }, ...source && { source: { host: source.host, id: source.id } }, name: draft.name, text: draft.text, when: { every: when.every, days: when.days, day: when.day, times: when.times } }));
-    taskDrafts.delete(key); await mapReload(); if (!task) { window.aiosMap.open([`agent:${agent.path}`, 'rhythm', `aios:${saved.id}`]); mapMessages.set(`task:${saved.id}|${agent.path}`, { error: false, text: source ? 'Copiée. Il reste une étape.' : 'Tâche créée.' }); }
+    const from = window.aiosMap.at(), saved = mapChecked(await window.aios.saveTask(agent.path, { ...task && { id: task.id }, ...source && { source: { host: source.host, id: source.id } }, name: draft.name, text: draft.text, when: { every: when.every, days: when.days, day: when.day, times: when.times } }));
+    taskDrafts.delete(key); await mapReload(); if (!task) { if (from.startsWith(window.aiosMap.at())) window.aiosMap.open([`agent:${agent.path}`, 'rhythm', `aios:${saved.id}`]); /* sauf si l'on est parti ailleurs pendant la relecture */ mapMessages.set(`task:${saved.id}|${agent.path}`, { error: false, text: source ? 'Copiée. Il reste une étape.' : 'Tâche créée.' }); }
     return 'Enregistré.';
   }), 'primary'); ready(); box.append(ok);
   if (!task) box.append(el('p', 'Elle utilise l’IA, le modèle et les droits de l’agent. Elle part si cet ordinateur est allumé et AIOS ouvert. Un passage manqué est rattrapé une seule fois, au retour.', 'muted'));
@@ -249,10 +249,12 @@ function mapTask({ agent, task }) {
   if (task.state !== 'waiting') { const run = act('run', 'Lancer maintenant', () => window.aios.runTask(agent.path, task.id), 'Lancée dans le terminal de l’agent.'); run.disabled ||= task.state === 'running'; line.append(run); }
   const sure = taskAsks.has(key), drop = mapButton('task-remove', sure ? 'Confirmer la suppression' : 'Supprimer', () => {
     if (!sure) { taskAsks.add(key); renderMap(); return; }
-    taskAsks.delete(key); mapSave(key, async () => { mapChecked(await window.aios.removeTask(agent.path, task.id)); taskDrafts.delete(key); await mapReload(); mapOpenTask(agent, ''); });
+    taskAsks.delete(key); mapSave(key, async () => { mapChecked(await window.aios.removeTask(agent.path, task.id)); taskDrafts.delete(key); await mapReload(); }); // la fiche disparue, la carte remonte seule à la liste
   }); drop.disabled = mapBusy; line.append(drop); box.append(line); mapNote(key, box);
   const more = el('details', undefined, 'map-more'), summary = el('summary', 'Changer la consigne ou l’horaire'); summary.dataset.key = 'task-more';
-  more.open = taskDrafts.has(key); more.ontoggle = () => { if (more.open === taskDrafts.has(key)) return; if (more.open) { more.append(mapTaskForm(agent, id, () => ({ text: task.text, name: task.name, when: wholeWhen(task.when) }), task)); } else { taskDrafts.delete(key); more.replaceChildren(summary); } };
+  // Le brouillon décide seul si le formulaire est ouvert. Pas d'événement « toggle » : il arrive après coup, et rouvrait
+  // le formulaire avec l'ancienne consigne quand l'enregistrement finissait avant lui.
+  more.open = taskDrafts.has(key); summary.onclick = e => { e.preventDefault(); if (mapBusy) return; if (!taskDrafts.delete(key)) taskDrafts.set(key, { text: task.text, name: task.name, when: wholeWhen(task.when) }); renderMap(); };
   more.append(summary); if (more.open) more.append(mapTaskForm(agent, id, null, task)); else { const said = el('p', task.text, 'map-said'); said.setAttribute('data-no-i18n', ''); box.append(said); }
   box.append(more); return box;
 }
