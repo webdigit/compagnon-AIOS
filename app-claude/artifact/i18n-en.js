@@ -239,7 +239,7 @@ window.AIOS_EN = {
 "Contrôle après mise à jour en attente de la version {0}.": "Check after update waiting for version {0}.",
 "Contrôle des fichiers": "File check",
 "Contrôle non réalisé : {0}.{1}": "Check not done: {0}.{1}",
-"Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.58, forme fixe des champs lus à partir de la 0.54, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.": "Deterministic checks based on the declared version for formats 0.41 to 0.58, fixed form of the fields read from 0.54 on, size, queue to integrate and sync duplicates, and on readable declarations. No AI semantic diagnosis, correction, sending or publishing.",
+"Contrôles déterministes selon la version déclarée pour les formats 0.41 à 0.59, forme fixe des champs lus à partir de la 0.54, poids, file à intégrer et doublons de synchronisation, et selon les déclarations lisibles. Aucun diagnostic sémantique IA, correction, envoi ou publication.": "Deterministic checks based on the declared version for formats 0.41 to 0.59, fixed form of the fields read from 0.54 on, size, queue to integrate and sync duplicates, and on readable declarations. No AI semantic diagnosis, correction, sending or publishing.",
 "Coordination": "Coordination",
 "Copie locale arrêtée. La suite active n’est pas lisible depuis ce PC.": "Local copy stopped. The active follow-up cannot be read from this PC.",
 "Copier la demande et revenir au terminal": "Copy the request and go back to the terminal",
