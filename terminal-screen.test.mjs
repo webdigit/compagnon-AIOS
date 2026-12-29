@@ -14,7 +14,7 @@ test('ligne de fin dessinée par morceaux, à côté d’un panneau : illisible 
   screen.write('\x1b[1;1Htitre\x1b[20;3H'); await wait(600); assert.equal(moves, 1); // redessiné à l'identique
   screen.dispose(); screen.write('x');
 });
-test('regarder n’est pas écrire : molette et passage de souris ne comptent pas, un clic ou une touche si', () => {
-  for (const d of ['\x1b[<64;10;5M', '\x1b[<65;10;5M\x1b[<65;10;5M', '\x1b[<35;4;4M', '\x1b[I']) assert.equal(typedByUser(d), false, JSON.stringify(d));
-  for (const d of ['a', '\r', '\x1b[<0;10;5M', '\x1b[<0;10;5m', '\x03']) assert.equal(typedByUser(d), true, JSON.stringify(d));
+test('regarder n’est pas écrire : souris, clic, copie et collage vide ne comptent pas, une touche ou un texte collé si', () => {
+  for (const d of ['\x1b[<64;10;5M', '\x1b[<65;10;5M\x1b[<65;10;5M', '\x1b[<35;4;4M', '\x1b[I', '\x1b[<0;10;5M', '\x1b[<0;10;5m', '\x1b[<0;1;1M\x1b[<32;5;1M\x1b[<0;5;1m', '\x03', '\x1b[200~\x1b[201~']) assert.equal(typedByUser(d), false, JSON.stringify(d));
+  for (const d of ['a', '\r', '\x1b[200~bonjour\x1b[201~', '\x1b']) assert.equal(typedByUser(d), true, JSON.stringify(d));
 });

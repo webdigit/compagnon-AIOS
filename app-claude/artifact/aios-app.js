@@ -5745,7 +5745,7 @@ function createAgentModels({ runCli: runCli2, ttl = 6e5 }) {
     }
   };
 }
-var MODEL_FILE, AUTO, RESET, supported, TEMPLATE, locks2, CLAUDE_FAMILIES, LISTS, modelArguments, flatten, REPLY, LOOK, typedByUser;
+var MODEL_FILE, AUTO, RESET, supported, TEMPLATE, locks2, CLAUDE_FAMILIES, LISTS, modelArguments, flatten, REPLY, LOOK, TOUCH, lookedByUser, touchedByUser, typedByUser;
 var init_agent_model = __esm({
   "../agent-model.mjs"() {
     init_globals();
@@ -5792,7 +5792,10 @@ Gemini : automatique
     flatten = (text2) => text2.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[()][A-Z0-9]|\x1b[=>78]/g, "").replace(/[\s│┃|]+/g, "").toLowerCase();
     REPLY = /^(?:\x1b\[[?>=]?[\d;]*[cRnuty]|\x1b\[[IO]|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\))+$/;
     LOOK = /^(?:\x1b\[<(?:3[2-9]|[4-9]\d|1[01]\d|12[0-7]);\d+;\d+[Mm])+$/;
-    typedByUser = (data) => !REPLY.test(data) && !LOOK.test(data);
+    TOUCH = /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x03|\x1b\[200~\x1b\[201~)+$/;
+    lookedByUser = (data) => LOOK.test(data);
+    touchedByUser = (data) => TOUCH.test(data) && !LOOK.test(data);
+    typedByUser = (data) => !REPLY.test(data) && !TOUCH.test(data);
   }
 });
 
@@ -12269,7 +12272,7 @@ function createAgentTasks({ file, terminals, launch, opening = () => false, now 
         if (!run8.doneAt) await end("stopped");
         runs.delete(id);
       } else if (run8.doneAt && s.typed) runs.delete(id);
-      else if (run8.doneAt && now() - run8.doneAt >= CLOSE_MS) {
+      else if (run8.doneAt && now() - Math.max(run8.doneAt, s.touchedAt || 0) >= CLOSE_MS) {
         terminals.stop(id);
         runs.delete(id);
       }
@@ -12396,6 +12399,7 @@ function createScreen({ cols, rows, onRead }) {
 
 // ../session-end.mjs
 init_globals();
+init_agent_model();
 function endLevel(output, code) {
   if (!code) return -1;
   const levels = [...plainOutput(output).matchAll(new RegExp(`AIOS-FINI-${code}-(\\d{1,3})-OK`, "g"))].map((m) => Number(m[1]));
@@ -12409,6 +12413,35 @@ function readEnd(end, output) {
 function operatorTyped(end, output) {
   readEnd(end, output);
   end.typedLevel = end.level;
+}
+var REST_MS = 3e3;
+var RESTART_MS = 1e4;
+var WATCH_MS = 3e4;
+function moved(s, at) {
+  s.stillSince = at;
+  if (!s.touch) return;
+  const since = at - s.touch.at;
+  if (since < RESTART_MS) return;
+  if (since <= WATCH_MS) {
+    s.typed = true;
+    s.end.typedLevel = Math.max(s.end.typedLevel, s.touch.level);
+  }
+  s.touch = null;
+}
+function noteInput(s, data, at) {
+  if (s.touch && at - s.touch.at > WATCH_MS) s.touch = null;
+  if (typedByUser(data)) {
+    s.typed = true;
+    s.touch = null;
+    s.screen.read();
+    operatorTyped(s.end, s.output);
+  } else if (touchedByUser(data)) {
+    s.screen.read();
+    readEnd(s.end, s.output);
+    s.touchedAt = at;
+    if (s.touch) s.touch.at = at;
+    else if (at - s.stillSince >= REST_MS) s.touch = { at, level: s.end.level };
+  } else if (s.touch && lookedByUser(data)) s.touch.at = at;
 }
 var isOver = (end) => !!end.code && end.level > end.typedLevel;
 var SKIP = ["install", "quality"];
@@ -12493,7 +12526,7 @@ var TerminalSessions = class {
     s.stillSince = Date.now();
     s.screen = createScreen({ cols: s.cols, rows: s.rows, onRead: (text2, changed) => {
       readEnd(s.end, text2);
-      if (changed) s.stillSince = Date.now();
+      if (changed) moved(s, Date.now());
     } });
     this.attach(s, command);
     this.sessions.set(s.id, s);
@@ -12578,17 +12611,13 @@ var TerminalSessions = class {
   }
   state(id) {
     const s = this.get(id);
-    return { ...this.info(s), output: s.output, seq: s.seq, changedAt: s.changedAt, stillSince: s.stillSince, finished: !!s.endCode && readEnd(s.end, s.output).level >= 0, over: isOver(readEnd(s.end, s.output)), said: s.end.level >= 0 };
+    return { ...this.info(s), output: s.output, seq: s.seq, changedAt: s.changedAt, stillSince: s.stillSince, touchedAt: s.touchedAt || 0, finished: !!s.endCode && readEnd(s.end, s.output).level >= 0, over: isOver(readEnd(s.end, s.output)), said: s.end.level >= 0 };
   }
   write(id, data) {
     const s = this.get(id);
     if (!s.running) throw Error("La session est arrêtée.");
     if (typeof data !== "string" || data.length > 65536) throw Error("Saisie invalide.");
-    if (typedByUser(data)) {
-      s.typed = true;
-      s.screen.read();
-      operatorTyped(s.end, s.output);
-    }
+    noteInput(s, data, Date.now());
     s.process?.write(data);
   }
   resize(id, cols, rows) {
@@ -12597,6 +12626,7 @@ var TerminalSessions = class {
     if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 2 || cols > 500 || rows < 1 || rows > 300) throw Error("Dimensions invalides.");
     s.cols = cols;
     s.rows = rows;
+    if (s.touch) s.touch.at = Date.now();
     s.process?.resize(cols, rows);
     s.screen.resize(cols, rows);
   }
@@ -13878,7 +13908,7 @@ function createPlanReview({ file, qualityDir, terminals, launch, opening = () =>
       if (!done) continue;
       r.doneAt ||= at;
       if (s.typed && r.step === "apply") runs.delete(id);
-      else if (at - r.doneAt >= CLOSE_MS2 && !(r.step === "quality" && meeting)) {
+      else if (at - Math.max(r.doneAt, s.touchedAt || 0) >= CLOSE_MS2 && !(r.step === "quality" && meeting)) {
         terminals.stop(id);
         runs.delete(id);
       }
@@ -14043,22 +14073,22 @@ var handedTo = (e, x, now) => e.handedFor === "stuck" && e.file === x.file ? "st
 function nextStep(x, entry, now) {
   const turn2 = turnOf(x);
   if (turn2.state !== "due") return turn2;
-  const e = entry || {}, moved = e.file !== x.file, tries = moved ? 0 : time2(e.tries), recent = (e.wakes || []).filter((at) => now - at < DAY_MS);
+  const e = entry || {}, moved2 = e.file !== x.file, tries = moved2 ? 0 : time2(e.tries), recent = (e.wakes || []).filter((at) => now - at < DAY_MS);
   const handed = handedTo(e, x, now);
   if (recent.length >= DAY_WAKES && handed !== "loop") return { state: "due", side: "pilot", reason: "loop" };
   if (recent.length > DAY_WAKES) return { state: "stopped", reason: "loop" };
-  if (!moved && now - time2(e.at) < AGAIN_MS) return { state: "again", side: e.side || turn2.side };
+  if (!moved2 && now - time2(e.at) < AGAIN_MS) return { state: "again", side: e.side || turn2.side };
   if (tries < TRIES3) return { state: "due", side: handed ? "pilot" : turn2.side, reason: handed };
   if (turn2.side === "executor" && !handed) return { state: "due", side: "pilot", reason: "stuck" };
   return { state: "stopped", reason: "stuck" };
 }
 function wake(entry, x, step, now) {
-  const e = entry || {}, moved = e.file !== x.file, handed = handedTo(e, x, now), handing = !!step.reason && handed !== step.reason;
+  const e = entry || {}, moved2 = e.file !== x.file, handed = handedTo(e, x, now), handing = !!step.reason && handed !== step.reason;
   return {
     file: x.file,
     side: step.side,
     at: now,
-    tries: moved || handing ? 1 : time2(e.tries) + 1,
+    tries: moved2 || handing ? 1 : time2(e.tries) + 1,
     wakes: [...(e.wakes || []).filter((at) => now - at < DAY_MS), now].slice(-20),
     ...step.reason ? { handedAt: handing ? now : e.handedAt, handedFor: step.reason } : handed === "loop" ? { handedAt: e.handedAt, handedFor: "loop" } : {}
   };
@@ -14234,7 +14264,7 @@ function createPairRelay({ file, terminals, launch, opening = () => false, now =
       if (!run8.doneAt && (s.finished || announced(s.output, run8.code) || !s.typed && quiet >= QUIET_MS3 && run8.works.every(advanced))) run8.doneAt = at;
       run8.asks = !run8.doneAt && quiet >= QUIET_MS3;
       if (run8.doneAt && s.typed) runs.delete(id);
-      else if (run8.doneAt && at - run8.doneAt >= CLOSE_MS3) {
+      else if (run8.doneAt && at - Math.max(run8.doneAt, s.touchedAt || 0) >= CLOSE_MS3) {
         terminals.stop(id);
         runs.delete(id);
       }
@@ -14251,7 +14281,7 @@ function createPairRelay({ file, terminals, launch, opening = () => false, now =
   function freeOrHold(agent, session, count) {
     if (runs.get(session.id)?.doneAt) return;
     const s = silent(session.id);
-    if (!s) return;
+    if (!s || now() - (s.touchedAt || 0) < CLOSE_MS3) return;
     if (s.over) {
       terminals.stop(session.id);
       runs.delete(session.id);

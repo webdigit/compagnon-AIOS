@@ -183,7 +183,7 @@ export function createPlanReview({ file, qualityDir, terminals, launch, opening 
       const s = state(id); if (!s?.running) { runs.delete(id); continue; }
       const at = now(), w = list.find(w => w.key === r.key), done = r.step === 'quality' ? !w || !!w.verdict : s.finished || announced(s.output, r.code) || !w;
       if (!done) continue; r.doneAt ||= at;
-      if (s.typed && r.step === 'apply') runs.delete(id); else if (at - r.doneAt >= CLOSE_MS && !(r.step === 'quality' && meeting)) { terminals.stop(id); runs.delete(id); }
+      if (s.typed && r.step === 'apply') runs.delete(id); else if (at - Math.max(r.doneAt, s.touchedAt || 0) >= CLOSE_MS && !(r.step === 'quality' && meeting)) { terminals.stop(id); runs.delete(id); }
     }
   }
   // Le terminal du dossier : libre, à attendre, ou tenu par l'opérateur. Une session ouverte par AIOS et muette est finie.

@@ -107,10 +107,15 @@ export function modelRefused(provider, model, output) {
   return has(`invalid--model${m}`) || at >= 0 && text.slice(at, at + 300).includes('isnotrecognizedasaknownmodel') ? 'arret' : '';
 }
 const REPLY = /^(?:\x1b\[[?>=]?[\d;]*[cRnuty]|\x1b\[[IO]|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\))+$/;
-// La souris qui passe ou la molette (codes 32 à 127) : regarder n'est pas écrire. Un clic, lui, peut lancer quelque chose.
+// La souris qui passe ou la molette (codes 32 à 127) : regarder n'est pas écrire.
 const LOOK = /^(?:\x1b\[<(?:3[2-9]|[4-9]\d|1[01]\d|12[0-7]);\d+;\d+[Mm])+$/;
+// Un clic, une sélection, Ctrl+C pour copier, un collage vide : rien n'est écrit à l'agent (règle de JC du 29/12/2026).
+// Un clic peut quand même lancer quelque chose : session-end.mjs regarde si l'agent se remet au travail.
+const TOUCH = /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x03|\x1b\[200~\x1b\[201~)+$/;
+export const lookedByUser = data => LOOK.test(data);
+export const touchedByUser = data => TOUCH.test(data) && !LOOK.test(data);
 // Une réponse automatique du terminal (position du curseur, couleurs) n'est pas une saisie.
-export const typedByUser = data => !REPLY.test(data) && !LOOK.test(data);
+export const typedByUser = data => !REPLY.test(data) && !TOUCH.test(data);
 
 // runCli(provider, args) → la sortie du CLI. Le même objet sert aux réglages et à l'ouverture des sessions.
 export function createAgentModels({ runCli, ttl = 600_000 }) {
