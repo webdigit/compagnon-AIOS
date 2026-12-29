@@ -150,9 +150,9 @@ await step('Plateau : « Accepter toutes les recos » ouvre le terminal avec un 
 });
 await step('coordination : « Ouvrir le canal » envoie la demande dans le terminal du pilote', async () => {
   await page.locator('#navigation button', { hasText: 'Coordination' }).click();
-  await page.waitForSelector('.coord-group .channel-open', { timeout: 10000 });
-  const t = await page.textContent('.coord-group'); if (!t.includes('Canal de décision pas ouvert') || !t.includes('Alice')) throw Error('avertissement absent : ' + t);
-  await page.locator('.coord-group .channel-open').click();
+  await page.waitForSelector('.team-channel .channel-open', { timeout: 10000 });
+  const t = await page.textContent('.team-channel'); if (!t.includes('Canal de décision pas ouvert') || !t.includes('Alice')) throw Error('avertissement absent : ' + t);
+  await page.locator('.team-channel .channel-open').click();
   let sessions = [];
   for (let i = 0; i < 80 && sessions.length < 2; i++) { sessions = (await page.evaluate(() => window.aiosTerminal.runningSessions())).filter(s => s.directory === vincent || s.directory === agent); if (sessions.length < 2) await page.waitForTimeout(100); }
   if (sessions.length < 2) throw Error('terminaux ouverts : ' + sessions.map(s => s.directory).join(', '));

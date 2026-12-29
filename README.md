@@ -45,6 +45,10 @@ change them. AIOS also has **its own scheduled tasks**: a sentence and a schedul
 terminal, whatever its AI, as long as the computer is on and AIOS is open. A Claude or Codex task can be copied
 into AIOS; the copy waits until the old one is stopped.
 
+**Exchanges between pairs**: when two agents work as a pair and one has replied, AIOS can wake the other in its terminal,
+then close the session. It is off by default and ticked pair by pair, on the pilot. An exchange that stops moving goes
+back to the pilot, then AIOS stops and says so. Same condition: the computer is on and AIOS is open.
+
 Clicking “You” (*Toi*) opens the **settings for everyone**: one rule for the whole team or a whole
 department (model, maintenance, updates, best practices, delegations), and the agents that are exceptions.
 An exception stays in place when you change the rule.
@@ -79,7 +83,9 @@ respected.
 
 ### The pilot and the team
 
-- **Coordination** and **Missions** show the teams (`equipe.md`) and the pairs (`paire.md`).
+- **Coordination** draws the org chart of your teams (`equipe.md`), with the Floor's characters.
+- **Missions** puts each open mission in front of whoever must act: follow up, stop, answer, or start
+  a new one, always followed by the pilot.
 - **Maintenance by the pilot**: a checkbox, per agent or for the whole team, lets the pilot settle
   the routine maintenance of its members and update them to a new version of the template. Your
   first correction closes it again.
@@ -99,7 +105,7 @@ respected.
 - **Delete** an agent: you retype the folder name and a code, then the folder goes to your system's
   trash. Its colleagues say goodbye to it on the Floor.
 
-![Coordination: the coordinator and the members of its team](docs/images/coordination.png)
+![Coordination: the org chart of the team](docs/images/coordination.png)
 
 ## Install
 

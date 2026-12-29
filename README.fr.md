@@ -41,6 +41,10 @@ les modifie pas. AIOS a aussi **ses propres tâches planifiées** : une phrase e
 terminal, quelle que soit son IA, tant que l'ordinateur est allumé et AIOS ouvert. Une tâche de Claude ou de Codex
 peut être copiée dans AIOS ; la copie attend que l'ancienne soit arrêtée.
 
+**Échanges entre paires** : quand deux agents travaillent en paire et que l'un a répondu, AIOS peut réveiller l'autre dans
+son terminal, puis refermer la session. C'est éteint au départ et ça se coche paire par paire, chez le pilote. Un échange
+qui n'avance plus revient au pilote, puis AIOS s'arrête et le dit. Même condition : ordinateur allumé et AIOS ouvert.
+
 Un clic sur « Toi » ouvre les **réglages pour tous** : une règle pour toute l'équipe ou tout un
 département (modèle, maintenance, mises à jour, bonnes pratiques, délégations), et les agents qui font
 exception. Une exception reste en place quand vous changez la règle.
@@ -75,7 +79,9 @@ renommé, par exemple) sont respectés.
 
 ### Le pilote et l'équipe
 
-- **Coordination** et **Missions** montrent les équipes (`equipe.md`) et les paires (`paire.md`).
+- **Coordination** dessine l'organigramme de vos équipes (`equipe.md`), avec les personnages du Plateau.
+- **Missions** pose chaque mission ouverte devant celui qui doit avancer : relancer, arrêter, répondre,
+  ou en lancer une nouvelle, toujours suivie par le pilote.
 - **Maintenance par le pilote** : une case, par agent ou pour toute l'équipe, laisse le pilote
   trancher la maintenance courante de ses membres et les mettre à jour vers une nouvelle version du
   gabarit. La première correction de votre part la referme.
@@ -96,7 +102,7 @@ renommé, par exemple) sont respectés.
 - **Supprimer** un agent : nom du dossier et code à recopier, puis le dossier part à la corbeille
   de votre système. Ses collègues lui font leurs adieux sur le Plateau.
 
-![La coordination : le coordinateur et les membres de son équipe](docs/images/coordination.png)
+![La coordination : l'organigramme de l'équipe](docs/images/coordination.png)
 
 ## Installer
 

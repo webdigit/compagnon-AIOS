@@ -19,6 +19,7 @@ import { createAgentTasks, readSourceText, whenFromRule } from '../../agent-task
 import { createDoctorCare } from '../../doctor-care.mjs';
 import { attachPilotCare, settleFalseAlarms } from '../../pilot-care.mjs';
 import { attachPilotRecos } from '../../pilot-recos.mjs';
+import { createPairRelay, relayArguments, relayFolders } from '../../pair-relay.mjs';
 import { previewDecision, acceptDecision } from '../../decision-receipts.mjs';
 import { createAgreementJournal, confirmPilotAgreements } from '../../agreement-journal.mjs';
 import { setPilotMaintenance } from '../../pilot-maintenance.mjs';
@@ -30,6 +31,7 @@ import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
 import { teamChannelPrompt, memberChannelPrompt } from '../../team-channel.mjs';
 import { pilotRoundPrompt } from '../../pilot-round.mjs';
 import { pendingMemberUpdates, memberUpdatePrompt, teamMembersOf } from '../../member-updates.mjs';
+import { prepareMission, readMission, attachMissionLeads, pasteMission } from '../../mission-actions.mjs';
 import { instructionsText } from '../../instructions.mjs';
 import { createAgentDeletion } from '../../agent-delete.mjs';
 import { moveToTrash } from './trash.js';
@@ -61,7 +63,7 @@ export async function createBackend({ copyText }) {
   const agentModels = createAgentModels({ runCli: win ? (id, args) => runCli(id, args, host.env) : posixRunCli });
   const terminals = new TerminalSessions(message => listeners.forEach(fn => { try { fn(message); } catch (e) { console.error(e); } }), win ? null : posixCommand, agentModels);
   let { roots, theme, language, preferredTool, agentDisplayNames, pilotRounds, teamMeetings, agentTools } = await loadConfig(configFile, [path.join(host.homedir, 'Claude'), path.join(host.homedir, 'Codex')]);
-  let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map(), knownCoordination = null;
+  let saving = false, creatingCompanion = false, pending = null, knownAgents = new Map(), knownCoordination = null, knownMissions = null;
   const result = async work => { try { return { ok: true, ...(await work()) }; } catch (e) { return { ok: false, error: e.message }; } };
   const serial = async work => {
     if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
@@ -79,6 +81,11 @@ export async function createBackend({ copyText }) {
   const schedules = () => loadScheduleSources(scheduleLocations(host.env, host.homedir), { openThreads: codexThreadCwds });
 
   const tasks = createAgentTasks({ file: path.join(base, 'taches-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => terminals.start(agent, 'task', prompt, await transmissions.provider(agent))) });
+  // Les échanges entre paires (pair-relay.mjs) : l'agent attendu est réveillé dans son terminal.
+  const relay = createPairRelay({ file: path.join(base, 'paires-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt, { works, endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+    const chosen = await transmissions.provider(agent);
+    return terminals.start(agent, 'pair', prompt, chosen, { args: relayArguments(chosen, await relayFolders(agent, works)), endCode });
+  }) });
   const taskChange = work => result(work).finally(() => { pending = null; });
 
   const proposal = (kind, prepare, refName, previewFirst) => async (action, directory, reference, revision) => {
@@ -123,7 +130,7 @@ export async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
         if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update'].includes(mode)) throw Error('Action non reconnue.');
+        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission'].includes(mode)) throw Error('Action non reconnue.');
         const agent = knownAgents.get(path.resolve(directory).toLowerCase());
         if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
         let delegationText = '';
@@ -147,6 +154,13 @@ export async function createBackend({ copyText }) {
           if (!waiting) throw Error('Aucune mission de mise à jour n’attend ce compagnon. Actualisez la vue.');
           delegationText = memberUpdatePrompt(pilot, waiting);
         }
+        if (mode === 'mission') {
+          // Une demande depuis la vue Missions : les fichiers de la paire sont relus, et l'agent visé est celui qui doit agir.
+          const request = await prepareMission({ missions: knownMissions, coordination: knownCoordination }, p => knownAgents.get(path.resolve(p).toLowerCase()), createdVersion);
+          if (path.resolve(request.agent.path).toLowerCase() !== path.resolve(agent.path).toLowerCase()) throw Error('Cette mission ou cette paire a changé. Actualisez la vue.');
+          const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, request.prompt);
+          delegationText = request.prompt;
+        }
         if (mode === 'member-channel') {
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
           const key = p => path.resolve(p).toLowerCase();
@@ -168,7 +182,7 @@ export async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider(agent);
-        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update'].includes(mode) ? delegationText : '';
+        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission'].includes(mode) ? delegationText : '';
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen) };
       });
     } catch (e) {
@@ -191,9 +205,9 @@ export async function createBackend({ copyText }) {
         await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
-        await withSchedules(data, schedules); await tasks.attach(data);
-        applyDepartments(data, namedDepartments);
-        if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }
+        await withSchedules(data, schedules); await tasks.attach(data); await relay.attach(data);
+        applyDepartments(data, namedDepartments); attachMissionLeads(data);
+        if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; knownMissions = data.missions; }
         return data;
       });
       pending = scan;
@@ -243,7 +257,7 @@ export async function createBackend({ copyText }) {
     prepareAgentDeletion: directory => result(async () => deletion.prepare(agentFor(directory), [...roots], [...knownAgents.values()])),
     deleteAgent: (directory, token, folder, code) => serial(async () => {
       const agent = agentFor(directory), done = await deletion.confirm(agent, [...roots], token, folder, code);
-      knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); pending = null; return done;
+      knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); await relay.removeAgent(agent.path).catch(() => {}); pending = null; return done;
     }),
     openClaude: directory => openClaude(directory),
     startNewCompanion: (directory, creation) => openClaude(directory, 'create', creation),
@@ -252,6 +266,8 @@ export async function createBackend({ copyText }) {
     openTeamChannel: (directory, members) => openClaude(directory, 'team-channel', { members }),
     startPilotRound: directory => openClaude(directory, 'pilot-round'),
     startMemberUpdate: (directory, pilot) => openClaude(directory, 'pilot-update', { pilot }),
+    askMission: (directory, request) => openClaude(directory, 'mission', request),
+    readMission: request => result(() => readMission(knownMissions, p => knownAgents.get(path.resolve(p).toLowerCase()), request)),
     startPilotCare: directory => result(() => transmissions.deliver({ agent: agentFor(directory), kind: 'care' })),
     startCareNow: directory => result(() => transmissions.deliver({ agent: agentFor(directory), kind: 'care', ref: { operator: true } })),
     startPilotRecos: directory => result(() => transmissions.deliver({ agent: agentFor(directory), kind: 'recos' })),
@@ -268,6 +284,10 @@ export async function createBackend({ copyText }) {
     removeTask: (directory, id) => taskChange(() => tasks.remove(agentFor(directory), id)),
     runTask: (directory, id) => taskChange(() => tasks.runNow(agentFor(directory), id)),
     startDueTask: () => result(async () => ({ started: await tasks.tick(knownAgents.values()) })),
+    // Les échanges entre paires (pair-relay.mjs).
+    setPairRelay: (pilot, executor, on) => taskChange(() => relay.setEnabled(agentFor(pilot).path, agentFor(executor).path, on === true)),
+    retryPairRelay: (pilot, executor) => taskChange(() => relay.retry(agentFor(pilot).path, agentFor(executor).path)),
+    startDuePair: () => result(async () => ({ started: await relay.tick() })),
     readTaskSource: (directory, source) => result(async () => {
       const found = (agentFor(directory).schedules || []).find(s => s.host === source?.host && s.id === source?.id); if (!found) throw Error('La tâche à reprendre n’est plus lisible. Actualisez la vue.');
       return { name: found.name, when: whenFromRule(found.rule), text: await readSourceText(found, scheduleLocations(host.env, host.homedir)) };

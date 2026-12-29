@@ -25,6 +25,7 @@ async function createWindow() {
   const { teamChannelPrompt, memberChannelPrompt } = await import('../team-channel.mjs');
   const { pilotRoundPrompt } = await import('../pilot-round.mjs');
   const { pendingMemberUpdates, memberUpdatePrompt, teamMembersOf } = await import('../member-updates.mjs');
+  const { prepareMission, readMission, attachMissionLeads, pasteMission } = await import('../mission-actions.mjs');
   const { creationDestination, creationPrompt, installCompanion, installPublishedCompanion } = await import('../companion-create.mjs');
   const { withSchedules, scheduleLocations } = await import('../schedules.mjs');
   const { createAgentTasks, readSourceText, whenFromRule } = await import('../agent-tasks.mjs');
@@ -37,6 +38,7 @@ async function createWindow() {
   const { createDoctorCare } = await import('../doctor-care.mjs');
   const { attachPilotCare, settleFalseAlarms } = await import('../pilot-care.mjs');
   const { attachPilotRecos } = await import('../pilot-recos.mjs');
+  const { createPairRelay, relayArguments, relayFolders } = await import('../pair-relay.mjs');
   const doctor = createDoctorCare(smoke ? `${configFile}.doctor.json` : app.isPackaged ? path.join(app.getPath('userData'), 'doctor-state.json') : path.join(base, '.local', 'doctor-state.json'));
   // Les accords donnés ici, à côté de la configuration (voir agreement-journal.mjs).
   const { createAgreementJournal, confirmPilotAgreements } = await import('../agreement-journal.mjs');
@@ -84,7 +86,7 @@ async function createWindow() {
     } catch (e) { return { ok: false, error: e.message }; }
     finally { saving = false; }
   });
-  let knownAgents = new Map(), knownCoordination = null;
+  let knownAgents = new Map(), knownCoordination = null, knownMissions = null;
   ipcMain.handle('aios:rename-agent', async (event, directory, name) => {
     checkSender(event);
     if (saving) return { ok: false, error: 'Un enregistrement est en cours. Réessayez dans un instant.' };
@@ -182,9 +184,15 @@ async function createWindow() {
       if (action === 'prepare') return { ok: true, ...(await deletion.prepare(agent, [...roots], [...knownAgents.values()])) };
       if (action !== 'confirm') throw Error('Action inconnue.');
       saving = true;
-      try { const done = await deletion.confirm(agent, [...roots], token, folder, code); knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); pending = null; return { ok: true, ...done }; }
+      try { const done = await deletion.confirm(agent, [...roots], token, folder, code); knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); await relay.removeAgent(agent.path).catch(() => {}); pending = null; return { ok: true, ...done }; }
       finally { saving = false; }
     } catch (e) { return { ok: false, error: e.message }; }
+  });
+  // Le texte d'un dépôt de mission encore ouvert, à lire dans la visionneuse.
+  ipcMain.handle('aios:read-mission', async (event, request) => {
+    checkSender(event);
+    try { return { ok: true, ...(await readMission(knownMissions, p => knownAgents.get(path.resolve(p).toLowerCase()), request)) }; }
+    catch (e) { return { ok: false, error: e.message }; }
   });
   const { instructionsText } = await import('../instructions.mjs');
   // Bouton « Copier le pointeur » / « Copier les Instructions complètes » : copie explicite, contrôlée.
@@ -254,7 +262,7 @@ async function createWindow() {
     let updateRecorded = false;
     try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update'].includes(mode)) throw Error('Action non reconnue.');
+      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       let delegationText = '';
@@ -278,6 +286,13 @@ async function createWindow() {
         if (!waiting) throw Error('Aucune mission de mise à jour n’attend ce compagnon. Actualisez la vue.');
         delegationText = memberUpdatePrompt(pilot, waiting);
       }
+      if (mode === 'mission') {
+        // Une demande depuis la vue Missions : les fichiers de la paire sont relus, et l'agent visé est celui qui doit agir.
+        const request = await prepareMission({ missions: knownMissions, coordination: knownCoordination }, p => knownAgents.get(path.resolve(p).toLowerCase()), createdVersion);
+        if (path.resolve(request.agent.path).toLowerCase() !== path.resolve(agent.path).toLowerCase()) throw Error('Cette mission ou cette paire a changé. Actualisez la vue.');
+        const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, request.prompt);
+        delegationText = request.prompt;
+      }
       if (mode === 'member-channel') {
         if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
         const key = p => path.resolve(p).toLowerCase();
@@ -299,7 +314,7 @@ async function createWindow() {
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
       const chosen = await transmissions.provider(agent);
-      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update'].includes(mode) ? delegationText : '';
+      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission'].includes(mode) ? delegationText : '';
       const session = await terminals.start(agent, mode, prompt, chosen);
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
       return { ok: true, session };
@@ -372,6 +387,11 @@ async function createWindow() {
   });
   // Les tâches planifiées d'AIOS (agent-tasks.mjs) : même logique que app-claude/src/backend.mjs.
   const tasks = createAgentTasks({ file: smoke ? `${configFile}.taches.json` : path.join(app.isPackaged ? app.getPath('userData') : path.join(base, '.local'), 'taches-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => terminals.start(agent, 'task', prompt, await transmissions.provider(agent))) });
+  // Les échanges entre paires (pair-relay.mjs) : l'agent attendu est réveillé dans son terminal.
+  const relay = createPairRelay({ file: smoke ? `${configFile}.paires.json` : path.join(app.isPackaged ? app.getPath('userData') : path.join(base, '.local'), 'paires-aios.json'), terminals, opening: () => transmissions.opening, launch: (agent, prompt, { works, endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+    const chosen = await transmissions.provider(agent);
+    return terminals.start(agent, 'pair', prompt, chosen, { args: relayArguments(chosen, await relayFolders(agent, works)), endCode });
+  }) });
   const taskActions = {
     save: (agent, task) => tasks.save(agent, task), enable: (agent, id, enabled) => tasks.setEnabled(agent, id, enabled), confirm: (agent, id) => tasks.confirmSource(agent, id),
     remove: (agent, id) => tasks.remove(agent, id), run: (agent, id) => tasks.runNow(agent, id),
@@ -391,6 +411,19 @@ async function createWindow() {
   ipcMain.handle('aios:start-due-task', async event => {
     checkSender(event);
     try { return { ok: true, started: await tasks.tick(knownAgents.values()) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  const relayActions = { enable: (pilot, executor, on) => relay.setEnabled(pilot, executor, on === true), retry: (pilot, executor) => relay.retry(pilot, executor) };
+  ipcMain.handle('aios:pair-relay', async (event, action, pilot, executor, on) => {
+    checkSender(event);
+    try {
+      if (!Object.hasOwn(relayActions, action)) throw Error('Action non reconnue.');
+      await relayActions[action](decisionAgent(pilot).path, decisionAgent(executor).path, on); return { ok: true };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { pending = null; }
+  });
+  ipcMain.handle('aios:start-due-pair', async event => {
+    checkSender(event);
+    try { return { ok: true, started: await relay.tick() }; } catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('aios:team-meeting-settings', async (event, directory, patch) => {
     checkSender(event);
@@ -447,9 +480,9 @@ async function createWindow() {
         await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
-        await withSchedules(data); await tasks.attach(data);
-        applyDepartments(data, namedDepartments);
-        if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; }
+        await withSchedules(data); await tasks.attach(data); await relay.attach(data);
+        applyDepartments(data, namedDepartments); attachMissionLeads(data);
+        if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; knownMissions = data.missions; }
         return data;
       });
       pending = scan;
@@ -615,14 +648,16 @@ async function createWindow() {
             const [pilot, member] = original.agents;
             snapshot = { ...original, missions: { groups: [{ coordinatorPath: pilot.path, sourcePaths: [pilot.path, member.path], members: [{ name: 'Exécutant de test', targetPath: member.path, status: 'confirmed', exchanges: [{ id: '10', title: 'Lots de test', kindLabel: 'demande', authorSide: 'pilot', atLabel: '1 novembre 2026 à 17 h 25', waitingFor: 'executor', waitingNote: '', file: 'demande.md' }] }] }], unlinked: [], unresolved: [] } };
             go('missions');
-            if (!document.querySelector('.coordinator-node').textContent.includes('PILOTE') || document.querySelectorAll('.coord-member').length !== 1) throw Error('Schéma Missions incomplet');
-            document.querySelector('.coordinator-node').click();
-            const opened = document.querySelector('#missionExchanges');
-            if (view !== 'missions' || !opened || !opened.textContent.includes('Mission 10 · Lots de test') || !opened.textContent.includes('L’attente est chez ' + member.name)) throw Error('Missions du pilote non affichées');
-            document.querySelector('.coord-member .coord-node').click();
-            const pair = document.querySelector('#missionExchanges');
-            if (!pair || !pair.textContent.includes('Mission 10 · Lots de test') || pair.textContent.includes('Exécutant de test')) throw Error('Missions de la paire non affichées');
-            return { pilot: true, executor: true, sources: document.querySelectorAll('.skills-source').length, waitingShown: true };
+            const stage = document.querySelector('.team-stage'), side = () => document.querySelector('.team-side').textContent;
+            if (view !== 'missions' || !stage || !stage.textContent.includes(pilot.name + ' doit répondre') || stage.querySelectorAll('.team-folder').length !== 1) throw Error('Vue Missions incomplète');
+            document.querySelector('.team-row').click();
+            if (!side().includes('Mission 10, entre ' + pilot.name + ' et ' + member.name) || !side().includes('C’est à ' + member.name + ' d’avancer')) throw Error('Mission non affichée');
+            const actions = [...document.querySelectorAll('.team-act')].map(b => b.textContent);
+            for (const label of ['Relancer ' + member.name, 'Arrêter la mission', 'Lire le dernier fichier']) if (!actions.includes(label)) throw Error('Action absente : ' + label);
+            document.querySelector('.team-side .is-back').click();
+            go('coordination');
+            if (!document.querySelector('.team-stage')) throw Error('Vue Coordination non affichée');
+            return { folder: true, actions: actions.length, coordination: true };
           } finally { snapshot = original; go('desktop', original.agents[0].path); }
         })()`);
         console.log('AIOS_MISSIONS ' + JSON.stringify(missionsReport));
