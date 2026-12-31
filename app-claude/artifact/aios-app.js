@@ -3869,7 +3869,7 @@ var init_path = __esm({
     init_host();
     wrap = (impl) => ({
       join: (...p2) => impl.join(...p2),
-      resolve: (...p2) => impl.resolve(...p2),
+      resolve: (...p2) => impl.resolve(host.homedir || "", ...p2),
       dirname: (p2) => impl.dirname(p2),
       basename: (p2, ext) => impl.basename(p2, ext),
       extname: (p2) => impl.extname(p2),

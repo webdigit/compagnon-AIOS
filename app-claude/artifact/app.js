@@ -867,6 +867,8 @@ async function setPilot(pilot, members, status, rerender, kind = 'maintenance', 
     const who = members.length === 1 ? members[0].name : `${members.length} compagnons`, accord = PILOT_ACCORDS[kind];
     pilotMessages.set(key, { error: false, text: status === 'granted' ? accord.granted(pilot.name, who) : accord.withdrawn(who) });
     await reload();
+    // Le message ne dit « C'est fait » que si la case relue le confirme.
+    if (members.some(m => pilotGranted(snapshot.agents.find(a => samePath(a.path, m.path)), pilot.path, kind) !== (status === 'granted'))) throw Error('Ton choix est écrit dans le dossier de l’agent, mais AIOS ne le retrouve pas à la relecture. Actualise, puis regarde les diagnostics de l’agent si la case ne suit pas.');
   } catch (e) { pilotMessages.set(key, { error: true, text: e.message }); }
   finally { settingPilot = false; rerender(); }
 }
