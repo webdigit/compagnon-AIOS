@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('aios', Object.freeze({
   changeDelegation: (directory, change) => ipcRenderer.invoke('aios:open-claude', directory, 'delegation', change),
   changeCompetency: (directory, change) => ipcRenderer.invoke('aios:open-claude', directory, 'competency', change),
   openTeamChannel: (directory, members) => ipcRenderer.invoke('aios:open-claude', directory, 'team-channel', { members }),
+  moveTeamMember: (directory, request) => ipcRenderer.invoke('aios:open-claude', directory, 'team-member', request),
   startPilotRound: directory => ipcRenderer.invoke('aios:open-claude', directory, 'pilot-round'),
   startMemberUpdate: (directory, pilot) => ipcRenderer.invoke('aios:open-claude', directory, 'pilot-update', { pilot }),
   saveTask: (directory, task) => ipcRenderer.invoke('aios:task', 'save', directory, task),

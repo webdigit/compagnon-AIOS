@@ -346,6 +346,50 @@ function teamChannel(group, coordinator) {
   if (message) { const note = el('p', message.text, message.error ? 'warning' : 'team-said'); note.setAttribute('role', message.error ? 'alert' : 'status'); out.push(note); }
   return out;
 }
+// Ajouter un compagnon à l'équipe d'un pilote, ou l'en retirer (team-member.mjs) : une demande au pilote, une au compagnon.
+// Au retrait, ses cases sont reprises d'abord : elles disparaissent de sa fiche dès qu'il n'est plus membre.
+const teamHalf = new Map();
+async function moveMember(a, pilot, action, only) {
+  if (teamUi.busy) return;
+  const id = `equipe|${a.path}`, request = { action, pilot: pilot.path, member: a.path }, done = [], pasted = []; let taken = 0;
+  teamUi.busy = id; teamUi.armed = ''; teamUi.notes.delete(id); render();
+  try {
+    if (action === 'remove' && !only) for (const kind of Object.keys(PILOT_ACCORDS)) if (pilotGranted(a, pilot.path, kind)) {
+      const r = await window.aios.setPilotMaintenance(pilot.path, [a.path], 'withdrawn', kind); if (!r.ok) throw Error(r.error); taken++;
+    }
+    for (const who of only ? [only] : [pilot, a]) {
+      const r = await window.aios.moveTeamMember(who.path, request); if (!r.ok) throw Error(`${who.name} : ${r.error}`);
+      done.push(who.name); if (r.pasted) pasted.push(who.name); await window.aiosTerminal.open(r.session);
+    }
+    teamHalf.delete(id);
+    teamUi.notes.set(id, { error: false, joined: action === 'add', text: [`Demande envoyée à ${done.join(' et à ')}.`, ...pasted.map(n => `Le terminal de ${n} était déjà ouvert : appuie sur Entrée dans ce terminal pour l’envoyer.`), action === 'add' ? 'L’organigramme change dès que c’est écrit.' : 'Il quitte l’équipe dès que c’est écrit.'].join(' ') });
+  } catch (e) {
+    if (!only && done.length === 1) teamHalf.set(id, { action, pilot: pilot.path });
+    teamUi.notes.set(id, { error: true, text: [done.length ? `Demande envoyée à ${done[0]}, puis arrêt.` : '', taken ? 'Ses cases sont déjà décochées.' : '', e.message].filter(Boolean).join(' ') });
+  } finally { teamUi.busy = ''; if (taken) load(); render(); }
+}
+function memberControl(side, a, own, above, groups) {
+  // L'équipe a changé comme demandé : le message a fini de servir.
+  const id = `equipe|${a.path}`, sent = teamUi.notes.get(id); if (sent && !sent.error && !teamUi.busy && sent.joined === !!above) teamUi.notes.delete(id);
+  const note = teamNote(id), half = teamHalf.get(id), halfPilot = half && teamAgent(half.pilot), ready = !!window.aios?.moveTeamMember && !teamUi.busy;
+  const ask = (pilot, label, act, cls = '', focus = 'team') => { const b = teamAction(teamUi.busy === id ? 'Ouverture du terminal…' : label, act, cls, focus), mute = [pilot, a].find(x => !activeTool(x)); b.disabled = !ready || !!mute; side.append(b); if (!window.aios?.moveTeamMember) side.append(el('p', 'Disponible dans l’application de bureau et dans l’app Claude.', 'muted')); else if (mute) side.append(el('p', toolMissing(mute), 'muted')); };
+  if (own || (!above && !groups.length)) return;
+  side.append(el('h3', 'Équipe')); if (note) side.append(note);
+  if (halfPilot) { ask(halfPilot, `Renvoyer la demande à ${a.name}`, () => moveMember(a, halfPilot, half.action, a), 'is-main'); side.append(teamAction('Ne pas la renvoyer', () => { teamHalf.delete(id); teamUi.notes.delete(id); render(); }, 'is-back', 'team-cancel')); return; }
+  // Demandes parties et terminaux encore ouverts : rien à renvoyer.
+  if (note && !teamUi.notes.get(id).error && teamSession(a.path)) return;
+  if (above) {
+    const pilot = above.coordinator, armed = teamUi.armed === id;
+    if (armed) side.append(el('p', `${pilot.name} et ${a.name} retirent chacun leur ligne. ${pilot.name} ne décide plus de sa maintenance ni de ses mises à jour : ses cases sont décochées. Une mission encore ouverte entre eux continue. Rien n’est effacé.`, 'muted'));
+    ask(pilot, armed ? `Confirmer : retirer ${a.name}` : `Retirer de l’équipe de ${pilot.name}`, () => { if (armed) moveMember(a, pilot, 'remove'); else { teamUi.armed = id; render(); } }, armed ? 'danger' : '');
+    if (armed) side.append(teamAction('Annuler', () => { teamUi.armed = ''; render(); }, 'is-back', 'team-cancel'));
+    return;
+  }
+  // Plusieurs pilotes : celui de son département d'abord.
+  const pilots = groups.map(g => g.coordinator).sort((x, y) => samePath(y.path, a.missionLead) - samePath(x.path, a.missionLead));
+  side.append(el('p', pilots.length > 1 ? 'Aucun pilote ne le suit. Choisis son équipe.' : 'Aucun pilote ne le suit.', 'muted'));
+  pilots.forEach((pilot, i) => ask(pilot, `Ajouter à l’équipe de ${pilot.name}`, () => moveMember(a, pilot, 'add'), i ? '' : 'is-main', `team-${i}`));
+}
 function renderCoordination() {
   const graph = snapshot.coordination || { groups: [], unlinked: snapshot.agents.map(a => a.path) }, groups = graph.groups.map(group => ({ group, coordinator: teamAgent(group.coordinatorPath) })).filter(g => g.coordinator);
   const { left, stage, side, links, finish } = teamFrame('coordination'), running = teamRunning(), states = new Map(snapshot.agents.map(a => [a.path, officeState(a, running)]));
@@ -372,7 +416,7 @@ function renderCoordination() {
   });
   if (groups.length) stage.append(org); else stage.append(el('p', 'Aucune équipe reconnue. Un pilote déclare la sienne dans equipe.md.', 'team-empty'));
   const alone = graph.unlinked.map(teamAgent).filter(Boolean);
-  if (alone.length) { const box = el('div', undefined, 'team-idle'), line = el('div', undefined, 'team-islands'); for (const a of alone) line.append(teamPerson({ id: a.path, name: a.name, color: teamColor(a.path), art: teamSmall(teamColor(a.path), states.get(a.path).state), open: pick(a.path) })); box.append(el('h2', 'Sans équipe déclarée'), line); stage.append(box); }
+  if (alone.length) { const box = el('div', undefined, 'team-idle'), line = el('div', undefined, 'team-islands'); for (const a of alone) line.append(teamPerson({ id: a.path, name: a.name, color: teamColor(a.path), art: teamSmall(teamColor(a.path), states.get(a.path).state), open: pick(a.path) })); box.append(el('h2', 'Sans équipe déclarée'), ...(groups.length ? [el('p', 'Clique sur un compagnon pour l’ajouter à une équipe.', 'muted')] : []), line); stage.append(box); }
   left.append(teamKey([...Object.values(TEAM_STATES), ['Un trait par compétence, plus clair quand le grade monte']])); teamChecks(left, 'equipe.md', graph);
   const a = teamAgent(teamUi.person);
   if (a) coordinationDetail(side, a, states.get(a.path), groups);
@@ -400,6 +444,7 @@ function coordinationDetail(side, a, s, groups) {
   const waiting = missionBoard().flatMap(g => g.missions).filter(m => m.to === a.path).length; side.append(el('h3', 'Missions'), el('p', waiting ? `${teamPlural(waiting, 'dossier')} à traiter` : 'Aucun dossier à traiter', 'muted'));
   side.append(teamAction('Voir ses missions', () => { teamUi.mission = ''; teamUi.compose = null; go('missions'); }, '', 'missions'));
   if (own) side.append(...teamChannel(own.group, a));
+  memberControl(side, a, own, above, groups);
   side.append(teamAction('Ouvrir la fiche', () => go('desktop', a.path), '', 'sheet'), teamAction('Revenir à l’équipe', () => teamSelect({}), 'is-back', 'back'));
 }
 function teamWires(stage, links) {
