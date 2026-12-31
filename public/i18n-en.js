@@ -255,6 +255,7 @@ window.AIOS_EN = {
 "C’est fait : {0} décide de la maintenance de {1}. Chacun l’inscrit à sa prochaine session.": "Done: {0} decides on the maintenance of {1}. Each records it at its next session.",
 "C’est fait : {0} ne suit plus les bonnes pratiques communes.": "Done: {0} no longer follows the shared best practices.",
 "C’est fait : {0} pourra mettre {1} à jour à chaque nouvelle version. Chacun l’inscrit à sa prochaine session.": "Done: {0} can update {1} at each new version. Each records it at its next session.",
+"Ton choix est écrit dans le dossier de l’agent, mais AIOS ne le retrouve pas à la relecture. Actualise, puis regarde les diagnostics de l’agent si la case ne suit pas.": "Your choice is written in the agent’s folder, but AIOS cannot find it when reading back. Refresh, then check the agent’s diagnostics if the box does not follow.",
 "C’est fait : {0} suivra les bonnes pratiques admises à la réunion de {1}. Chacun l’inscrit à sa prochaine session.": "Done: {0} will follow the best practices adopted at {1}'s meeting. Each records it at its next session.",
 "Demande de clôture envoyée dans le terminal.": "Closing request sent to the terminal.",
 "Demande de correctif pour le CLI": "Fix request for the CLI",

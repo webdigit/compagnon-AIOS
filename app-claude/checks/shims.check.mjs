@@ -23,6 +23,13 @@ test('chemins selon la plateforme de l’utilisateur', () => {
   assert.equal(path.join('/Users/jc', 'Claude'), '/Users/jc/Claude'); assert.equal(path.sep, '/');
 });
 
+test('chemin d’un autre système : résolu sans erreur, jamais pris pour celui d’ici', () => {
+  Object.assign(host, { platform: 'darwin', homedir: '/Users/jc' });
+  assert.equal(path.resolve('G:\\Mon Drive\\Alice'), '/Users/jc/G:\\Mon Drive\\Alice'); assert.equal(path.resolve('/a', '../b'), '/b');
+  Object.assign(host, { platform: 'win32', homedir: 'C:\\Users\\JC' });
+  assert.equal(path.resolve('/Users/jc/Alice'), 'C:\\Users\\jc\\Alice'); assert.equal(path.resolve('G:\\Mon Drive', 'Alice'), 'G:\\Mon Drive\\Alice');
+});
+
 test('erreurs de l’API desktop converties en codes Node', () => {
   assert.equal(nodeError(Error('ENOENT: no such file')).code, 'ENOENT');
   assert.equal(nodeError(Error('EEXIST: exists')).code, 'EEXIST');
