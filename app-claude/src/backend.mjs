@@ -33,6 +33,7 @@ import { parseDelegations, delegationPrompt } from '../../delegations.mjs';
 import { competencyPrompt, competencyArguments } from '../../competency-change.mjs';
 import { folderNames } from '../../folder-names.mjs';
 import { teamChannelPrompt, memberChannelPrompt } from '../../team-channel.mjs';
+import { prepareTeamMember } from '../../team-member.mjs';
 import { pilotRoundPrompt } from '../../pilot-round.mjs';
 import { pendingMemberUpdates, memberUpdatePrompt, teamMembersOf } from '../../member-updates.mjs';
 import { prepareMission, readMission, attachMissionLeads, pasteMission } from '../../mission-actions.mjs';
@@ -140,7 +141,7 @@ export async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
         if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency'].includes(mode)) throw Error('Action non reconnue.');
+        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member'].includes(mode)) throw Error('Action non reconnue.');
         const agent = knownAgents.get(path.resolve(directory).toLowerCase());
         if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
         let delegationText = '';
@@ -176,6 +177,11 @@ export async function createBackend({ copyText }) {
           const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, request.prompt);
           delegationText = request.prompt;
         }
+        if (mode === 'team-member') {
+          // Ajouter à l'équipe d'un pilote, ou en retirer : chacun reçoit sa part dans son propre terminal.
+          delegationText = await prepareTeamMember({ coordination: knownCoordination, missions: knownMissions }, p => knownAgents.get(path.resolve(p).toLowerCase()), agent, createdVersion, p => readMemoryFile(p, 'equipe.md'));
+          const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, delegationText);
+        }
         if (mode === 'member-channel') {
           if (terminals.findRunning(agent.path)) throw Error('Un terminal est déjà ouvert pour ce compagnon. Arrêtez-le pour envoyer cette demande.');
           const key = p => path.resolve(p).toLowerCase();
@@ -197,7 +203,7 @@ export async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider(agent);
-        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency'].includes(mode) ? delegationText : '';
+        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member'].includes(mode) ? delegationText : '';
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen, mode === 'competency' ? { args: competencyArguments(chosen, await folderNames(agent.path)) } : {}) };
       });
     } catch (e) {
@@ -280,6 +286,7 @@ export async function createBackend({ copyText }) {
     changeDelegation: (directory, change) => openClaude(directory, 'delegation', change),
     changeCompetency: (directory, change) => openClaude(directory, 'competency', change),
     openTeamChannel: (directory, members) => openClaude(directory, 'team-channel', { members }),
+    moveTeamMember: (directory, request) => openClaude(directory, 'team-member', request),
     startPilotRound: directory => openClaude(directory, 'pilot-round'),
     startMemberUpdate: (directory, pilot) => openClaude(directory, 'pilot-update', { pilot }),
     askMission: (directory, request) => openClaude(directory, 'mission', request),
