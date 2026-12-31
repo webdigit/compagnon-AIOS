@@ -102,6 +102,28 @@ export function parse(memory) {
 }
 
 const normalized = value => value.normalize('NFKC').replace(/\\/g, '/').replace(/\s+/gu, ' ').trim().toLowerCase();
+const system = p => /^(?:[a-z]:|\/)\//.test(p) ? 'windows' : p.startsWith('/') ? 'posix' : '';
+const FOREIGN = { windows: /(?:^|[\s,;:(])([a-z]:\/)/, posix: /(?:^|[\s,;:(])(\/[^/\s])/ };
+// Un chemin écrit sur un autre système (Windows lu sur un Mac, ou l'inverse) ne se retrouve jamais tel quel : le même
+// Drive y a une autre racine. Seul le dossier final compte alors, puis ses parents pour départager des homonymes.
+function matchForeignPath(agents, project) {
+  const found = [];
+  for (const agent of agents) {
+    const here = system(normalized(agent.path)), start = here && FOREIGN[here === 'windows' ? 'posix' : 'windows'].exec(project);
+    if (!start) continue;
+    const text = project.slice(start.index + start[0].length - start[1].length), own = normalized(agent.path).split('/').filter(Boolean), name = own.at(-1);
+    for (let at = text.indexOf(`/${name}`); name && at >= 0; at = text.indexOf(`/${name}`, at + 1)) {
+      // Le nom doit clore le chemin : « Projet » ne vaut ni « Projet X », ni « Projet/Autre », ni « Projet (client)/Autre ».
+      const end = at + 1 + name.length, rest = text.slice(end);
+      if (!/^\/?\s*(?:$|[,;(])/.test(rest) || /^\s*\([^)]*\)\//.test(rest)) continue;
+      const parts = text.slice(0, end).split('/').filter(Boolean);
+      let common = 0; while (common < Math.min(parts.length, own.length) && parts.at(-1 - common) === own.at(-1 - common)) common++;
+      found.push({ agent, length: name.length, common }); break;
+    }
+  }
+  const longest = Math.max(...found.map(f => f.length)), named = found.filter(f => f.length === longest), common = Math.max(...named.map(f => f.common));
+  return named.filter(f => f.common === common).map(f => f.agent);
+}
 function matchProject(agents, projectText) {
   const project = normalized(projectText);
   let matches = agents.filter(a => {
@@ -109,6 +131,7 @@ function matchProject(agents, projectText) {
     return start >= 0 && (start + p.length === project.length || /[\s,()]/.test(project[start + p.length]));
   });
   let matchedBy = 'path';
+  if (!matches.length) { matches = matchForeignPath(agents, project); matchedBy = 'foreign-path'; }
   if (!matches.length) { matches = agents.filter(a => normalized(a.name) === normalized(projectText.split(',')[0])); matchedBy = 'project-name'; }
   return { target: matches.length === 1 ? matches[0] : null, ambiguous: matches.length > 1, matchedBy };
 }
@@ -142,16 +165,8 @@ export function coordinationGraph(agents) {
   const groups = agents.filter(a => a.team).map(coordinator => ({
     coordinatorPath: coordinator.path,
     members: coordinator.team.members.map(member => {
-      const project = normalized(member.project);
-      const projectName = normalized(member.project.split(',')[0]);
-      let matches = agents.filter(a => {
-        const p = normalized(a.path); const start = project.indexOf(p);
-        return start >= 0 && (start + p.length === project.length || /[\s,()]/.test(project[start + p.length]));
-      });
-      let matchedBy = 'path';
-      if (!matches.length) { matches = agents.filter(a => normalized(a.name) === projectName); matchedBy = 'project-name'; }
-      const target = matches.length === 1 ? matches[0] : null;
-      return { ...member, targetPath: target?.path || null, matchedBy: target ? matchedBy : null, status: matches.length > 1 ? 'ambiguous' : !target ? 'unresolved' : target.path === coordinator.path ? 'self' : target.team ? 'coordinator-member' : 'resolved' };
+      const { target, ambiguous, matchedBy } = matchProject(agents, member.project);
+      return { ...member, targetPath: target?.path || null, matchedBy: target ? matchedBy : null, status: ambiguous ? 'ambiguous' : !target ? 'unresolved' : target.path === coordinator.path ? 'self' : target.team ? 'coordinator-member' : 'resolved' };
     })
   }));
   const involved = new Set(groups.flatMap(g => [g.coordinatorPath, ...g.members.map(m => m.targetPath).filter(Boolean)]));

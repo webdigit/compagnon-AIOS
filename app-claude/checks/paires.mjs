@@ -33,7 +33,7 @@ const make = async (name, files = {}) => {
   return path.join(root, name);
 };
 const vincent = await make('Vincent', { 'paire.md': table('Damien', path.join(root, 'Damien'), 'pilote') });
-const damien = await make('Damien', { 'paire.md': table('Vincent', path.join(root, 'Vincent'), 'exécutant') });
+const damien = await make('Damien', { 'paire.md': table('Vincent', path.join(root, 'Vincent'), 'exécutant').replace(/\| Vincent, [^|]*\|/, '| `C:\\\\Users\\\\JC\\\\Mon Drive (jc@exemple.be)\\\\Claude\\\\Vincent` (Drive 1qAJ) |') }); // comme chez JC : un chemin Windows sans nom, lu ici sur un autre système
 await mkdir(path.join(vincent, 'handoff', 'Damien'), { recursive: true }); await mkdir(path.join(damien, 'handoff', 'Vincent'), { recursive: true });
 await writeFile(path.join(vincent, 'handoff', 'Damien', '2026-12-28_090000_16-demande-liens.md'), '# 16 · Demande : liens\n\nMission : 16\n\n[fin de 2026-12-28_090000_16-demande-liens.md]\n');
 const age = async dir => { for (const e of await readdir(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) await age(p); await utimes(p, new Date(Date.now() - 7_200_000), new Date(Date.now() - 7_200_000)); } };
