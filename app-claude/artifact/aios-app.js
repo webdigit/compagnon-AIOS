@@ -12430,8 +12430,33 @@ function operatorTyped(end, output) {
 var REST_MS = 3e3;
 var RESTART_MS = 1e4;
 var WATCH_MS = 3e4;
+var CLOSE_MS2 = 3e4;
+var RESUME_MS = 5e3;
+var DRAFT_MIN = 2;
+var KEYS = /\x1b\[200~([\s\S]*?)\x1b\[201~|\x1b[[O][0-?]*[ -/]*[@-~]|\x1b\r|[\s\S]/g;
+function draftAfter(size, data) {
+  for (const [key5, pasted] of String(data).matchAll(KEYS)) {
+    if (pasted !== void 0) size += pasted.length;
+    else if (key5 === "\r" || key5 === "" || key5 === "") size = 0;
+    else if (key5 === "" || key5 === "\b") size = Math.max(0, size - 1);
+    else if (key5 === "\x1B\r" || key5 >= " ") size++;
+  }
+  return size;
+}
+var isDone = (s) => isOver(s.end) && !(s.draft >= DRAFT_MIN);
+function closeDue(s, at) {
+  if (!isOver(s.end)) s.endedAt = 0;
+  else if (!s.endedAt || s.endedLevel !== s.end.level) {
+    s.endedAt = at;
+    s.endedLevel = s.end.level;
+  }
+  return isDone(s) ? Math.max(s.endedAt, s.touchedAt || 0, s.lookedAt || 0, s.stillSince) + CLOSE_MS2 : 0;
+}
 function moved(s, at) {
+  closeDue(s, at);
+  if (at - s.stillSince > REST_MS) s.burstAt = at;
   s.stillSince = at;
+  if (s.endedAt && at - Math.max(s.endedAt, s.burstAt || 0, s.touchedAt || 0, s.lookedAt || 0) >= RESUME_MS) s.end.typedLevel = s.end.level;
   if (!s.touch) return;
   const since = at - s.touch.at;
   if (since < RESTART_MS) return;
@@ -12443,6 +12468,7 @@ function moved(s, at) {
 }
 function noteInput(s, data, at) {
   if (s.touch && at - s.touch.at > WATCH_MS) s.touch = null;
+  s.draft = draftAfter(s.draft || 0, data);
   if (typedByUser(data)) {
     s.typed = true;
     s.touch = null;
@@ -12454,13 +12480,16 @@ function noteInput(s, data, at) {
     s.touchedAt = at;
     if (s.touch) s.touch.at = at;
     else if (at - s.stillSince >= REST_MS) s.touch = { at, level: s.end.level };
-  } else if (s.touch && lookedByUser(data)) s.touch.at = at;
+  } else if (lookedByUser(data)) {
+    s.lookedAt = at;
+    if (s.touch) s.touch.at = at;
+  }
 }
 var isOver = (end) => !!end.code && end.level > end.typedLevel;
 var SKIP = ["install", "quality"];
 function endArguments(provider, { mode, code, asked = false, quality = false }) {
   if (provider !== "claude" || !code || quality || SKIP.includes(mode)) return [];
-  return ["--append-system-prompt", `Consigne d’AIOS, qui a ouvert ce terminal. ${asked ? "La première demande te donne sa propre ligne de fin : suis-la. Ce qui suit vaut seulement si l’opérateur t’écrit ensuite ici. " : ""}Quand tout ce que l’opérateur t’a demandé est entièrement fini et que tu n’attends de lui ni réponse, ni accord, ni décision, termine ton message par une toute dernière ligne, seule, faite des mots AIOS, FINI, ${code}, d’un numéro et du mot OK, dans cet ordre, reliés par des tirets, sans espace. Le numéro vaut 1 la première fois, puis monte de 1 à chaque nouvelle fois dans cette session. Cette ligne permet à AIOS de fermer ce terminal quand un collègue t’attend. Si tu poses une question, si tu proposes un choix ou au moindre doute, ne l’écris pas. Ne l’écris dans aucun fichier et n’en parle pas à l’opérateur.`];
+  return ["--append-system-prompt", `Consigne d’AIOS, qui a ouvert ce terminal. ${asked ? "La première demande te donne sa propre ligne de fin : suis-la. Ce qui suit vaut seulement si l’opérateur t’écrit ensuite ici. " : ""}Quand tout ce que l’opérateur t’a demandé est entièrement fini et que tu n’attends de lui ni réponse, ni accord, ni décision, termine ton message par une toute dernière ligne, seule, faite des mots AIOS, FINI, ${code}, d’un numéro et du mot OK, dans cet ordre, reliés par des tirets, sans espace. Le numéro vaut 1 la première fois, puis monte de 1 à chaque nouvelle fois dans cette session. AIOS ferme ce terminal 30 secondes après cette ligne. Si tu poses une question, si tu proposes un choix, si un travail tourne encore en arrière-plan ou au moindre doute, ne l’écris pas. Ne l’écris dans aucun fichier et n’en parle pas à l’opérateur.`];
 }
 
 // ../pty-sessions.mjs
@@ -12540,6 +12569,7 @@ var TerminalSessions = class {
     s.screen = createScreen({ cols: s.cols, rows: s.rows, onRead: (text2, changed) => {
       readEnd(s.end, text2);
       if (changed) moved(s, Date.now());
+      this.watchEnd(s);
     } });
     this.attach(s, command);
     this.sessions.set(s.id, s);
@@ -12606,6 +12636,27 @@ var TerminalSessions = class {
     }
     this.notify({ id: s.id, type: "model", notice: s.notice, directory: s.directory });
   }
+  // Un terminal fini se ferme seul (closeDue, session-end.mjs). L'interface est prévenue quand le compte à rebours
+  // commence ou s'annule.
+  watchEnd(s) {
+    clearTimeout(s.endTimer);
+    s.endTimer = null;
+    const at = Date.now(), due = s.running ? closeDue(s, at) : 0;
+    if (!!due !== !!s.ending) {
+      s.ending = !!due;
+      if (s.running) this.notify({ id: s.id, type: "ending", ending: s.ending });
+    }
+    if (due) {
+      s.endTimer = setTimeout(() => this.closeEnded(s), Math.max(0, due - at));
+      s.endTimer.unref?.();
+    }
+  }
+  closeEnded(s) {
+    if (!s.running) return;
+    s.screen.read();
+    const due = closeDue(s, Date.now());
+    if (due && Date.now() >= due) this.stop(s.id, true);
+  }
   forget(s) {
     s.screen.dispose();
     this.sessions.delete(s.id);
@@ -12620,17 +12671,18 @@ var TerminalSessions = class {
     return s ? this.info(s) : null;
   }
   info(s) {
-    return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, notice: s.notice, unattended: s.unattended, care: s.care, typed: s.typed, running: s.running, exitCode: s.exitCode };
+    return { id: s.id, directory: s.directory, name: s.name, mode: s.mode, provider: s.provider, toolName: s.toolName, notice: s.notice, ending: !!s.ending, unattended: s.unattended, care: s.care, typed: s.typed, running: s.running, exitCode: s.exitCode };
   }
   state(id) {
     const s = this.get(id);
-    return { ...this.info(s), output: s.output, seq: s.seq, changedAt: s.changedAt, stillSince: s.stillSince, touchedAt: s.touchedAt || 0, finished: !!s.endCode && readEnd(s.end, s.output).level >= 0, over: isOver(readEnd(s.end, s.output)), said: s.end.level >= 0 };
+    return { ...this.info(s), output: s.output, seq: s.seq, changedAt: s.changedAt, stillSince: s.stillSince, touchedAt: s.touchedAt || 0, finished: !!s.endCode && readEnd(s.end, s.output).level >= 0, over: (readEnd(s.end, s.output), isDone(s)), said: s.end.level >= 0 };
   }
   write(id, data) {
     const s = this.get(id);
     if (!s.running) throw Error("La session est arrêtée.");
     if (typeof data !== "string" || data.length > 65536) throw Error("Saisie invalide.");
     noteInput(s, data, Date.now());
+    this.watchEnd(s);
     s.process?.write(data);
   }
   resize(id, cols, rows) {
@@ -12639,16 +12691,19 @@ var TerminalSessions = class {
     if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 2 || cols > 500 || rows < 1 || rows > 300) throw Error("Dimensions invalides.");
     s.cols = cols;
     s.rows = rows;
-    if (s.touch) s.touch.at = Date.now();
+    s.lookedAt = Date.now();
+    if (s.touch) s.touch.at = s.lookedAt;
     s.process?.resize(cols, rows);
     s.screen.resize(cols, rows);
   }
-  stop(id) {
+  // finished : fermé par AIOS, l'agent ayant dit avoir fini.
+  stop(id, finished = false) {
     const s = this.get(id);
     if (s.running) {
       s.running = false;
+      clearTimeout(s.endTimer);
       s.process?.kill();
-      this.notify({ id, type: "exit", exitCode: null });
+      this.notify({ id, type: "exit", exitCode: null, finished });
     }
   }
   dispose() {
@@ -13692,7 +13747,7 @@ var TRIES2 = 2;
 var RETRY_MS2 = 10 * 6e4;
 var QUIET_MS2 = 2 * 6e4;
 var ELSEWHERE_MS = 30 * 6e4;
-var CLOSE_MS2 = 6e4;
+var CLOSE_MS3 = 6e4;
 var ASKS_MS = 10 * 6e4;
 var KEEP_DAYS = 30;
 var NAME = /^(\d{4}-\d{2}-\d{2}_\d{6})_[\p{L}\p{N}_-]{1,100}\.md$/u;
@@ -13921,7 +13976,7 @@ function createPlanReview({ file, qualityDir, terminals, launch, opening = () =>
       if (!done) continue;
       r.doneAt ||= at;
       if (s.typed && r.step === "apply") runs.delete(id);
-      else if (at - Math.max(r.doneAt, s.touchedAt || 0) >= CLOSE_MS2 && !(r.step === "quality" && meeting)) {
+      else if (at - Math.max(r.doneAt, s.touchedAt || 0) >= CLOSE_MS3 && !(r.step === "quality" && meeting)) {
         terminals.stop(id);
         runs.delete(id);
       }
@@ -14061,7 +14116,7 @@ var AGAIN_MS = 60 * 6e4;
 var TRIES3 = 2;
 var DAY_WAKES = 8;
 var FAILED_MS = 10 * 6e4;
-var CLOSE_MS3 = 6e4;
+var CLOSE_MS4 = 6e4;
 var QUIET_MS3 = 10 * 6e4;
 var PARALLEL2 = 2;
 var DAY_MS = 864e5;
@@ -14277,7 +14332,7 @@ function createPairRelay({ file, terminals, launch, opening = () => false, now =
       if (!run8.doneAt && (s.finished || announced(s.output, run8.code) || !s.typed && quiet >= QUIET_MS3 && run8.works.every(advanced))) run8.doneAt = at;
       run8.asks = !run8.doneAt && quiet >= QUIET_MS3;
       if (run8.doneAt && s.typed) runs.delete(id);
-      else if (run8.doneAt && at - Math.max(run8.doneAt, s.touchedAt || 0) >= CLOSE_MS3) {
+      else if (run8.doneAt && at - Math.max(run8.doneAt, s.touchedAt || 0) >= CLOSE_MS4) {
         terminals.stop(id);
         runs.delete(id);
       }
@@ -14294,7 +14349,7 @@ function createPairRelay({ file, terminals, launch, opening = () => false, now =
   function freeOrHold(agent, session, count) {
     if (runs.get(session.id)?.doneAt) return;
     const s = silent(session.id);
-    if (!s || now() - (s.touchedAt || 0) < CLOSE_MS3) return;
+    if (!s || now() - (s.touchedAt || 0) < CLOSE_MS4) return;
     if (s.over) {
       terminals.stop(session.id);
       runs.delete(session.id);

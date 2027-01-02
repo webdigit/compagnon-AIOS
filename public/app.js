@@ -1970,6 +1970,8 @@ if (window.aios?.acceptDecision) {
   show(); window.addEventListener('aios-theme-changed', show);
   box.append(langs, ...(window.aiosVoice ? [window.aiosVoice.button()] : []), theme); document.querySelector('.systemright').prepend(box);
 })();
+// Le terminal fermé parce que l'agent a fini : ses dernières traces ne le font pas passer pour un agent au travail.
+window.addEventListener('aios-session-finished', e => { careReleased.set(e.detail.directory, Date.now()); });
 window.addEventListener('aios-terminal-sessions-changed', updateTerminalIndicators);
 window.addEventListener('aios-terminal-sessions-changed', () => { if (snapshot && updateProgress.size && view !== 'office') render(); });
 window.addEventListener('aios-terminal-sessions-changed', () => { if (view === 'office' && !selected && snapshot) renderOffice(); });

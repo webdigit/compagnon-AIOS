@@ -82,11 +82,16 @@ await step('mission close : plus personne n’est réveillé', async () => {
 const ask = async (id, stamp) => { const f = `${stamp}_${id}-demande-suite.md`; await writeFile(path.join(vincent, 'handoff', 'Damien', f), `# ${id} · Demande : suite\n\nMission : ${id}\n\n[fin de ${f}]\n`); };
 const manual = async text => { await page.evaluate(async d => { const r = await window.aios.openClaude(d, 'session'); if (!r.ok) throw Error(r.error); await window.aiosTerminal.open(r.session); window.manual = r.session.id; }, damien); await page.waitForTimeout(1500); await page.evaluate(t => window.aios.terminalInput(window.manual, t + '\r'), text); await page.waitForTimeout(1500); };
 const opened = () => page.evaluate(() => window.aiosTerminal.runningSessions().some(s => s.id === window.manual));
-await step('terminal ouvert à la main et fini, une mission arrive : AIOS le ferme et réveille Damien', async () => {
+await step('terminal ouvert à la main et fini : il l’annonce, se ferme 30 secondes plus tard, et Damien est réveillé pour la suite', async () => {
   await age(root); await manual('fini'); await page.waitForTimeout(2500); await page.evaluate(async () => { for (const d of ['\x1b[<0;10;5M', '\x1b[<0;10;5m', '\x1b[200~\x1b[201~']) await window.aios.terminalInput(window.manual, d); }); if (!/manuel \d{6}/.test(await readFile(path.join(home, 'manuel.txt'), 'utf8'))) throw Error('consigne de fin absente');
-  await later(700); if (!await opened()) throw Error('fermé alors que rien n’attend');
-  await ask(17, '2026-12-29_090000'); await age(root); await later(130); await until(async () => !await opened(), 10, 'encore ouvert'); await later(1); await until(async () => await passages() === 3, 20, 'Damien pas réveillé');
+  if (!/se ferme dans 30 secondes/.test(await page.textContent('#terminalStatus'))) throw Error('rien d’annoncé'); if (shots) { await page.keyboard.press('Escape'); await page.screenshot({ path: path.join(shots, 'terminal-fini.png') }); }
+  await page.waitForTimeout(22_000); if (!await opened()) throw Error('fermé trop tôt'); await until(async () => !await opened(), 15, 'encore ouvert');
+  await ask(17, '2026-12-29_090000'); await age(root); await later(130); await later(1); await until(async () => await passages() === 3, 20, 'Damien pas réveillé');
   await page.waitForTimeout(2000); await later(1); await later(70); await later(130); await page.waitForTimeout(2000); await later(1); await later(70);
+});
+await step('brouillon pas encore envoyé : le terminal reste ouvert', async () => {
+  await manual('fini\rattends'); await page.waitForTimeout(36_000); if (!await opened()) throw Error('brouillon perdu');
+  await page.evaluate(() => window.aios.terminalStop(window.manual)); await until(async () => !await opened(), 10, 'encore ouvert');
 });
 await step('terminal qui pose une question : il reste, un message le dit, et le bouton le libère', async () => {
   await age(root); const before = await passages(); await manual('bonjour'); await ask(18, '2026-12-29_100000'); await age(root); await later(130); await later(700); await page.evaluate(() => reload());

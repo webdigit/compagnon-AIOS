@@ -68,11 +68,12 @@ de rôle dans une paire ne sont pas concernés.
   et le compagnon reste à l'infirmerie avec le bouton **Voir la proposition et répondre**.
 
 Dans les deux cas, AIOS clôture le terminal du soin et libère le compagnon une à deux minutes après la guérison :
-le Docteur ne signale plus rien et l'agent se tait. Tant que le problème est là, le terminal reste ouvert.
+le Docteur ne signale plus rien et l'agent se tait. Tant que le problème est là, le terminal reste ouvert,
+sauf si l'agent écrit qu'il a fini : il se ferme alors 30 secondes plus tard.
 Juste avant d'ouvrir un soin, AIOS cherche encore sur le disque chaque fichier dit absent : s'il est là, rien ne part.
 Si l'agent vérifie et conclut à une **fausse alerte**, le constat passe « à regarder », le terminal se clôture et le
 compagnon est libéré. Si le constat change ensuite, le Docteur le signale de nouveau. Un correctif
-demandé à la main depuis le bilan de santé garde son terminal, à fermer par l'opérateur.
+demandé à la main depuis le bilan de santé garde son terminal jusqu'à ce que l'agent écrive qu'il a fini, ou que l'opérateur le ferme.
 
 Deux cases, dans les réglages du pilote, sous sa tournée, coupent la demande ou les réparations sans accord.
 
@@ -236,7 +237,7 @@ Dans la Carte, ouvrir un agent, puis **Tâches planifiées**, puis **Nouvelle t�
 - **Qui travaille** : l’agent, dans son terminal, avec son IA, son modèle et ses droits habituels. Une tâche n’ouvre aucun droit de plus. S’il a besoin d’un accord, il attend dans son terminal.
 - **Quand** : cet ordinateur doit être allumé et AIOS ouvert. Au retour, un passage manqué est rattrapé une seule fois, même si plusieurs l’ont été. Si l’agent a déjà un terminal ouvert, la tâche attend.
 - **Où** : la tâche est rangée dans la configuration d’AIOS de l’ordinateur où elle a été créée. Un autre ordinateur ne la montre pas et ne la lance pas.
-- **À la fin** : l’agent annonce qu’il a terminé, et AIOS referme la session une minute plus tard, sauf si quelqu’un y a tapé. Sans annonce, la session reste ouverte ; muette depuis 30 minutes, elle laisse la place au passage suivant.
+- **À la fin** : l’agent annonce qu’il a terminé, et AIOS referme la session 30 secondes plus tard. Sans annonce, la session reste ouverte ; muette depuis 30 minutes, elle laisse la place au passage suivant.
 - **En cas d’échec au lancement** : trois essais espacés de dix minutes, puis la fiche le dit. Le passage suivant repart normalement.
 
 **Reprendre une tâche de Claude ou de Codex** : sur sa fiche, **Reprendre dans AIOS** copie la consigne et l’horaire. AIOS ne peut pas arrêter l’ancienne : c’est à faire dans l’app de l’IA. La nouvelle attend tant que l’ancienne est activée, puis part au passage suivant. Quand AIOS ne peut pas lire l’état de l’ancienne (partie dans le cloud, ou supprimée), un bouton permet de dire qu’elle est arrêtée.
@@ -246,9 +247,9 @@ Dans la Carte, ouvrir un agent, puis **Tâches planifiées**, puis **Nouvelle t�
 Les agents qui travaillent en paire se répondent par fichiers, dans leur dossier `handoff/`. AIOS peut faire avancer ces échanges à la place des tâches de relance créées dans l’app de l’IA. C’est éteint au départ et ça se coche paire par paire : ouvrir le pilote, puis la roue dentée, puis **Échanges entre paires**.
 
 - **Qui est réveillé** : l’agent chez qui la main se trouve, dès que le fichier de l’autre est complet et qu’il est au repos. Tout ce qui l’attend part dans la même session. Rien à traiter, personne n’est réveillé. S’il a déjà un terminal ouvert, AIOS attend.
-- **Un terminal resté ouvert** : AIOS le ferme si quatre signes sont réunis. L’agent a écrit sa ligne de fin, rien ne lui a été écrit depuis, il se tait depuis dix minutes et un échange l’attend. Cliquer, sélectionner, copier ou faire défiler ne compte pas, sauf si le clic remet l’agent au travail. Un texte collé compte, même pas encore envoyé, pour ne pas perdre un brouillon. Au moindre doute, il reste ouvert : un message le signale en haut de l’écran, avec un bouton **Libérer**. Dans les terminaux ouverts à la main, AIOS ne demande cette ligne qu’à Claude ; avec une autre IA, c’est toujours le bouton.
+- **Un terminal resté ouvert** : fini, il se ferme seul (voir [Un terminal fini se ferme seul](#un-terminal-fini-se-ferme-seul)). Au moindre doute, il reste ouvert : si un échange attend cet agent, un message le signale en haut de l’écran, avec un bouton **Libérer**. Dans les terminaux ouverts à la main, AIOS ne demande une ligne de fin qu’à Claude ; avec une autre IA, c’est toujours le bouton.
 - **Ses droits** : les siens, inchangés. Avec Claude, AIOS lui ouvre d’avance la lecture de ce que son collègue lui adresse, et l’écriture de sa mémoire de travail et de sa réponse. Tout le reste demande un accord, dans son terminal.
-- **À la fin** : la session se referme une minute après, sauf si quelqu’un y a tapé.
+- **À la fin** : la session se referme 30 secondes après.
 - **Un échange qui n’avance plus** (deux réveils sans réponse, à une heure d’écart au moins) **ou qui tourne en rond** (huit réveils en 24 heures) va au pilote. S’il reste bloqué, AIOS s’arrête et l’affiche, avec un bouton **Relancer**.
 - **Ce qui attend l’opérateur** ne réveille personne : une mission marquée « décision opérateur nécessaire », une demande de décision (D) que le pilote porte à sa séance. Les mises à jour du gabarit (U) gardent leur propre chemin.
 - **Un seul ordinateur** s’en charge : celui où la case est cochée, allumé et AIOS ouvert. Le réglage reste dans sa configuration.
@@ -260,6 +261,10 @@ AIOS ne touche pas aux tâches de Claude ou de Codex. Quand l’une d’elles se
 Dans l’application de bureau Windows, sélectionner un compagnon puis cliquer sur **Ouvrir avec Claude CLI** en haut de sa vue. AIOS ouvre désormais un terminal intégré dans le répertoire du compagnon et lance Claude CLI. Saisir directement ses réponses dans ce panneau, y compris les accords demandés par Claude. Aucun mode de contournement des permissions Claude ou de la sécurité PowerShell n’est activé.
 
 **Masquer** laisse la session tourner. **Terminal** dans la barre supérieure permet de la retrouver. **Agrandir** occupe tout l’espace central ; **Réduire** revient à la vue partagée. Les onglets permettent de passer entre les compagnons. **Arrêter la session** interrompt le processus et peut interrompre un travail en cours. Une session arrêtée ou terminée ferme son onglet ; si c'était l'onglet actif, une autre session s'affiche. Quand la dernière session se termine, le panneau et le bouton **Terminal** se masquent, y compris en vue agrandie. Une session déjà ouverte est réutilisée. Pour demander une mise à jour lorsqu’une session ordinaire est en cours sur le même agent, l’arrêter explicitement auparavant.
+
+### Un terminal fini se ferme seul
+
+Quand un agent a tout fini et n’attend rien, il termine par une ligne du type `AIOS-FINI-572608-2-OK`. AIOS ferme alors son terminal 30 secondes plus tard, quel que soit le travail, et le panneau l’annonce. Écrire à l’agent pendant ces 30 secondes garde le terminal ouvert, jusqu’à sa prochaine ligne de fin. Un clic ou un défilement les fait seulement repartir de zéro. Le terminal reste aussi ouvert si un texte y est commencé sans être envoyé, ou si l’agent se remet au travail après sa ligne.
 
 Fermer AIOS demande confirmation si des sessions sont encore en cours, puis les arrête si la fermeture est confirmée. Il n’y a pas de persistance des sessions après fermeture d’AIOS ni de reconnexion après rechargement de la page. Limite du prototype : huit sessions, une par compagnon en cours, derniers caractères du transcript conservés en mémoire dans la limite d’environ un million par session. Aucun transcript n’est enregistré par AIOS dans les dossiers des agents. Claude conserve ses propres traces selon sa configuration.
 
