@@ -183,7 +183,7 @@
     }
     const s = sessions.get(active);
     title.textContent = s ? `TERMINAL · ${s.toolName || 'CLI'}` : 'TERMINAL IA';
-    status.textContent = s ? s.running ? s.notice ? `Session en cours · ${s.notice}` : 'Session en cours' : `Session terminée${s.exitCode == null ? '' : ` · code ${s.exitCode}`}` : '';
+    status.textContent = s ? s.running ? s.ending ? 'Travail terminé : ce terminal se ferme dans 30 secondes. Écris à l’agent pour le garder ouvert.' : s.notice ? `Session en cours · ${s.notice}` : 'Session en cours' : `Session terminée${s.exitCode == null ? '' : ` · code ${s.exitCode}`}` : '';
     stop.disabled = !s?.running;
     stop.textContent = s?.mode === 'install' ? 'Arrêter l’installation' : s?.closureRequested ? 'Finaliser la clôture' : 'Clôturer la session';
     renderClosure();
@@ -202,7 +202,9 @@
     if (message.type === 'data' && message.seq > s.seq) { s.seq = message.seq; s.term.write(message.data); }
     // L'IA a refusé le modèle choisi pour l'agent : la session continue en automatique.
     if (message.type === 'model') { s.notice = message.notice; refresh(); }
+    if (message.type === 'ending') { s.ending = message.ending; if (s.id === active) refresh(); }
     if (message.type !== 'exit') return;
+    if (message.finished) window.dispatchEvent(new CustomEvent('aios-session-finished', { detail: { directory: s.directory } }));
     // Installation d'un CLI : le terminal reste lisible après la fin, et la détection est relancée.
     if (s.mode === 'install') {
       s.running = false; s.exitCode = message.exitCode; refresh();
@@ -246,7 +248,7 @@
       const state = await window.aios.terminalState(s.id);
       if (sessions.get(s.id) !== s) return;
       if (!state.running) { closeSession(s.id); return; }
-      s.notice = state.notice || s.notice; s.seq = state.seq; s.running = state.running; s.exitCode = state.exitCode;
+      s.notice = state.notice || s.notice; s.ending = state.ending; s.seq = state.seq; s.running = state.running; s.exitCode = state.exitCode;
       term.write(state.output); s.ready = true;
       for (const message of early.get(s.id) || []) deliver(s, message);
       early.delete(s.id); refresh(); fit();

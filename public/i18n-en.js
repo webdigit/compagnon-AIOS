@@ -688,6 +688,7 @@ window.AIOS_EN = {
 "Session de mise à jour déjà ouverte. La demande n’a pas été renvoyée ; poursuivez dans le terminal intégré.": "Update session already open. The request was not sent again; continue in the built-in terminal.",
 "Session disponible dans le terminal intégré ci-dessous.": "Session available in the built-in terminal below.",
 "Session en cours": "Session in progress",
+"Travail terminé : ce terminal se ferme dans 30 secondes. Écris à l’agent pour le garder ouvert.": "Work finished: this terminal closes in 30 seconds. Write to the agent to keep it open.",
 "Session terminée": "Session finished",
 "Session terminée{0}": "Session finished{0}",
 "Seuil non renseigné": "Threshold not filled in",
