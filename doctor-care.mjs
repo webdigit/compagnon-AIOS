@@ -127,8 +127,8 @@ export function createDoctorCare(file, fetcher = globalThis.fetch) {
     recosRequested: (directory, pilot, proposal, backup) => transact(data => {
       const care = entry(data, directory), tracked = care.autoRecos || {};
       if (!proposal.keys.length || proposal.keys.some(key => !tracked[key] || tracked[key].askedAt)) throw Error('Ces recommandations ont déjà été demandées.');
-      for (const key of proposal.keys) Object.assign(tracked[key], { askedAt: new Date().toISOString(), rev: RECOS_REV });
-      append(care, 'pilot-recos', `Recommandations d’entretien acceptées au nom de ${pilot}, copie des fichiers gardée`, { pilot, backup, asked: proposal.items, message: proposal.message, revision: proposal.revision });
+      for (const key of proposal.keys) Object.assign(tracked[key], { askedAt: new Date().toISOString(), rev: RECOS_REV, ...(proposal.wide ? { wide: true } : {}) });
+      append(care, 'pilot-recos', `${proposal.wide ? 'Choix courants acceptés' : 'Recommandations d’entretien acceptées'} au nom de ${pilot}, copie des fichiers gardée`, { pilot, backup, asked: proposal.items, message: proposal.message, revision: proposal.revision });
     }),
     recosFailed: (directory, keys) => transact(data => {
       const care = entry(data, directory);

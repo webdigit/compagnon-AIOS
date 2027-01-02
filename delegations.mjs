@@ -88,8 +88,8 @@ export async function delegationProgress(agentDir) {
   } catch {}
   heaviest(cuts);
   try { for (const e of await readdir(memory, { withFileTypes: true })) if (e.isFile() && syncVariant(e.name)) duplicates.push(e.name); } catch {}
-  let queue = 0, queueReadable = true;
-  try { queue = (await readdir(path.join(memory, '_a-integrer'), { withFileTypes: true })).filter(e => e.isFile() && e.name.endsWith('.md')).length; }
+  let queueFiles = [], queueReadable = true;
+  try { queueFiles = (await readdir(path.join(memory, '_a-integrer'), { withFileTypes: true })).filter(e => e.isFile() && e.name.endsWith('.md')).map(e => e.name).sort(); }
   catch (e) { if (e.code !== 'ENOENT') queueReadable = false; }
-  return { volumes, cuts, duplicates: duplicates.sort(), queue, queueReadable };
+  return { volumes, cuts, duplicates: duplicates.sort(), queue: queueFiles.length, queueFiles, queueReadable };
 }

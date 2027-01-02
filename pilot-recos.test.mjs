@@ -54,7 +54,7 @@ test('recos du pilote : droits réduits, aucune question possible', () => {
   const [flag, mode, , json] = recosArguments(), { allow, deny } = JSON.parse(json).permissions;
   assert.deepEqual([flag, mode], ['--permission-mode', 'dontAsk']);
   for (const f of ['capabilities.md', 'principles.md', 'noyau/**', 'decisions-operateur-aios/**']) { assert.ok(deny.includes(`Edit(ai-memory/${f})`)); assert.ok(!allow.includes(`Edit(ai-memory/${f})`)); }
-  assert.ok(allow.includes('Edit(_ecran/etat.js)')); assert.ok(!allow.some(r => r.includes('_ecran/') && !r.endsWith('etat.js)')));
+  assert.ok(allow.includes('Edit(_ecran/etat.js)')); assert.ok(allow.includes('Edit(_archive/**)')); assert.ok(!allow.some(r => r.includes('_ecran/') && !r.endsWith('etat.js)')));
   for (const t of ['Bash', 'PowerShell', 'mcp__*', 'WebFetch']) assert.ok(deny.includes(t));
 });
 
@@ -113,10 +113,10 @@ test('recos du pilote : copie, reçu distinct, un seul départ, et les boutons d
 
 test('recos du pilote : un point laissé que le rapport reformule n’est pas redemandé, un autre client si', () => {
   const r = title => reco({ file: 'report.md', sourceId: '01', title });
-  let tracked = trackRecos(undefined, member([r('Dupont 2285 (30H, 90 %) : quel renouvellement préparer au tarif du type ?')]), T).tracked;
+  let tracked = trackRecos(undefined, member([r('Dupont 2285 (30H, 90 %) : quel renouvellement préparer selon le type ?')]), T).tracked;
   for (const e of Object.values(tracked)) Object.assign(e, { askedAt: new Date(T).toISOString(), rev: RECOS_REV });
-  const again = trackRecos(tracked, member([r('Dupont 2285 (30H, 93 %) : quel renouvellement préparer au tarif du type 112 ?')]), T + RECOS_EVERY_MS);
+  const again = trackRecos(tracked, member([r('Dupont 2285 (30H, 93 %) : quel renouvellement préparer selon le type 112 ?')]), T + RECOS_EVERY_MS);
   assert.deepEqual(again.settled, []); assert.deepEqual(recosDue({ autoRecos: again.tracked }, T + 2 * RECOS_EVERY_MS), []);
-  const other = trackRecos(tracked, member([r('Martin 2255 (30H, 90 %) : quel renouvellement préparer au tarif du type ?')]), T + RECOS_EVERY_MS);
+  const other = trackRecos(tracked, member([r('Martin 2255 (30H, 90 %) : quel renouvellement préparer selon le type ?')]), T + RECOS_EVERY_MS);
   assert.equal(recosDue({ autoRecos: other.tracked }, T + 2 * RECOS_EVERY_MS).length, 1);
 });

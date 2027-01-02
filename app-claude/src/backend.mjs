@@ -18,7 +18,9 @@ import { createReleaseChecker, updateStatus } from '../../releases.mjs';
 import { createAgentTasks, readSourceText, whenFromRule } from '../../agent-tasks.mjs';
 import { createDoctorCare } from '../../doctor-care.mjs';
 import { attachPilotCare, settleFalseAlarms } from '../../pilot-care.mjs';
-import { attachPilotRecos } from '../../pilot-recos.mjs';
+import { attachPilotRecos, recosBackupFiles } from '../../pilot-recos.mjs';
+import { createQueueIntegration, queueArguments } from '../../queue-integration.mjs';
+import { CHOICES_FILE, parseChoices, undoChoicePrompt } from '../../everyday-choices.mjs';
 import { createPlanReview } from '../../plan-review.mjs';
 import { createMissionNews } from '../../mission-news.mjs';
 import { createPairRelay, relayArguments, relayFolders } from '../../pair-relay.mjs';
@@ -128,6 +130,11 @@ export async function createBackend({ copyText }) {
     } catch (e) { return { ok: false, error: e.code === 'ENOENT' ? 'Le dossier ou le terminal n’est plus accessible.' : e.message }; }
   }
   // La relecture d'un plan (plan-review.mjs) et la pastille du menu Missions (mission-news.mjs).
+  // La file `_a-integrer/` des agents au repos (queue-integration.mjs), sur un seul ordinateur par équipe.
+  const queue = createQueueIntegration({ file: path.join(base, 'file-aios.json'), terminals, opening: () => transmissions.opening, usable: agent => transmissions.provider(agent).then(chosen => chosen === 'claude', () => false), launch: (agent, prompt, { endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+    await doctor.secureRepair(agent.path, (await recosBackupFiles(agent.path)).map(file => ({ file })), '');
+    return terminals.start(agent, 'queue', prompt, 'claude', { args: queueArguments(await folderNames(agent.path)), unattended: true, endCode });
+  }) });
   const news = createMissionNews({ file: path.join(base, 'missions-vues.json') });
   const reviews = createPlanReview({ file: path.join(base, 'relectures-aios.json'), qualityDir, terminals, opening: () => transmissions.opening, launch: (agent, mode, prompt, { works, endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
     const chosen = await transmissions.provider(agent);
@@ -141,7 +148,7 @@ export async function createBackend({ copyText }) {
     try {
       return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
         if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member'].includes(mode)) throw Error('Action non reconnue.');
+        if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member', 'choice-undo'].includes(mode)) throw Error('Action non reconnue.');
         const agent = knownAgents.get(path.resolve(directory).toLowerCase());
         if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
         let delegationText = '';
@@ -152,6 +159,11 @@ export async function createBackend({ copyText }) {
         if (mode === 'competency') {
           // Une compétence ajoutée, changée ou retirée depuis la Carte : la liste est relue, puis la phrase part à l'agent.
           delegationText = competencyPrompt(parse({ 'capabilities.md': await readMemoryFile(agent.path, 'capabilities.md') }).competencies, createdVersion);
+          const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, delegationText);
+        }
+        if (mode === 'choice-undo') {
+          // Un choix courant que l'opérateur annule (everyday-choices.mjs) : l'agent revient en arrière lui-même.
+          delegationText = undoChoicePrompt(parseChoices(await readMemoryFile(agent.path, CHOICES_FILE)), createdVersion);
           const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, delegationText);
         }
         if (mode === 'pilot-round') {
@@ -203,7 +215,7 @@ export async function createBackend({ copyText }) {
           if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
         }
         const chosen = await transmissions.provider(agent);
-        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member'].includes(mode) ? delegationText : '';
+        const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member', 'choice-undo'].includes(mode) ? delegationText : '';
         return { ok: true, session: await terminals.start(agent, mode, prompt, chosen, mode === 'competency' ? { args: competencyArguments(chosen, await folderNames(agent.path)) } : {}) };
       });
     } catch (e) {
@@ -226,7 +238,7 @@ export async function createBackend({ copyText }) {
         await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
-        await withSchedules(data, schedules); await tasks.attach(data); await reviews.attach(data).catch(() => {}); await relay.attach(data); await news.attach(data);
+        await withSchedules(data, schedules); await tasks.attach(data); await reviews.attach(data).catch(() => {}); await relay.attach(data); await queue.attach(data); await news.attach(data);
         applyDepartments(data, namedDepartments); attachMissionLeads(data);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; knownMissions = data.missions; }
         return data;
@@ -278,7 +290,7 @@ export async function createBackend({ copyText }) {
     prepareAgentDeletion: directory => result(async () => deletion.prepare(agentFor(directory), [...roots], [...knownAgents.values()])),
     deleteAgent: (directory, token, folder, code) => serial(async () => {
       const agent = agentFor(directory), done = await deletion.confirm(agent, [...roots], token, folder, code);
-      knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); await relay.removeAgent(agent.path).catch(() => {}); pending = null; return done;
+      knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); await relay.removeAgent(agent.path).catch(() => {}); await queue.removeAgent(agent.path).catch(() => {}); pending = null; return done;
     }),
     openClaude: directory => openClaude(directory),
     startNewCompanion: (directory, creation) => openClaude(directory, 'create', creation),
@@ -312,6 +324,11 @@ export async function createBackend({ copyText }) {
     retryPairRelay: (pilot, executor) => taskChange(() => relay.retry(agentFor(pilot).path, agentFor(executor).path)),
     releaseAgent: (directory, id) => taskChange(() => relay.release(agentFor(directory).path, id)),
     startDuePair: () => result(async () => ({ started: await relay.tick() })),
+    // La file à intégrer (queue-integration.mjs) et les choix courants (everyday-choices.mjs).
+    setQueueHost: (directory, on) => taskChange(() => { const agent = agentFor(directory); if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.'); return queue.setEnabled(agent, on === true); }),
+    retryQueue: directory => taskChange(() => queue.retry(agentFor(directory).path)),
+    startDueQueue: () => result(async () => ({ started: await queue.tick() })),
+    undoChoice: (directory, change) => openClaude(directory, 'choice-undo', change),
     startDueReview: () => result(async () => ({ started: await reviews.tick() })),
     openedMission: key => taskChange(() => news.open(key)),
     readTaskSource: (directory, source) => result(async () => {

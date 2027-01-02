@@ -61,7 +61,7 @@ const handlers = {
 };
 
 const browser = await chromium.launch();
-page = await browser.newPage({ viewport: { width: 1320, height: 860 } });
+page = await browser.newPage({ viewport: { width: 1320, height: 860 }, deviceScaleFactor: Number(process.env.AIOS_TEST_SCALE) || 1 });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
