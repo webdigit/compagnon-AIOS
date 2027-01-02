@@ -70,7 +70,7 @@ function loadScript(src) {
 
 async function boot(desktop) {
   const [platform, arch, info] = await Promise.all([desktop.os.platform(), desktop.os.arch(), desktop.os.info()]);
-  Object.assign(host, { desktop, platform, arch, homedir: info.homedir, tmpdir: info.tmpdir, username: info.username });
+  Object.assign(host, { desktop, platform, arch, homedir: info.homedir, tmpdir: info.tmpdir, username: info.username, hostname: info.hostname || '' });
   host.env = await readEnvironment(desktop, platform);
   // macOS et Linux : PATH complet (shell interactif, Homebrew, ~/.local/bin...) pour trouver claude, codex, node.
   if (platform !== 'win32') await ensurePath();

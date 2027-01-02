@@ -11,6 +11,7 @@ import { announced, newEndCode } from './agent-tasks.mjs';
 import { editRules, folderNames } from './folder-names.mjs';
 import { planFollowUp } from './plan-review.mjs';
 import { childDir, parseHandoffFile } from './missions-exchange.mjs';
+import { moveRules, queueAfterMission } from './queue-integration.mjs';
 
 export const SETTLE_MS = 2 * 60000;      // un fichier vu depuis moins de deux minutes finit peut-être d'arriver
 export const AGAIN_MS = 60 * 60000;      // réveillé sans effet : second essai une heure plus tard
@@ -75,7 +76,7 @@ const SAFE_NAME = /^[\p{L}\p{N}_.-]{1,160}$/u;
 const plain = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 const stamp = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const planned = w => !!w.exchange?.plan && w.step?.side === 'pilot';
-export function relayPrompt(works, { now = Date.now(), code }) {
+export function relayPrompt(works, { now = Date.now(), code, agent = null }) {
   const name = w => SAFE_NAME.test(w.file) ? `\`${w.file}\`` : 'son dernier fichier', mission = w => w.id ? `mission ${plain(w.id)}` : 'mission sans numéro';
   const line = w => w.reason === 'stuck' ? `- ${plain(w.colleague)}, ${mission(w)} : ton collègue a été réveillé ${TRIES} fois sur ${name(w)} et n’a pas répondu. L’échange n’avance plus : à toi de le reprendre, comme pilote.`
     : w.reason === 'loop' ? `- ${plain(w.colleague)}, ${mission(w)} : ${DAY_WAKES} passages en 24 heures, dernier fichier ${name(w)}. L’échange tourne en rond : à toi de l’arrêter ou de le recadrer, comme pilote.`
@@ -86,7 +87,7 @@ export function relayPrompt(works, { now = Date.now(), code }) {
 
 ${works.map(line).join('\n')}
 
-Suis \`noyau/en-paire.md\`, « La relève légère », puis traite ces missions, et elles seules${steps ? ', avec la suite de leur plan' : ''}. Vérifie d’abord sur le disque que la main est toujours à toi : si une mission est déjà close ou repartie, laisse-la. La relève ne t’ouvre aucun droit de plus : tes règles, tes interdits et ton \`capabilities.md\` s’appliquent comme toujours.${works.some(w => w.reason) ? '\n\nPour un échange qui n’avance plus ou qui tourne en rond, tranche dans les limites de ton rôle de pilote : précise ta demande par un `complement`, ou suis « Le frein » avec une revue `décision opérateur nécessaire` et porte le point dans ton rapport. Ne redépose pas le même message.' : ''}${steps}
+Suis \`noyau/en-paire.md\`, « La relève légère », puis traite ces missions, et elles seules${steps ? ', avec la suite de leur plan' : ''}. Vérifie d’abord sur le disque que la main est toujours à toi : si une mission est déjà close ou repartie, laisse-la. La relève ne t’ouvre aucun droit de plus : tes règles, tes interdits et ton \`capabilities.md\` s’appliquent comme toujours.${works.some(w => w.reason) ? '\n\nPour un échange qui n’avance plus ou qui tourne en rond, tranche dans les limites de ton rôle de pilote : précise ta demande par un `complement`, ou suis « Le frein » avec une revue `décision opérateur nécessaire` et porte le point dans ton rapport. Ne redépose pas le même message.' : ''}${steps}${queueAfterMission(agent, now)}
 
 Je ne suis pas devant l’écran. Une décision qui me revient passe par ta mission et ton rapport, pas par une question ici. Lis l’heure à l’outil avant de nommer chaque fichier. N’écris que dans ta mémoire et dans ton dossier d’échange avec ce collègue${steps ? ', dans celui de l’étape suivante et dans `livrables/`' : ''}, sauf si la mission demande autre chose que ton registre t’ouvre déjà. Pour ne pas rester bloqué sur une permission : ne range rien dans \`_clos/\`, ne régénère aucun écran, et ne touche pas à \`capabilities.md\` ni aux autres fichiers de tes droits. Note au journal ce qui devra y être reporté.
 
@@ -101,7 +102,7 @@ export function relayArguments(provider, { names = [], outboxes = [], inboxes = 
   if (provider !== 'claude') return [];
   const directories = [...new Set([...names, ...inboxes])];
   return ['--settings', JSON.stringify({ permissions: {
-    allow: [...editRules(MEMORY, names), ...editRules(outboxes.map(o => `${o}/**`), names, 'handoff/'), ...(plan ? editRules(['**'], names, 'livrables/') : []), 'Bash(date:*)', 'PowerShell(Get-Date:*)'],
+    allow: [...editRules(MEMORY, names), ...editRules(['_archive/**'], names, ''), ...editRules(outboxes.map(o => `${o}/**`), names, 'handoff/'), ...(plan ? editRules(['**'], names, 'livrables/') : []), ...moveRules()],
     ...(directories.length ? { additionalDirectories: directories } : {})
   } })];
 }
@@ -253,7 +254,7 @@ export function createPairRelay({ file, terminals, launch, opening = () => false
       for (const w of works) state.missions[w.key] = wake(before[w.key], w.exchange, w.step, at);
     });
     try {
-      const session = await launch(agent, relayPrompt(works, { now: at, code }), { works, endCode: code });
+      const session = await launch(agent, relayPrompt(works, { now: at, code, agent }), { works, endCode: code });
       if (session.reused) throw Error('Un terminal vient de s’ouvrir pour ce compagnon : la relève attendra.');
       failed.delete(place(agent.path));
       runs.set(session.id, { agent: agent.path, at, code, doneAt: 0, asks: false, works });

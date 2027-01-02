@@ -40,7 +40,9 @@ async function createWindow() {
   const smokeDirectory = smoke ? await mkdtemp(path.join(os.tmpdir(), 'aios-directory-picker-')) : null;
   const { createDoctorCare } = await import('../doctor-care.mjs');
   const { attachPilotCare, settleFalseAlarms } = await import('../pilot-care.mjs');
-  const { attachPilotRecos } = await import('../pilot-recos.mjs');
+  const { attachPilotRecos, recosBackupFiles } = await import('../pilot-recos.mjs');
+  const { createQueueIntegration, queueArguments } = await import('../queue-integration.mjs');
+  const { CHOICES_FILE, parseChoices, undoChoicePrompt } = await import('../everyday-choices.mjs');
   const { createPlanReview } = await import('../plan-review.mjs');
   const { createMissionNews } = await import('../mission-news.mjs');
   const { createPairRelay, relayArguments, relayFolders } = await import('../pair-relay.mjs');
@@ -189,7 +191,7 @@ async function createWindow() {
       if (action === 'prepare') return { ok: true, ...(await deletion.prepare(agent, [...roots], [...knownAgents.values()])) };
       if (action !== 'confirm') throw Error('Action inconnue.');
       saving = true;
-      try { const done = await deletion.confirm(agent, [...roots], token, folder, code); knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); await relay.removeAgent(agent.path).catch(() => {}); pending = null; return { ok: true, ...done }; }
+      try { const done = await deletion.confirm(agent, [...roots], token, folder, code); knownAgents.delete(path.resolve(agent.path).toLowerCase()); await tasks.removeAgent(agent.path).catch(() => {}); await relay.removeAgent(agent.path).catch(() => {}); await queue.removeAgent(agent.path).catch(() => {}); pending = null; return { ok: true, ...done }; }
       finally { saving = false; }
     } catch (e) { return { ok: false, error: e.message }; }
   });
@@ -267,7 +269,7 @@ async function createWindow() {
     let updateRecorded = false;
     try { return await transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
       if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw Error('Dossier invalide.');
-      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member'].includes(mode)) throw Error('Action non reconnue.');
+      if (!['session', 'update', 'create', 'delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member', 'choice-undo'].includes(mode)) throw Error('Action non reconnue.');
       const agent = knownAgents.get(path.resolve(directory).toLowerCase());
       if (!agent) throw Error('Cet agent ne fait plus partie des répertoires parcourus. Actualisez la vue.');
       let delegationText = '';
@@ -278,6 +280,11 @@ async function createWindow() {
       if (mode === 'competency') {
         // Une compétence ajoutée, changée ou retirée depuis la Carte : la liste est relue, puis la phrase part à l'agent.
         delegationText = competencyPrompt(parse({ 'capabilities.md': await readMemoryFile(agent.path, 'capabilities.md') }).competencies, createdVersion);
+        const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, delegationText);
+      }
+      if (mode === 'choice-undo') {
+        // Un choix courant que l'opérateur annule (everyday-choices.mjs) : l'agent revient en arrière lui-même.
+        delegationText = undoChoicePrompt(parseChoices(await readMemoryFile(agent.path, CHOICES_FILE)), createdVersion);
         const open = terminals.findRunning(agent.path); if (open) return pasteMission(terminals, open, delegationText);
       }
       if (mode === 'pilot-round') {
@@ -329,7 +336,7 @@ async function createWindow() {
         if (!terminals.findRunning(agent.path)) updateRecorded = await doctor.beginUpdate({ ...agent, version: installed }, release.version);
       }
       const chosen = await transmissions.provider(agent);
-      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member'].includes(mode) ? delegationText : '';
+      const prompt = mode === 'update' ? UPDATE_PROMPT : mode === 'create' ? creationPrompt(createdVersion) : ['delegation', 'team-channel', 'member-channel', 'pilot-round', 'pilot-update', 'mission', 'competency', 'team-member', 'choice-undo'].includes(mode) ? delegationText : '';
       const session = await terminals.start(agent, mode, prompt, chosen, mode === 'competency' ? { args: competencyArguments(chosen, await folderNames(agent.path)) } : {});
       if (smoke) lastSmokeLaunch = { directory: agent.path, mode, prompt };
       return { ok: true, session };
@@ -409,6 +416,11 @@ async function createWindow() {
   }) });
   // La relecture d'un plan (plan-review.mjs) et la pastille du menu Missions (mission-news.mjs).
   const stateFile = (name, test) => smoke ? `${configFile}.${test}.json` : path.join(app.isPackaged ? app.getPath('userData') : path.join(base, '.local'), name);
+  // La file `_a-integrer/` des agents au repos (queue-integration.mjs), sur un seul ordinateur par équipe.
+  const queue = createQueueIntegration({ file: stateFile('file-aios.json', 'file'), terminals, opening: () => transmissions.opening, usable: agent => transmissions.provider(agent).then(chosen => chosen === 'claude', () => false), launch: (agent, prompt, { endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
+    await doctor.secureRepair(agent.path, (await recosBackupFiles(agent.path)).map(file => ({ file })), '');
+    return terminals.start(agent, 'queue', prompt, 'claude', { args: queueArguments(await folderNames(agent.path)), unattended: true, endCode });
+  }) });
   const news = createMissionNews({ file: stateFile('missions-vues.json', 'vues') });
   const reviews = createPlanReview({ file: stateFile('relectures-aios.json', 'relectures'), qualityDir, terminals, opening: () => transmissions.opening, launch: (agent, mode, prompt, { works, endCode }) => transmissions.exclusive('Une ouverture est déjà en cours.', async () => {
     const chosen = await transmissions.provider(agent);
@@ -458,6 +470,19 @@ async function createWindow() {
   ipcMain.handle('aios:start-due-pair', async event => {
     checkSender(event);
     try { return { ok: true, started: await relay.tick() }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  const queueActions = { enable: (agent, on) => { if (!agent.team) throw Error('Ce compagnon ne coordonne aucune équipe (equipe.md). Actualisez la vue.'); return queue.setEnabled(agent, on === true); }, retry: agent => queue.retry(agent.path) };
+  ipcMain.handle('aios:queue', async (event, action, directory, on) => {
+    checkSender(event);
+    try {
+      if (!Object.hasOwn(queueActions, action)) throw Error('Action non reconnue.');
+      await queueActions[action](decisionAgent(directory), on); return { ok: true };
+    } catch (e) { return { ok: false, error: e.message }; }
+    finally { pending = null; }
+  });
+  ipcMain.handle('aios:start-due-queue', async event => {
+    checkSender(event);
+    try { return { ok: true, started: await queue.tick() }; } catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('aios:team-meeting-settings', async (event, directory, patch) => {
     checkSender(event);
@@ -514,7 +539,7 @@ async function createWindow() {
         await settleFalseAlarms(terminals, doctor).catch(() => {});
         try { data.doctor = await doctor.observe(data); } catch (e) { data.doctor = []; data.doctorError = `Dossier de soins indisponible : ${e.message}`; }
         attachPilotCare(data); attachPilotRecos(data);
-        await withSchedules(data); await tasks.attach(data); await reviews.attach(data).catch(() => {}); await relay.attach(data); await news.attach(data);
+        await withSchedules(data); await tasks.attach(data); await reviews.attach(data).catch(() => {}); await relay.attach(data); await queue.attach(data); await news.attach(data);
         applyDepartments(data, namedDepartments); attachMissionLeads(data);
         if (roots === scannedRoots) { knownAgents = new Map(data.agents.map(a => [path.resolve(a.path).toLowerCase(), a])); knownCoordination = data.coordination; knownMissions = data.missions; }
         return data;

@@ -442,7 +442,7 @@ function renderCompanionPilot() {
       }
       companionPilot.append(row);
     }
-    companionPilot.append(pilotRoundControl(agent), meetingControl(agent));
+    companionPilot.append(pilotRoundControl(agent), ...[queueControl(agent)].filter(Boolean), meetingControl(agent));
     const message = pilotMessages.get(agent.path);
     if (message) { const note = el('p', message.text, message.error ? 'warning' : 'update-message'); note.setAttribute('role', message.error ? 'alert' : 'status'); companionPilot.append(note); }
   }
@@ -609,6 +609,44 @@ async function autoPairs() {
   catch { /* un échec est noté sous la paire */ }
   finally { startingPair = false; }
 }
+// La file `_a-integrer/`, vidée pendant le repos de l'agent (queue-integration.mjs). Les échanges passent devant.
+let startingQueue = false, settingQueue = false;
+const queueMessages = new Map();
+async function autoQueue() {
+  if (!window.aios?.startDueQueue || startingQueue || startingPair || startingRecos || startingCare) return;
+  startingQueue = true;
+  try { const { started } = await window.aios.startDueQueue(); if (started) { await window.aiosTerminal.open(started.session, { background: true }); load(); } }
+  catch { /* un échec est noté sous l'agent */ }
+  finally { startingQueue = false; }
+}
+async function changeQueue(pilot, work) {
+  if (settingQueue) return; settingQueue = true; queueMessages.delete(pilot.path); renderCompanionPilot();
+  try { const r = await work(); if (!r?.ok) throw Error(r?.error || 'Réglage refusé.'); await reload(); }
+  catch (e) { queueMessages.set(pilot.path, e.message); }
+  finally { settingQueue = false; renderCompanionPilot(); }
+}
+function queueControl(pilot) {
+  const q = pilot.queueHost; if (!q || !window.aios?.setQueueHost) return null;
+  const box = el('div', undefined, 'pilot-maintenance'), label = el('label', undefined, 'pilot-toggle'), input = el('input'); box.id = 'pilotQueue';
+  input.type = 'checkbox'; input.checked = q.enabled; input.id = 'pilotQueueEnabled'; input.disabled = settingQueue;
+  input.addEventListener('change', () => changeQueue(pilot, () => window.aios.setQueueHost(pilot.path, input.checked)));
+  label.append(input, el('span', 'Vider la file à intégrer de chacun pendant son repos'));
+  box.append(el('h3', 'Dépôts à intégrer'), label, el('p', 'Quand un agent se repose et que des dépôts l’attendent, AIOS lui ouvre un terminal, il les range dans sa mémoire, puis le terminal se ferme. Dix dépôts au plus par passage, un agent à la fois, après une copie de ses fichiers. Avec Claude seulement.', 'muted'));
+  if (q.other) box.append(el('p', `${q.other} s’en charge déjà. Coche ici pour que cet ordinateur prenne le relais : l’autre s’arrêtera de lui-même.`, 'muted'));
+  else box.append(el('p', 'Un seul ordinateur s’en charge : le dernier où tu as coché cette case, tant qu’AIOS y est ouvert.', 'muted'));
+  if (q.error) box.append(el('p', q.error, 'warning'));
+  const text = m => ({ running: 'intégration en cours', due: 'au prochain repos', again: 'au prochain passage', sick: 'après le soin du Docteur', below: 'sous son seuil, ou réservé à tes sessions', withdrawn: 'délégation retirée : AIOS n’y touche pas', stopped: 'arrêté, deux passages sans rien ranger' })[m.state] || '';
+  for (const m of q.members.filter(m => m.count)) {
+    const row = el('div', undefined, 'pair-relay'); row.append(el('p', `${m.name} : ${m.count} dépôt${m.count > 1 ? 's' : ''}${q.enabled || m.state === 'withdrawn' ? `, ${text(m)}` : ''}.`, q.enabled && m.state === 'stopped' ? 'warning' : 'muted'));
+    if (q.enabled && m.failure) row.append(el('p', `Terminal non ouvert. ${m.failure}`, 'warning'));
+    if (q.enabled && m.state === 'stopped') { const again = button('Relancer', () => changeQueue(pilot, () => window.aios.retryQueue(m.path))); again.type = 'button'; again.disabled = settingQueue; again.dataset.queue = m.path; row.append(again); }
+    box.append(row);
+  }
+  if (!q.members.some(m => m.count)) box.append(el('p', 'Aucun dépôt en attente dans l’équipe.', 'muted'));
+  const message = queueMessages.get(pilot.path);
+  if (message) { const note = el('p', message, 'warning'); note.setAttribute('role', 'alert'); box.append(note); }
+  return box;
+}
 // La relecture d'un plan par le Responsable qualité (plan-review.mjs).
 let startingReview = false;
 async function autoReviews() {
@@ -700,7 +738,7 @@ async function autoPilotRecos() {
     const result = await window.aios.startPilotRecos(agent.path);
     if (!result.ok) throw Error(result.error);
     await window.aiosTerminal.open(result.session, { background: true });
-    pilotMessages.set(pilotPath, { error: false, text: `${pilot} a accepté les recommandations d’entretien de ${agent.name}. Rien à faire de ton côté.` });
+    pilotMessages.set(pilotPath, { error: false, text: `${pilot} a accepté les recommandations courantes de ${agent.name}. Rien à faire de ton côté.` });
   } catch (e) { pilotMessages.set(pilotPath, { error: true, text: `${agent.name} : ${e.message}` }); }
   finally { agent.pilotRecos = null; startingRecos = false; if (companionSettings.open) renderCompanionPilot(); }
 }
@@ -760,8 +798,8 @@ function pilotRoundControl(pilot) {
   const recos = el('label', undefined, 'pilot-toggle'), recosInput = el('input'); recosInput.type = 'checkbox'; recosInput.checked = r.recos === true; recosInput.id = 'pilotRecosEnabled';
   recosInput.disabled = !window.aios?.savePilotRound;
   recosInput.addEventListener('change', () => savePilotRound(pilot, { recos: recosInput.checked }));
-  recos.append(recosInput, el('span', 'Accepter à ma place les recommandations d’entretien, et les mener au bout'));
-  box.append(recos, el('p', 'Entretien : ranger, archiver, alléger la mémoire, corriger un renvoi, sortir un point déjà tranché. L’agent applique sans te poser de question, une fois par jour au plus, après une copie de ses fichiers. Les clients, l’argent, les envois, les outils extérieurs, les grades et les permissions restent à toi, tels quels. Avec Claude seulement.', 'muted'));
+  recos.append(recosInput, el('span', 'Accepter à ma place les recommandations courantes, et les mener au bout'));
+  box.append(recos, el('p', 'Courant : interne, réversible et recommandé. L’agent applique sans te poser de question, une fois par jour au plus, après une copie de ses fichiers, et le dit sous « Réglé sans toi ». Tant que sa délégation « Choix courants » n’est pas active (gabarit 0.60.0), il ne règle que l’entretien de sa mémoire. Les clients, l’argent, les envois, les sites en ligne, les suppressions, les grades et les permissions restent à toi. Avec Claude seulement.', 'muted'));
   if (pilot.memberUpdates?.length) box.append(el('p', `Mises à jour qui attendent une session sur le poste : ${pilot.memberUpdates.map(u => `${u.name} (${u.mission})`).join(', ')}. AIOS les ouvre dans le terminal de chacun.`, 'muted'));
   const now = button('Tournée maintenant', () => startPilotRound(pilot)); now.type = 'button'; now.id = 'pilotRoundNow';
   now.disabled = startingRound || !window.aios?.startPilotRound || !activeTool(pilot);
@@ -1505,10 +1543,14 @@ function renderHealth() {
   }
   panel.append(el('p', 'Pour réparer un problème : cliquez sur « Proposer un correctif avec l’IA », acceptez ou refusez la proposition de l’agent dans le terminal, puis cliquez sur Actualiser pour vérifier.', 'notice'));
 }
+// Ce qui attend vraiment l'opérateur : une décision que l'agent va trier lui-même sous peu (item.sorting, pilot-recos.mjs)
+// ne l'envoie pas en salle d'attente. Seulement là où AIOS peut lancer ce tri ; ailleurs, tout compte.
+const beingSorted = (agent, item) => item.sorting === true && !!window.aios?.startPilotRecos && activeTool(agent)?.id === 'claude';
+const waitsForOperator = agent => agent.items.filter(item => matchesKind(item, 'pending:decisions') && !beingSorted(agent, item));
 const healthProblems = agent => (snapshot.health?.agents || []).find(a => a.agentPath === agent.path)?.findings.filter(f => f.severity === 'confirmed') || [];
 function officeState(agent, running) {
   const key = value => value.replace(/\\/g, '/').replace(/\/$/, '').toLowerCase();
-  const decisions = agent.items.filter(item => matchesKind(item, 'pending:decisions'));
+  const decisions = waitsForOperator(agent);
   // Un terminal ouvert l'emporte : le compagnon est à son bureau, même avec des décisions en attente.
   const sessions = running.filter(s => key(s.directory) === key(agent.path));
   // Sauf en soin : tant que le problème est là, il reste à l'infirmerie avec sa proposition de correctif.
@@ -1660,7 +1702,8 @@ function renderOfficeSide(side, agents, pilot) {
     side.append(el('h2', 'Clique sur un compagnon'), el('p', 'Ce qu’il attend de toi s’affiche ici : tu peux donner ton accord, lui répondre ou ouvrir sa fiche.', 'muted'));
     return;
   }
-  const pending = agent.items.filter(i => matchesKind(i, 'pending:decisions')).map(i => ({ agent, ...i }));
+  const waiting = agent.items.filter(i => matchesKind(i, 'pending:decisions')).map(i => ({ agent, ...i }));
+  const pending = waiting.filter(i => !beingSorted(agent, i)), sorting = waiting.filter(i => beingSorted(agent, i));
   const head = el('div', undefined, 'office-side-head');
   head.append(el('h2', pilot?.key === agent.path ? `${agent.name} · pilote` : agent.name));
   // « Attend ta décision » devient un bouton quand des recommandations peuvent être suivies d'un coup.
@@ -1695,17 +1738,58 @@ function renderOfficeSide(side, agents, pilot) {
   if (state?.detail && state.state !== 'dec' && state.state !== 'sick') side.append(el('p', state.detail, 'muted'));
   const others = agent.items.filter(i => !matchesKind(i, 'pending:decisions')).length;
   if (!pending.length) side.append(el('p', 'Rien n’attend ta décision.', 'office-side-empty'));
-  for (const item of pending) {
+  const itemCard = item => {
     const card = el('article', undefined, 'office-side-item');
     card.append(el('h3', item.title));
     if (item.detail) card.append(el('p', item.detail, 'muted'));
     const actions = itemActions(item);
     if (actions) card.append(actions);
-    side.append(card);
+    return card;
+  };
+  for (const item of pending) side.append(itemCard(item));
+  if (sorting.length) {
+    const box = el('details', undefined, 'office-side-sorting');
+    box.append(el('summary', sorting.length > 1 ? `${sorting.length} points que l’agent va trier lui-même` : 'Un point que l’agent va trier lui-même'), el('p', 'Il règle ce qui est courant à sa prochaine session de tri. Ce qu’il te laisse reviendra ici. Tu peux aussi décider tout de suite.', 'muted'), ...sorting.map(itemCard));
+    side.append(box);
   }
+  const settled = settledChoices(agent);
+  if (settled) side.append(settled);
   if (others) side.append(el('p', `${others} autre${others > 1 ? 's' : ''} point${others > 1 ? 's' : ''} à suivre dans sa fiche.`, 'muted'));
   side.append(button('Ouvrir la fiche du compagnon', () => go('desktop', agent.path), 'office-side-open'));
 }
+// Ce que l'agent a réglé seul (choix-courants.md, everyday-choices.mjs). Chez un pilote : toute son équipe, sur sept jours.
+const CHOICES_DAYS = 7;
+const undoMessages = new Map();
+let undoing = false;
+async function undoChoice(agent, choice) {
+  if (undoing) return; undoing = true; undoMessages.delete(agent.path); renderOffice();
+  try {
+    const result = await window.aios.undoChoice(agent.path, { id: choice.id });
+    if (!result.ok) throw Error(result.error);
+    await window.aiosTerminal.open(result.session);
+    undoMessages.set(agent.path, { error: false, text: result.pasted ? `Le terminal de ${agent.name} était déjà ouvert : appuie sur Entrée dans ce terminal pour l’envoyer.` : `Demande envoyée à ${agent.name}.` });
+  } catch (e) { undoMessages.set(agent.path, { error: true, text: e.message }); }
+  finally { undoing = false; renderOffice(); }
+}
+function settledChoices(agent) {
+  const team = agent.team ? (snapshot.coordination?.groups || []).find(g => samePath(g.coordinatorPath, agent.path))?.members.filter(m => m.status === 'resolved').map(m => snapshot.agents.find(a => samePath(a.path, m.targetPath))).filter(Boolean) || [] : [];
+  const since = Date.now() - CHOICES_DAYS * 86400000, owners = [agent, ...team.filter(a => a !== agent)];
+  const rows = owners.flatMap(a => (a.choices || []).map(choice => ({ a, choice }))).filter(({ a, choice }) => choice.at === null ? a === agent : choice.at >= since).sort((x, y) => (y.choice.at || 0) - (x.choice.at || 0));
+  const notes = owners.map(a => undoMessages.get(a.path)).filter(Boolean);
+  if (!rows.length && !notes.length) return null;
+  const box = el('details', undefined, 'office-side-settled'), count = rows.filter(r => r.choice.state === 'applied').length;
+  box.open = officeSettled; box.addEventListener('toggle', () => { officeSettled = box.open; });
+  box.append(el('summary', `Réglé sans toi (${count})`), el('p', team.length ? 'Les choix courants de l’équipe, sur sept jours. Rien à faire, sauf si tu n’es pas d’accord.' : 'Ses choix courants, sur sept jours. Rien à faire, sauf si tu n’es pas d’accord.', 'muted'));
+  for (const note of notes) { const p = el('p', note.text, note.error ? 'warning' : 'decision-transmission-status'); p.setAttribute('role', note.error ? 'alert' : 'status'); box.append(p); }
+  for (const { a, choice } of rows) {
+    const card = el('article', undefined, 'office-side-choice');
+    card.append(el('h3', choice.choice), el('p', choice.done), el('p', [team.length ? a.name : '', choice.date, choice.state === 'undone' ? 'annulé' : ''].filter(Boolean).join(' · '), 'muted'));
+    if (choice.state === 'applied' && choice.id && window.aios?.undoChoice) { const undo = button('Annuler ce choix', () => undoChoice(a, choice)); undo.type = 'button'; undo.disabled = undoing || !activeTool(a); undo.title = choice.undo ? `Pour revenir en arrière : ${choice.undo}` : ''; card.append(undo); }
+    box.append(card);
+  }
+  return box;
+}
+let officeSettled = false;
 function itemActions(item) {
   if (item.kind === 'Décision' || item.decisionKey) {
     const actions = el('div', undefined, 'recommendation');
@@ -1921,7 +2005,7 @@ async function load(forceRelease = false) {
       $('kind').value = old; kind = $('kind').value; lateRender = true;
     }
     lateDraw();
-    window.aiosVoice?.follow(snapshot, a => a.items.filter(i => matchesKind(i, 'pending:decisions')));
+    window.aiosVoice?.follow(snapshot, waitsForOperator);
     $('status').textContent = `Lecture locale · ${new Date(snapshot.scannedAt).toLocaleTimeString(window.aiosI18n?.locale || 'fr-FR')} · toutes les 15 s`;
     if (!roundsChecked) { roundsChecked = true; setTimeout(autoPilotRounds, 0); }
     setTimeout(autoMeetings, 3000);
@@ -1932,6 +2016,7 @@ async function load(forceRelease = false) {
     setTimeout(autoTasks, 4500);
     setTimeout(autoReviews, 1500);
     setTimeout(autoPairs, 7500);
+    setTimeout(autoQueue, 13500);
     setTimeout(closeFinishedRecos, 1000);
   } catch { $('status').textContent = 'Lecture impossible · les données affichées peuvent être périmées'; }
   finally { busy = false; $('refresh').disabled = false; }

@@ -77,16 +77,24 @@ demandé à la main depuis le bilan de santé garde son terminal jusqu'à ce que
 
 Deux cases, dans les réglages du pilote, sous sa tournée, coupent la demande ou les réparations sans accord.
 
-### Les recommandations d'entretien acceptées au nom du pilote
+### Les recommandations courantes acceptées au nom du pilote
 
-Dans les réglages du pilote, sous sa tournée, la case **Accepter à ma place les recommandations d'entretien, et les
-mener au bout** est décochée au départ. Cochée, elle vaut pour les membres dont il décide de la maintenance, jamais
-pour lui-même. Quand un membre au repos a une recommandation prête depuis dix minutes, AIOS ouvre sa session : il
+Dans les réglages du pilote, sous sa tournée, la case **Accepter à ma place les recommandations courantes, et les
+mener au bout** est décochée au départ. Cochée, elle vaut pour les membres dont il décide de la maintenance. Quand un membre au repos a une recommandation prête depuis dix minutes, AIOS ouvre sa session : il
 applique ce qui est de l'entretien, ferme le point et ne pose aucune question. Le reste ne bouge pas et vous attend.
 
-- **Jamais transmis** : les recommandations des erreurs et du registre des capacités, et celles que vous avez déjà acceptées.
+Si la délégation « Choix courants » de l'agent est active (gabarit 0.60.0), il règle aussi ses choix internes, réversibles
+et recommandés : qui fait un travail déjà autorisé, attendre ou relancer, reporter un sujet interne. Le pilote trie alors
+aussi ses propres points. Sinon, seul l'entretien de la mémoire est concerné.
+
+- **Salle d'attente** : un point que l'agent va trier lui-même n'y envoie pas son compagnon, pendant 26 heures au plus. Il
+  reste visible dans son volet. Ce que l'agent vous laisse y revient.
+- **Réglé sans toi** : dans le volet du Plateau, les choix des sept derniers jours (`choix-courants.md`), ceux de toute
+  l'équipe chez le pilote. **Annuler ce choix** demande à l'agent de revenir en arrière et de vous laisser ce sujet.
+- **Jamais transmis** : les recommandations des erreurs et du registre des capacités, celles que vous avez déjà
+  acceptées, et celles dont les mots parlent d'argent, d'un incident ou d'un grade.
 - **Laissé par l'agent** : clients, argent, engagements, envois, outils extérieurs, grades, permissions, règles actives,
-  suppressions, et tout ce qui est douteux. C'est l'agent qui trie, selon une liste fermée ; AIOS ne juge pas le texte.
+  suppressions, et tout ce qui est douteux. C'est l'agent qui trie, selon une liste fermée.
 - **Droits de la session** (Claude seulement) : écrire dans ses fichiers de suivi, son journal, ses archives et son écran de lecture (`_ecran/etat.js`). Pas de
   terminal, pas de connecteur, pas de web, et refus sans question pour tout autre fichier.
 - **Trace** : une copie des fichiers dans `soins-archives/`, un reçu `recos-pilote-….json` chez le membre, distinct de
@@ -98,6 +106,18 @@ déclare à Claude les deux, seulement s'ils mènent au même dossier. Cela vaut
 Une demande par membre et par jour au plus, et une seule fois par point : un point laissé n'est pas redemandé, même si le
 rapport le reformule un peu. L'agent annonce la fin, même quand il a tout laissé ; AIOS clôture alors son terminal et le
 compagnon quitte son poste. Sans cette annonce, la clôture vient après deux minutes de silence.
+
+### Les dépôts à intégrer
+
+Dans les réglages du pilote, la case **Vider la file à intégrer de chacun pendant son repos** est décochée au départ.
+Cochée, AIOS ouvre une session à un agent au repos dont la file `_a-integrer/` attend depuis un quart d'heure : il range
+les dépôts dans sa mémoire, les déplace dans `_archive/a-integrer/`, et le terminal se ferme.
+
+- **Un seul ordinateur** : le dernier où la case a été cochée. L'autre s'arrête dès qu'il lit ce reçu (`file-aios-….json`).
+- **Délégation respectée** : rien ne part si « Intégration de la file » est retirée ou sous son seuil.
+- **Un agent à la fois**, dix dépôts par passage. Deux passages sans rien ranger : AIOS s'arrête et propose **Relancer**.
+- **Droits de la session** (Claude seulement) : fichiers de suivi, journal et archives, plus deux commandes pour déplacer
+  un dépôt. Ni connecteur, ni web, ni grade. Un envoi demandé par un dépôt est inscrit, jamais exécuté.
 
 ## Recommandation dans une erreur
 

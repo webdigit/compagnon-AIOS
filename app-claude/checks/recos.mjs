@@ -22,7 +22,7 @@ const make = async (name, files = {}) => {
   for (const [f, text] of Object.entries(files)) await writeFile(path.join(memory, f), `${text}\n[fin de ${f}]\n`);
   return path.join(root, name);
 };
-const state = '# État\n\n## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 1 | Volume du journal | JC | décision | 28/12/2026 | Archiver les récits |\n| 2 | Devis du client | JC | décision | 28/12/2026 | Envoyer le devis |\n';
+const state = '# État\n\n## Points chauds\n| # | Sujet | Attente | Type | Depuis | Recommandation |\n|---|---|---|---|---|---|\n| 1 | Volume du journal | JC | décision | 28/12/2026 | Archiver les récits |\n| 2 | Réponse au client | JC | décision | 28/12/2026 | Envoyer la réponse |\n';
 const alice = await make('Alice', { 'operational-state.md': state });
 const vincent = await make('Vincent', { 'operational-state.md': state, 'equipe.md': `# Équipe\n\n## Les membres\n| Membre | Projet | Rapport | Décisions |\n|---|---|---|---|\n| Alice | Alice, ${alice} | report.md | non |\n` });
 const age = async dir => { for (const e of await readdir(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) await age(p); await utimes(p, new Date(Date.now() - 7_200_000), new Date(Date.now() - 7_200_000)); } };
@@ -30,7 +30,7 @@ await age(root);
 await writeFile(path.join(home, '.profile'), `PATH="${bin}:$PATH"; export PATH\n`);
 Object.assign(process.env, { PATH: `${bin}:${process.env.PATH}`, AIOS_TEST_HOME: home, HOME: home, ENV: path.join(home, '.profile'), SHELL: '/bin/sh' });
 const config = path.join(process.env.XDG_CONFIG_HOME = path.join(home, '.config'), 'Compagnon-AIOS'), seenAt = new Date(Date.now() - 3_600_000).toISOString();
-const autoRecos = { 'operational-state.md|1': { title: 'Volume du journal', seenAt }, 'operational-state.md|2': { title: 'Devis du client', seenAt } };
+const autoRecos = { 'operational-state.md|1': { title: 'Volume du journal', seenAt }, 'operational-state.md|2': { title: 'Réponse au client', seenAt } };
 await mkdir(config, { recursive: true });
 await writeFile(path.join(config, 'doctor-state.json'), JSON.stringify({ schema: 1, agents: [alice, vincent].map(agentPath => ({ agentPath, events: [], pendingUpdate: null, autoRecos })) }));
 

@@ -11,10 +11,11 @@ import { buildHealthReport } from './health.mjs';
 import { attachMissionExchanges } from './missions-exchange.mjs';
 import { parseDelegations, delegationProgress } from './delegations.mjs';
 import { readModels, parseModels, MODEL_FILE } from './agent-model.mjs';
+import { parseChoices, CHOICES_FILE } from './everyday-choices.mjs';
 import { versionLine, gradeLines } from './fields.mjs';
 import { readPilotReceipts, pilotState } from './pilot-maintenance.mjs';
 
-export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md', 'repliques.md', 'procedures.md'];
+export const files = ['operational-state.md', 'capabilities.md', 'mistakes.md', 'learned-rules.md', 'VERSION.md', 'objectives.md', 'equipe.md', 'principles.md', 'paire.md', 'report.md', 'repliques.md', 'procedures.md', 'choix-courants.md'];
 const clean = s => s.replace(/[*`]/g, '').trim();
 
 // Parse tables only outside fenced examples. Retain original cells for inspection.
@@ -195,7 +196,7 @@ export async function discover(roots, { journal } = {}) {
           if (info.size > 2_000_000) throw new Error('fichier supérieur à 2 Mo');
           texts[file] = await readFile(location, 'utf8');
           metadata[file] = { modified: info.mtime.toISOString() };
-        } catch (e) { if (!(['equipe.md', 'principles.md', 'paire.md', 'report.md', 'repliques.md', 'procedures.md'].includes(file) && e.code === 'ENOENT')) issues.push(`${file} : ${e.code === 'ENOENT' ? 'absent' : e.code || e.message}`); }
+        } catch (e) { if (!(['equipe.md', 'principles.md', 'paire.md', 'report.md', 'repliques.md', 'procedures.md', CHOICES_FILE].includes(file) && e.code === 'ENOENT')) issues.push(`${file} : ${e.code === 'ENOENT' ? 'absent' : e.code || e.message}`); }
       }
       const parsed = parse(texts);
       try {
@@ -216,6 +217,7 @@ export async function discover(roots, { journal } = {}) {
       try { const { text, models } = await readModels(dir); parsed.models = models; if (text) texts[MODEL_FILE] = text; }
       catch (e) { parsed.models = parseModels(''); issues.push(`${MODEL_FILE} : ${e.code || e.message}`); }
       parsed.quips = parseQuips(texts['repliques.md']);
+      parsed.choices = parseChoices(texts[CHOICES_FILE]);
       agents.push({ name: path.basename(dir), path: dir, texts, metadata, issues, ...parsed });
     }
     if (depth >= 5) return;

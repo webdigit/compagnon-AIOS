@@ -64,9 +64,12 @@ est la paire date/capacité ; une répétition dans la même section est ambigu�
 automatiquement sur une recommandation modifiée.
 
 Un second format existe à côté, `recos-pilote-<horodatage>-<id>.json` (schéma
-`compagnon-aios.pilot-recommendations.v1`, `pilot-recos.mjs`) : l'accord donné d'avance pour l'entretien, appliqué au
+`compagnon-aios.pilot-recommendations.v1`, `pilot-recos.mjs`) : l'accord donné d'avance pour l'entretien et les choix courants, appliqué au
 nom du pilote. AIOS ne le lit jamais comme un accord de l'opérateur : la décision garde ses boutons tant qu'elle est
 dans les fichiers de l'agent. Le réglage qui l'autorise vit dans la configuration d'AIOS, sur cet ordinateur.
+
+Un troisième, `file-aios-<horodatage>-<id>.json` (`queue-integration.mjs`), vit chez le pilote et dit quel ordinateur vide
+la file `_a-integrer/` de l'équipe. Le plus récent l'emporte. Il n'ouvre aucun droit chez l'agent.
 
 ## Prise en compte
 

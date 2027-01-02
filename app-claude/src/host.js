@@ -1,6 +1,6 @@
 // État partagé entre les shims : l'API desktop et ce que Node fournirait (env, dossier personnel...).
 // Rempli une fois par boot() avant que les modules d'AIOS ne soient appelés.
-export const host = { desktop: null, platform: 'win32', arch: 'x64', env: {}, homedir: '', tmpdir: '', username: '' };
+export const host = { desktop: null, platform: 'win32', arch: 'x64', env: {}, homedir: '', tmpdir: '', username: '', hostname: '' };
 
 // L'API desktop rejette avec un message « CODE: détail ». Les modules d'AIOS testent e.code comme sous Node.
 export function nodeError(error, path) {
